@@ -1,19 +1,23 @@
 import React, { useState } from 'react';
-import { Terminal, AlertCircle, CheckCircle2, Zap, Trash2, Loader2, Copy, Check } from 'lucide-react';
+import { Terminal, AlertCircle, CheckCircle2, Zap, Trash2, Loader2, Copy, Check, Keyboard } from 'lucide-react';
 import type { RunResult } from '../../types/runner';
 
 interface OutputConsoleProps {
   result: RunResult | null;
   isRunning: boolean;
+  stdinValue: string;
+  onStdinChange: (value: string) => void;
   onClear: () => void;
 }
 
 export const OutputConsole: React.FC<OutputConsoleProps> = ({
   result,
   isRunning,
+  stdinValue,
+  onStdinChange,
   onClear,
 }) => {
-  const [activeTab, setActiveTab] = useState<'output' | 'stderr'>('output');
+  const [activeTab, setActiveTab] = useState<'output' | 'stderr' | 'stdin'>('output');
   const [copied, setCopied] = useState<boolean>(false);
 
   // Automatically switch tab if there are errors and no stdout
@@ -115,6 +119,27 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
                 }}
               />
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('stdin')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 12px',
+              border: 'none',
+              borderRadius: 'var(--radius-control)',
+              background: activeTab === 'stdin' ? 'var(--color-surface)' : 'transparent',
+              fontSize: '12px',
+              fontWeight: 700,
+              color: activeTab === 'stdin' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+              boxShadow: activeTab === 'stdin' ? 'var(--shadow-sm)' : 'none',
+            }}
+          >
+            <Keyboard size={14} />
+            <span>Stdin</span>
           </button>
         </div>
 
@@ -254,7 +279,31 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
           wordBreak: 'break-all',
         }}
       >
-        {activeTab === 'output' ? (
+        {activeTab === 'stdin' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', height: '100%' }}>
+            <label htmlFor="program-stdin" style={{ fontSize: '12px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}>
+              Standard input (passed to your program on run):
+            </label>
+            <textarea
+              id="program-stdin"
+              value={stdinValue}
+              onChange={(e) => onStdinChange(e.target.value)}
+              placeholder="Enter lines of input for input() / Scanner / std::cin..."
+              style={{
+                flex: 1,
+                minHeight: '80px',
+                padding: '10px',
+                borderRadius: 'var(--radius-control)',
+                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--color-surface)',
+                color: 'var(--color-text)',
+                fontFamily: 'var(--font-mono)',
+                fontSize: '12.5px',
+                resize: 'none',
+              }}
+            />
+          </div>
+        ) : activeTab === 'output' ? (
           result?.stdout ? (
             <div style={{ color: 'var(--color-text)' }}>{result.stdout}</div>
           ) : (

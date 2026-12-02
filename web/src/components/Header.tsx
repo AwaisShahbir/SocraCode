@@ -1,12 +1,34 @@
 import React from 'react';
-import { Sun, Moon, Monitor, Sparkles, Terminal, Flame, ShieldCheck, Code2 } from 'lucide-react';
-import type { ThemeMode, SupportedLanguage } from '../types/runner';
+import {
+  BarChart2,
+  Code2,
+  GraduationCap,
+  HelpCircle,
+  LogIn,
+  LogOut,
+  Monitor,
+  Moon,
+  Sparkles,
+  Sun,
+  Terminal,
+  User as UserIcon,
+} from 'lucide-react';
+import type { SupportedLanguage, ThemeMode, User } from '../types/runner';
+
+export type AppView = 'practice' | 'dashboard' | 'instructor';
 
 interface HeaderProps {
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
   language: SupportedLanguage;
   onLanguageChange: (lang: SupportedLanguage) => void;
+  activeView: AppView;
+  onNavigate: (view: AppView) => void;
+  user: User | null;
+  activeAssignmentTitle?: string | null;
+  onOpenAuth: (mode: 'login' | 'register') => void;
+  onLogout: () => void;
+  onOpenTour: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -14,15 +36,24 @@ export const Header: React.FC<HeaderProps> = ({
   onThemeChange,
   language,
   onLanguageChange,
+  activeView,
+  onNavigate,
+  user,
+  activeAssignmentTitle,
+  onOpenAuth,
+  onLogout,
+  onOpenTour,
 }) => {
   return (
     <header
       style={{
         display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '0 var(--space-5)',
-        height: '60px',
+        gap: 'var(--space-2)',
+        padding: '8px var(--space-5)',
+        minHeight: '60px',
         backgroundColor: 'var(--color-surface-glass)',
         backdropFilter: 'blur(16px)',
         WebkitBackdropFilter: 'blur(16px)',
@@ -32,28 +63,25 @@ export const Header: React.FC<HeaderProps> = ({
         flexShrink: 0,
       }}
     >
-      {/* Brand & Context Badges */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-        {/* Animated Gradient Logo Icon */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            width: '36px',
-            height: '36px',
-            borderRadius: '10px',
-            background: 'var(--color-accent-gradient)',
-            color: '#FFFFFF',
-            boxShadow: 'var(--shadow-accent-glow)',
-          }}
-          aria-hidden="true"
-        >
-          <Sparkles size={19} />
-        </div>
-
-        {/* Title & Tag */}
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-2)' }}>
+      {/* Brand, Navigation & Context */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-3)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '34px',
+              height: '34px',
+              borderRadius: '10px',
+              background: 'var(--color-accent-gradient)',
+              color: '#FFFFFF',
+              boxShadow: 'var(--shadow-accent-glow)',
+            }}
+            aria-hidden="true"
+          >
+            <Sparkles size={18} />
+          </div>
           <span
             style={{
               fontWeight: 800,
@@ -66,30 +94,83 @@ export const Header: React.FC<HeaderProps> = ({
           >
             SocraCode
           </span>
-          <span
-            style={{
-              fontSize: '11px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.6px',
-              color: 'var(--color-accent)',
-              padding: '2px 8px',
-              background: 'rgba(99, 102, 241, 0.12)',
-              border: '1px solid rgba(99, 102, 241, 0.25)',
-              borderRadius: 'var(--radius-pill)',
-            }}
-          >
-            AI Socratic Tutor
-          </span>
         </div>
 
-        {/* Status Pill: Sandbox Isolation */}
+        {/* Primary Navigation */}
+        <nav aria-label="Primary navigation" style={{ display: 'flex', alignItems: 'center', gap: '4px', backgroundColor: 'var(--color-surface-raised)', padding: '3px', borderRadius: 'var(--radius-control)', border: '1px solid var(--color-border)' }}>
+          <button
+            type="button"
+            onClick={() => onNavigate('practice')}
+            aria-current={activeView === 'practice' ? 'page' : undefined}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '5px 11px',
+              borderRadius: '6px',
+              border: 'none',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              backgroundColor: activeView === 'practice' ? 'var(--color-surface)' : 'transparent',
+              color: activeView === 'practice' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+              boxShadow: activeView === 'practice' ? 'var(--shadow-sm)' : 'none',
+            }}
+          >
+            <Code2 size={14} />
+            <span>Practice</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('dashboard')}
+            aria-current={activeView === 'dashboard' ? 'page' : undefined}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '5px 11px',
+              borderRadius: '6px',
+              border: 'none',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              backgroundColor: activeView === 'dashboard' ? 'var(--color-surface)' : 'transparent',
+              color: activeView === 'dashboard' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+              boxShadow: activeView === 'dashboard' ? 'var(--shadow-sm)' : 'none',
+            }}
+          >
+            <BarChart2 size={14} />
+            <span>My Progress</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('instructor')}
+            aria-current={activeView === 'instructor' ? 'page' : undefined}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '5px 11px',
+              borderRadius: '6px',
+              border: 'none',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              backgroundColor: activeView === 'instructor' ? 'var(--color-surface)' : 'transparent',
+              color: activeView === 'instructor' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+              boxShadow: activeView === 'instructor' ? 'var(--shadow-sm)' : 'none',
+            }}
+          >
+            <GraduationCap size={14} />
+            <span>Instructor</span>
+          </button>
+        </nav>
+
+        {/* Active Context Pill */}
         <div
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            marginLeft: 'var(--space-2)',
             padding: '3px 10px',
             fontSize: '12px',
             fontWeight: 600,
@@ -100,98 +181,127 @@ export const Header: React.FC<HeaderProps> = ({
           }}
         >
           <span className="pulsing-live-dot" aria-hidden="true" />
-          <span>Sandbox Active</span>
-        </div>
-
-        {/* Gamified Streak Pill */}
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '5px',
-            padding: '3px 10px',
-            fontSize: '12px',
-            fontWeight: 600,
-            color: 'var(--color-warning)',
-            background: 'rgba(245, 158, 11, 0.08)',
-            border: '1px solid rgba(245, 158, 11, 0.2)',
-            borderRadius: 'var(--radius-pill)',
-          }}
-        >
-          <Flame size={13} fill="currentColor" />
-          <span>Free Practice Mode</span>
+          <span>{activeAssignmentTitle ? `Assignment: ${activeAssignmentTitle}` : 'Free Practice'}</span>
         </div>
       </div>
 
-      {/* Controls & Tools */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-        {/* Language Segmented Selector */}
-        <div
-          role="group"
-          aria-label="Programming Language"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            background: 'var(--color-surface-raised)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-pill)',
-            padding: '3px',
-            gap: '2px',
-          }}
-        >
-          {(
-            [
-              { id: 'python', label: 'Python' },
-              { id: 'java', label: 'Java' },
-              { id: 'cpp', label: 'C++' },
-            ] as const
-          ).map((item) => {
-            const isSelected = language === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onLanguageChange(item.id)}
-                aria-pressed={isSelected}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '3px 10px',
-                  fontSize: '12px',
-                  fontWeight: isSelected ? 700 : 500,
-                  border: 'none',
-                  borderRadius: 'var(--radius-pill)',
-                  backgroundColor: isSelected ? 'var(--color-accent)' : 'transparent',
-                  color: isSelected ? '#FFFFFF' : 'var(--color-text-muted)',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  boxShadow: isSelected ? '0 2px 8px rgba(99, 102, 241, 0.3)' : 'none',
-                }}
-              >
-                {item.id === 'python' ? <Terminal size={12} /> : <Code2 size={12} />}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Right Controls: Language, Tour, Account, Theme */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-2)' }}>
+        {activeView === 'practice' && (
+          <div
+            role="group"
+            aria-label="Programming Language"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              background: 'var(--color-surface-raised)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 'var(--radius-pill)',
+              padding: '3px',
+              gap: '2px',
+            }}
+          >
+            {(
+              [
+                { id: 'python', label: 'Python' },
+                { id: 'java', label: 'Java' },
+                { id: 'cpp', label: 'C++' },
+              ] as const
+            ).map((item) => {
+              const isSelected = language === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onLanguageChange(item.id)}
+                  aria-pressed={isSelected}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '3px 9px',
+                    fontSize: '12px',
+                    fontWeight: isSelected ? 700 : 500,
+                    border: 'none',
+                    borderRadius: 'var(--radius-pill)',
+                    backgroundColor: isSelected ? 'var(--color-accent)' : 'transparent',
+                    color: isSelected ? '#FFFFFF' : 'var(--color-text-muted)',
+                  }}
+                >
+                  {item.id === 'python' ? <Terminal size={12} /> : <Code2 size={12} />}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-        {/* Security / Privacy Badge */}
-        <div
-          title="Zero pre-trained leaks; local sandbox execution"
+        {/* Tour Trigger */}
+        <button
+          type="button"
+          onClick={onOpenTour}
+          title="Show quick workspace tour"
+          aria-label="Show quick workspace tour"
           style={{
-            display: 'flex',
+            display: 'inline-flex',
             alignItems: 'center',
-            gap: '4px',
-            padding: '4px 8px',
-            fontSize: '11px',
+            justifyContent: 'center',
+            width: '32px',
+            height: '32px',
+            borderRadius: 'var(--radius-pill)',
+            border: '1px solid var(--color-border)',
+            backgroundColor: 'var(--color-surface-raised)',
             color: 'var(--color-text-muted)',
-            cursor: 'default',
           }}
         >
-          <ShieldCheck size={14} color="var(--color-success)" />
-          <span>AST Verified</span>
-        </div>
+          <HelpCircle size={15} />
+        </button>
+
+        {/* Auth Status / Button */}
+        {user ? (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '3px 8px 3px 10px', borderRadius: 'var(--radius-pill)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface-raised)', fontSize: '12px' }}>
+            <UserIcon size={13} color="var(--color-accent)" />
+            <span style={{ fontWeight: 700 }}>{user.name}</span>
+            <span style={{ color: 'var(--color-text-muted)', textTransform: 'capitalize' }}>({user.role})</span>
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Sign out"
+              aria-label="Sign out"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--color-text-muted)',
+                padding: '2px',
+              }}
+            >
+              <LogOut size={13} />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onOpenAuth('login')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '5px 12px',
+              borderRadius: 'var(--radius-pill)',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-surface-raised)',
+              color: 'var(--color-text)',
+              fontSize: '12px',
+              fontWeight: 700,
+            }}
+          >
+            <LogIn size={13} color="var(--color-accent)" />
+            <span>Sign in</span>
+          </button>
+        )}
 
         {/* Theme Segmented Switcher */}
         <div
@@ -211,6 +321,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => onThemeChange('light')}
             aria-pressed={themeMode === 'light'}
+            aria-label="Light theme"
             title="Light Theme"
             style={{
               display: 'flex',
@@ -231,6 +342,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => onThemeChange('dark')}
             aria-pressed={themeMode === 'dark'}
+            aria-label="Dark theme"
             title="Dark Theme"
             style={{
               display: 'flex',
@@ -251,6 +363,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => onThemeChange('system')}
             aria-pressed={themeMode === 'system'}
+            aria-label="System theme"
             title="System Preference"
             style={{
               display: 'flex',

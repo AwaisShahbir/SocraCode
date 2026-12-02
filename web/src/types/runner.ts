@@ -42,3 +42,154 @@ export interface UnlockedHint {
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system';
+
+export type UserRole = 'student' | 'instructor';
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  created_at: string;
+}
+
+export interface AuthResponse {
+  user: User;
+  access_token: string;
+  token_type: string;
+  joined_class_id?: string | null;
+}
+
+export interface ProgressSummary {
+  bugs_fixed_this_week: number;
+  bugs_fixed_last_week: number;
+  bugs_fixed_delta_text: string;
+  avg_hints_per_bug: number;
+  avg_hints_last_week: number | null;
+  avg_hints_delta_text: string;
+  avg_time_to_fix_seconds: number | null;
+  avg_time_last_week_seconds: number | null;
+  avg_time_delta_text: string;
+  total_attempts: number;
+  total_resolved: number;
+}
+
+export interface ConceptPracticeItem {
+  concept: string;
+  display_name: string;
+  recommended_category: string;
+  attempts: number;
+  hints_used: number;
+  resolved_count: number;
+  avg_hints: number;
+  practice_score: number;
+  status_label: 'Needs practice' | 'Improving' | 'Steady' | string;
+  last_seen: string;
+}
+
+export interface RecentAttemptItem {
+  id: string;
+  started_at: string;
+  resolved_at: string | null;
+  language: string;
+  category: string;
+  concept: string;
+  concept_label: string;
+  hints_used: number;
+  time_to_fix_seconds: number | null;
+  status: 'Fixed' | 'In progress' | string;
+}
+
+export interface ProgressDashboard {
+  user_id: string;
+  summary: ProgressSummary;
+  concepts_to_practise: ConceptPracticeItem[];
+  recent_attempts: RecentAttemptItem[];
+}
+
+export interface ClassSummary {
+  id: string;
+  instructor_id: string;
+  name: string;
+  join_code: string;
+  created_at: string;
+  student_count: number;
+  instructor_name?: string | null;
+}
+
+export interface Assignment {
+  id: string;
+  class_id: string;
+  class_name?: string | null;
+  title: string;
+  language: SupportedLanguage;
+  description: string;
+  starter_code: string;
+  constraints: string;
+  max_level_allowed: number;
+  has_reference_solution: boolean;
+  created_at: string;
+}
+
+export interface ClassStudentRow {
+  student_id: string;
+  name: string;
+  email: string;
+  attempts_count: number;
+  resolved_count: number;
+  avg_hints: number;
+  last_active: string | null;
+}
+
+export interface ClassConceptHeat {
+  concept: string;
+  display_name: string;
+  attempts: number;
+  hints_used: number;
+  resolved_count: number;
+}
+
+export interface ClassAttemptSummary {
+  id: string;
+  student_id: string | null;
+  student_name: string;
+  assignment_id: string | null;
+  assignment_title: string | null;
+  language: string;
+  category: string;
+  concept: string;
+  concept_label: string;
+  current_level: number;
+  resolved_at: string | null;
+  started_at: string;
+}
+
+export interface ClassDashboard {
+  class_info: ClassSummary;
+  students: ClassStudentRow[];
+  concept_heat: ClassConceptHeat[];
+  attempts: ClassAttemptSummary[];
+}
+
+export interface ClassAttemptDetail {
+  id: string;
+  student_name: string;
+  assignment_title: string | null;
+  language: string;
+  category: string;
+  concept: string;
+  buggy_line: number;
+  current_level: number;
+  code: string;
+  error_text: string;
+  reflection: string | null;
+  started_at: string;
+  resolved_at: string | null;
+  hint_events: Array<{
+    id: string;
+    level: number;
+    hint_text: string;
+    shown_at: string;
+    helpful: number | null;
+  }>;
+}

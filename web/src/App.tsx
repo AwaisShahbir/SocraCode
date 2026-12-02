@@ -1,12 +1,31 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { Play, RotateCcw, AlertTriangle, CheckCircle2, Send, Sparkles, BookOpen, Trophy } from 'lucide-react';
+import { Play, RotateCcw, AlertTriangle, CheckCircle2, Send, Sparkles, BookOpen, Trophy, X } from 'lucide-react';
 import { useTheme } from './lib/theme';
-import { Header } from './components/Header';
+import { Header, type AppView } from './components/Header';
 import { CodeEditor } from './features/editor/CodeEditor';
 import { OutputConsole } from './features/output/OutputConsole';
 import { HintLadderPanel } from './features/ladder/HintLadderPanel';
-import { executeRun, createAttempt, requestNextHint, resolveAttempt, sendHintFeedback } from './lib/api';
-import type { Attempt, RunResult, UnlockedHint, SupportedLanguage } from './types/runner';
+import { AuthModal } from './features/auth/AuthModal';
+import { OnboardingTour } from './features/auth/OnboardingTour';
+import { StudentDashboard } from './features/dashboard/StudentDashboard';
+import { InstructorDashboard } from './features/instructor/InstructorDashboard';
+import {
+  executeRun,
+  createAttempt,
+  requestNextHint,
+  resolveAttempt,
+  sendHintFeedback,
+  fetchCurrentUser,
+  logoutUser,
+} from './lib/api';
+import type {
+  Assignment,
+  Attempt,
+  RunResult,
+  UnlockedHint,
+  SupportedLanguage,
+  User,
+} from './types/runner';
 
 interface BugPreset {
   id: string;
@@ -308,9 +327,23 @@ int main() {
 
 export const App: React.FC = () => {
   const { mode, setMode, resolvedTheme } = useTheme();
+  const [activeView, setActiveView] = useState<AppView>('practice');
+  const [user, setUser] = useState<User | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [tourOpen, setTourOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('socracode_tour_seen') !== '1';
+    } catch {
+      return false;
+    }
+  });
+
   const [language, setLanguage] = useState<SupportedLanguage>('python');
   const [selectedPresetId, setSelectedPresetId] = useState<string>('py_syntax_colon');
+  const [activeAssignment, setActiveAssignment] = useState<Assignment | null>(null);
   const [code, setCode] = useState<string>(BUG_PRESETS[0].code);
+  const [stdinText, setStdinText] = useState<string>('');
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('Ready to run');
@@ -328,33 +361,80 @@ export const App: React.FC = () => {
 
   const currentPreset = BUG_PRESETS.find((p) => p.id === selectedPresetId) || BUG_PRESETS[0];
 
-  const handleLanguageChange = (newLang: SupportedLanguage) => {
-    setLanguage(newLang);
-    const firstMatching = BUG_PRESETS.find((p) => p.language === newLang) || BUG_PRESETS[0];
-    setSelectedPresetId(firstMatching.id);
-    setCode(firstMatching.code);
+  useEffect(() => {
+    fetchCurrentUser().then((u) => {
+      if (u) setUser(u);
+    });
+  }, []);
+
+  const closeTour = () => {
+    setTourOpen(false);
+    try {
+      localStorage.setItem('socracode_tour_seen', '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const resetAttemptState = () => {
     setRunResult(null);
     setActiveAttempt(null);
     setUnlockedHints([]);
     setHighlightedLine(null);
     setShowReflectionBox(false);
     setIsResolved(false);
+  };
+
+  const handleLanguageChange = (newLang: SupportedLanguage) => {
+    setActiveAssignment(null);
+    setLanguage(newLang);
+    const firstMatching = BUG_PRESETS.find((p) => p.language === newLang) || BUG_PRESETS[0];
+    setSelectedPresetId(firstMatching.id);
+    setCode(firstMatching.code);
+    resetAttemptState();
     setStatusMessage(`Switched to ${newLang.toUpperCase()}. Select a challenge or write code and click Run.`);
   };
 
   const handleSelectPreset = (presetId: string) => {
     const preset = BUG_PRESETS.find((p) => p.id === presetId);
     if (preset) {
+      setActiveAssignment(null);
+      setLanguage(preset.language);
       setSelectedPresetId(presetId);
       setCode(preset.code);
-      setRunResult(null);
-      setActiveAttempt(null);
-      setUnlockedHints([]);
-      setHighlightedLine(null);
-      setShowReflectionBox(false);
-      setIsResolved(false);
+      resetAttemptState();
       setStatusMessage(`Loaded challenge: ${preset.name}`);
     }
+  };
+
+  const handlePracticeCategory = (category: string) => {
+    const catMap: Record<string, string> = {
+      syntax_error: 'Syntax Error',
+      undefined_name: 'Undefined Name',
+      index_out_of_range: 'Index Error',
+      loop_boundary: 'Loop Boundary',
+    };
+    const targetCategory = catMap[category] || 'Syntax Error';
+    const match =
+      BUG_PRESETS.find((p) => p.language === language && p.category === targetCategory) ||
+      BUG_PRESETS.find((p) => p.category === targetCategory) ||
+      BUG_PRESETS[0];
+    setActiveAssignment(null);
+    setLanguage(match.language);
+    setSelectedPresetId(match.id);
+    setCode(match.code);
+    resetAttemptState();
+    setActiveView('practice');
+    setStatusMessage(`Practising ${targetCategory}: ${match.name}`);
+  };
+
+  const handleOpenAssignment = (assignment: Assignment) => {
+    setActiveAssignment(assignment);
+    setLanguage(assignment.language);
+    setCode(assignment.starter_code || '');
+    resetAttemptState();
+    setActiveView('practice');
+    setStatusMessage(`Opened assignment: ${assignment.title}`);
   };
 
   const handleRun = useCallback(async () => {
@@ -368,6 +448,7 @@ export const App: React.FC = () => {
       const result = await executeRun({
         language,
         code,
+        stdin: stdinText ? stdinText : null,
       });
       setRunResult(result);
 
@@ -381,6 +462,7 @@ export const App: React.FC = () => {
           code,
           error_text: result.stderr || 'Execution failed',
           timed_out: result.timed_out,
+          assignment_id: activeAssignment?.id ?? null,
         });
 
         if (attempt) {
@@ -402,7 +484,7 @@ export const App: React.FC = () => {
     } finally {
       setIsRunning(false);
     }
-  }, [code, isRunning, activeAttempt, isResolved, language]);
+  }, [code, stdinText, isRunning, activeAttempt, isResolved, language, activeAssignment]);
 
   const handleGetNextHint = useCallback(async () => {
     if (!activeAttempt || isLoadingHint) return;
@@ -444,14 +526,13 @@ export const App: React.FC = () => {
   };
 
   const handleReset = () => {
-    const current = BUG_PRESETS.find((p) => p.id === selectedPresetId) || BUG_PRESETS[0];
-    setCode(current.code);
-    setRunResult(null);
-    setActiveAttempt(null);
-    setUnlockedHints([]);
-    setHighlightedLine(null);
-    setShowReflectionBox(false);
-    setIsResolved(false);
+    if (activeAssignment) {
+      setCode(activeAssignment.starter_code || '');
+    } else {
+      const current = BUG_PRESETS.find((p) => p.id === selectedPresetId) || BUG_PRESETS[0];
+      setCode(current.code);
+    }
+    resetAttemptState();
     setStatusMessage('Code reset to default');
   };
 
@@ -473,48 +554,130 @@ export const App: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw', overflow: 'hidden' }}>
-      {/* Top Modern Header with Interactive Multi-Language & Theme controls */}
+      <a href="#main-content" className="skip-to-content">
+        Skip to main content
+      </a>
+
+      {/* Top Modern Header with Navigation, Multi-Language, Auth & Theme controls */}
       <Header
         themeMode={mode}
         onThemeChange={setMode}
         language={language}
         onLanguageChange={handleLanguageChange}
+        activeView={activeView}
+        onNavigate={setActiveView}
+        user={user}
+        activeAssignmentTitle={activeAssignment?.title || null}
+        onOpenAuth={(m) => {
+          setAuthModalMode(m);
+          setAuthModalOpen(true);
+        }}
+        onLogout={async () => {
+          await logoutUser();
+          setUser(null);
+          if (activeView === 'instructor') setActiveView('practice');
+        }}
+        onOpenTour={() => setTourOpen(true)}
       />
 
-      {/* Main Workspace (60/40 Split) */}
-      <main
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.4fr) minmax(390px, 1fr)',
-          flex: 1,
-          minHeight: 0,
-          backgroundColor: 'var(--color-bg)',
-        }}
-      >
-        {/* Left Column: Code Editor & Action Dock */}
-        <section
-          aria-label="Code Editor Area"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            height: '100%',
-            minHeight: 0,
-            overflow: 'hidden',
-          }}
-        >
-          {/* Editor Container */}
-          <div style={{ flex: 1, minHeight: 0 }}>
-            <CodeEditor
-              code={code}
-              onChange={setCode}
-              resolvedTheme={resolvedTheme}
-              language={language}
-              fileName={currentPreset.fileName}
-              onRunShortcut={handleRun}
-              isRunning={isRunning}
-              highlightedLine={highlightedLine}
-            />
-          </div>
+      {activeView === 'dashboard' ? (
+        <main id="main-content" style={{ flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: 'var(--color-bg)' }}>
+          <StudentDashboard
+            user={user}
+            onPracticeCategory={handlePracticeCategory}
+            onOpenAssignment={handleOpenAssignment}
+            onGoToPractice={() => setActiveView('practice')}
+            onOpenAuth={(m) => {
+              setAuthModalMode(m);
+              setAuthModalOpen(true);
+            }}
+          />
+        </main>
+      ) : activeView === 'instructor' ? (
+        <main id="main-content" style={{ flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: 'var(--color-bg)' }}>
+          <InstructorDashboard
+            user={user}
+            onOpenAuth={(m) => {
+              setAuthModalMode(m);
+              setAuthModalOpen(true);
+            }}
+          />
+        </main>
+      ) : (
+        /* Main Practice Workspace (60/40 Split, stacks below 900px) */
+        <main id="main-content" className="workspace-grid">
+          {/* Left Column: Assignment Banner (if active) + Code Editor & Action Dock */}
+          <section
+            aria-label="Code Editor Area"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              height: '100%',
+              minHeight: 0,
+              overflow: 'hidden',
+            }}
+          >
+            {activeAssignment && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  padding: '8px 14px',
+                  backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                  borderBottom: '1px solid rgba(99, 102, 241, 0.25)',
+                  borderRight: '1px solid var(--color-border)',
+                  fontSize: '12.5px',
+                }}
+              >
+                <div>
+                  <strong>{activeAssignment.title}</strong>
+                  <span style={{ color: 'var(--color-text-muted)', marginLeft: '8px' }}>
+                    {activeAssignment.description}
+                    {activeAssignment.constraints ? ` • Constraints: ${activeAssignment.constraints}` : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveAssignment(null);
+                    handleLanguageChange(language);
+                  }}
+                  title="Return to Free Practice"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 8px',
+                    borderRadius: 'var(--radius-control)',
+                    border: '1px solid var(--color-border)',
+                    backgroundColor: 'var(--color-surface)',
+                    color: 'var(--color-text-muted)',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    flexShrink: 0,
+                  }}
+                >
+                  <X size={12} />
+                  <span>Free Practice</span>
+                </button>
+              </div>
+            )}
+
+            {/* Editor Container */}
+            <div style={{ flex: 1, minHeight: 0 }}>
+              <CodeEditor
+                code={code}
+                onChange={setCode}
+                resolvedTheme={resolvedTheme}
+                language={language}
+                fileName={activeAssignment ? `${activeAssignment.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.${language === 'cpp' ? 'cpp' : language === 'java' ? 'java' : 'py'}` : currentPreset.fileName}
+                onRunShortcut={handleRun}
+                isRunning={isRunning}
+                highlightedLine={highlightedLine}
+              />
+            </div>
 
           {/* Action Dock */}
           <div
@@ -667,6 +830,8 @@ export const App: React.FC = () => {
             <OutputConsole
               result={runResult}
               isRunning={isRunning}
+              stdinValue={stdinText}
+              onStdinChange={setStdinText}
               onClear={() => setRunResult(null)}
             />
           </div>
@@ -676,7 +841,7 @@ export const App: React.FC = () => {
             <HintLadderPanel
               unlockedHints={unlockedHints}
               currentLevel={activeAttempt ? activeAttempt.current_level : 0}
-              maxLevelAllowed={activeAttempt ? activeAttempt.max_level_allowed : 5}
+              maxLevelAllowed={activeAttempt ? activeAttempt.max_level_allowed : (activeAssignment ? activeAssignment.max_level_allowed : 5)}
               hasActiveAttempt={Boolean(activeAttempt)}
               isLoadingHint={isLoadingHint}
               onGetNextHint={handleGetNextHint}
@@ -687,6 +852,21 @@ export const App: React.FC = () => {
           </div>
         </section>
       </main>
+      )}
+
+      <AuthModal
+        isOpen={authModalOpen}
+        initialMode={authModalMode}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(loggedInUser) => {
+          setUser(loggedInUser);
+          if (loggedInUser.role === 'instructor') {
+            setActiveView('instructor');
+          }
+        }}
+      />
+
+      <OnboardingTour isOpen={tourOpen} onClose={closeTour} />
 
       {/* Gamified Celebration Reflection Modal on Fix */}
       {showReflectionBox && (
