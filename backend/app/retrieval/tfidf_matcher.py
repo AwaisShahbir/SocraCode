@@ -1,8 +1,36 @@
-from typing import Optional
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+from collections import Counter
+import math
+import os
+import re
+from typing import Dict, List
 from app.categories import BugCategory
 from app.retrieval.examples_library import WORKED_EXAMPLES, WorkedExample, get_examples_by_category
+
+if os.getenv("SOCRA_DISABLE_ML", "").lower() in ("1", "true", "yes"):
+    _HAS_SKLEARN = False
+else:
+    try:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.metrics.pairwise import cosine_similarity
+
+        _HAS_SKLEARN = True
+    except (ImportError, OSError):
+        _HAS_SKLEARN = False
+
+_TOKEN_PATTERN = re.compile(r"\b\w+\b|[^\w\s]")
+
+
+def _tokenize(text: str) -> List[str]:
+    return _TOKEN_PATTERN.findall(text.lower())
+
+
+def _compute_tfidf_vector(text: str, idf: Dict[str, float]) -> Dict[str, float]:
+    counts = Counter(_tokenize(text))
+    vec = {tok: count * idf.get(tok, 0.0) for tok, count in counts.items() if tok in idf}
+    norm = math.sqrt(sum(v * v for v in vec.values()))
+    if norm > 0.0:
+        return {tok: v / norm for tok, v in vec.items()}
+    return vec
 
 
 class TFIDFExampleRetriever:
@@ -14,8 +42,21 @@ class TFIDFExampleRetriever:
             f"{ex.title} {ex.problem_description} {ex.code} {ex.explanation}"
             for ex in self.examples
         ]
-        self.vectorizer = TfidfVectorizer(token_pattern=r"(?u)\b\w+\b|[^\w\s]")
-        self.tfidf_matrix = self.vectorizer.fit_transform(self.corpus)
+        if _HAS_SKLEARN:
+            self.vectorizer = TfidfVectorizer(token_pattern=r"(?u)\b\w+\b|[^\w\s]")
+            self.tfidf_matrix = self.vectorizer.fit_transform(self.corpus)
+        else:
+            doc_freq: Counter[str] = Counter()
+            for doc in self.corpus:
+                doc_freq.update(set(_tokenize(doc)))
+            n_docs = len(self.corpus)
+            self._idf = {
+                tok: math.log((1 + n_docs) / (1 + df)) + 1.0
+                for tok, df in doc_freq.items()
+            }
+            self._corpus_vectors = [
+                _compute_tfidf_vector(doc, self._idf) for doc in self.corpus
+            ]
 
     def retrieve(
         self,
@@ -35,17 +76,26 @@ class TFIDFExampleRetriever:
 
         # If multiple examples exist for the category, use TF-IDF cosine similarity
         query_text = f"{student_code} {error_text}"
-        query_vec = self.vectorizer.transform([query_text])
-
         best_score = -1.0
         best_example = category_examples[0]
 
-        for ex in category_examples:
-            idx = self.examples.index(ex)
-            sim = cosine_similarity(query_vec, self.tfidf_matrix[idx : idx + 1])[0][0]
-            if sim > best_score:
-                best_score = sim
-                best_example = ex
+        if _HAS_SKLEARN:
+            query_vec = self.vectorizer.transform([query_text])
+            for ex in category_examples:
+                idx = self.examples.index(ex)
+                sim = cosine_similarity(query_vec, self.tfidf_matrix[idx : idx + 1])[0][0]
+                if sim > best_score:
+                    best_score = sim
+                    best_example = ex
+        else:
+            query_vec = _compute_tfidf_vector(query_text, self._idf)
+            for ex in category_examples:
+                idx = self.examples.index(ex)
+                doc_vec = self._corpus_vectors[idx]
+                sim = sum(val * doc_vec.get(tok, 0.0) for tok, val in query_vec.items())
+                if sim > best_score:
+                    best_score = sim
+                    best_example = ex
 
         return best_example
 

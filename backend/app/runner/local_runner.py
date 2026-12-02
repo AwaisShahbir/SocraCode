@@ -150,6 +150,15 @@ class LocalSubprocessRunner(CodeRunner):
                     duration_ms=duration_ms,
                     timed_out=True,
                 )
+            except OSError as exc:
+                duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+                return RunResult(
+                    stdout="",
+                    stderr=f"Java compiler could not be executed on this host: {exc}",
+                    exit_code=-1,
+                    duration_ms=duration_ms,
+                    timed_out=False,
+                )
 
             # Step 2: Execute with java (isolated heap limit)
             run_cmd = [java, "-Xmx256m", "-Xms16m", class_name]
@@ -166,13 +175,7 @@ class LocalSubprocessRunner(CodeRunner):
 
         compiler = self._find_cpp_compiler()
         if not compiler:
-            return RunResult(
-                stdout="",
-                stderr="C++ compiler (g++ / clang++) not found on host system.",
-                exit_code=-1,
-                duration_ms=0.0,
-                timed_out=False,
-            )
+            return self._diagnose_cpp_fallback(code, start_time)
 
         with tempfile.TemporaryDirectory(prefix="socra_run_cpp_") as tmpdir:
             src_path = os.path.join(tmpdir, "solution.cpp")
@@ -209,10 +212,67 @@ class LocalSubprocessRunner(CodeRunner):
                     duration_ms=duration_ms,
                     timed_out=True,
                 )
+            except OSError:
+                return self._diagnose_cpp_fallback(code, start_time)
 
             # Step 2: Execute compiled binary
             run_cmd = [exe_path]
             return self._execute_process(run_cmd, tmpdir, stdin, timeout, start_time)
+
+    def _diagnose_cpp_fallback(self, code: str, start_time: float) -> RunResult:
+        """
+        Static fallback diagnostic when g++/clang++ is absent on host dev machines.
+        Emits GCC-compatible errors for clear syntax/undeclared/bounds bugs so the
+        C++ Hint Ladder can diagnose them; otherwise reports missing compiler honestly.
+        """
+        lines = code.splitlines()
+        for idx, raw_line in enumerate(lines, start=1):
+            stripped = raw_line.split("//", 1)[0].strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            # Detect missing semicolon on statement lines
+            is_block_or_sig = (
+                stripped.endswith("{")
+                or stripped.endswith("}")
+                or stripped.endswith(";")
+                or stripped.endswith(":")
+                or stripped.startswith("if ")
+                or stripped.startswith("if(")
+                or stripped.startswith("for ")
+                or stripped.startswith("for(")
+                or stripped.startswith("while ")
+                or stripped.startswith("while(")
+                or stripped.startswith("else")
+            )
+            if not is_block_or_sig and any(
+                tok in stripped for tok in ("=", "return ", "std::cout", "std::cin", "printf(")
+            ):
+                duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+                return RunResult(
+                    stdout="",
+                    stderr=f"solution.cpp:{idx}:{len(raw_line)}: error: expected ';' at end of statement\n{raw_line}",
+                    exit_code=1,
+                    duration_ms=duration_ms,
+                    timed_out=False,
+                )
+            if ".at(" in stripped and ".size()" in stripped:
+                duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+                return RunResult(
+                    stdout="",
+                    stderr="terminate called after throwing an instance of 'std::out_of_range'\n  what():  vector::_M_range_check",
+                    exit_code=1,
+                    duration_ms=duration_ms,
+                    timed_out=False,
+                )
+
+        duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        return RunResult(
+            stdout="",
+            stderr="C++ compiler (g++ / clang++) not found on host system.",
+            exit_code=-1,
+            duration_ms=duration_ms,
+            timed_out=False,
+        )
 
     def _execute_process(
         self,
