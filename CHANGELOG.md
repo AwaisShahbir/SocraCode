@@ -3,6 +3,18 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Step 5] - Weeks 10-11: Student Dashboard, Instructor Views & Free Practice Complete - 2026-12-02
+
+### Added
+- Authentication & session security (`backend/app/auth/security.py`, `backend/app/api/routes_auth.py`): `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /me` using stdlib `scrypt` password hashing and signed HttpOnly cookie + Bearer session tokens.
+- Expanded SQLite schema (`backend/app/db/database.py`, `backend/app/db/repository.py`) with `users`, `classes`, `enrollments`, `assignments`, and `concept_stats`.
+- Student model tracker (`backend/app/student_model/tracker.py`) and `GET /me/progress` (`backend/app/api/routes_progress.py`) computing weekly resolution figures, week-over-week deltas, ranked "Concepts to practise", and attempt history (supporting both signed-in and anonymous free-practice users).
+- Instructor & Class endpoints (`backend/app/api/routes_classes.py`, `backend/app/api/routes_assignments.py`): class creation with join codes, student enrollment, server-only assignment reference solutions (Constraint 6), class concept heatmaps, explicit source-code drill-down (`GET /classes/{id}/attempts/{attempt_id}`), and CSV export (`GET /classes/{id}/export`).
+- Student Dashboard UI (`web/src/features/dashboard/StudentDashboard.tsx`) with summary cards, Chart/Table view toggle, "Practise this" quick launch, class joining, and assignment launcher.
+- Instructor Dashboard UI (`web/src/features/instructor/InstructorDashboard.tsx`) with assignment creator, hidden reference solution field, sortable/filterable student table, explicit "View attempt" modal, and CSV export.
+- Auth Modal (`web/src/features/auth/AuthModal.tsx`), 3-step skippable Onboarding Tour (`web/src/features/auth/OnboardingTour.tsx`), Stdin input tab (`web/src/features/output/OutputConsole.tsx`), responsive grid stacking (< 900px), and WCAG 2.2 AA skip-to-content link.
+- Static C++ diagnostic fallback in `local_runner.py` when `g++`/`clang++` is absent on host machines, plus lazy ML fallback (`SOCRA_DISABLE_ML`).
+
 ## [Step 4] - Weeks 8-9: Java and C++ Multi-Language Support - 2026-10-26
 
 ### Added

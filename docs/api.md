@@ -15,7 +15,7 @@ Returns system and runner operational status.
   "status": "healthy",
   "version": "0.1.0",
   "runner": "local",
-  "languages_supported": ["python"]
+  "languages_supported": ["python", "java", "cpp"]
 }
 ```
 
@@ -82,4 +82,20 @@ Unlocks and returns the next permissible hint level (Level 1 -> 5). Enforces tha
 Marks an attempt resolved once the student has fixed their code.
 
 ### `GET /me/progress`
-Retrieves student mastery statistics by concept.
+Retrieves student weekly summary figures, ranked concepts to practise, and recent attempts (supports authenticated session or `guest_id` for free practice).
+
+---
+
+## 4. Authentication, Classes & Instructor Views (Step 5)
+
+### `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /me`
+Account registration (`student` | `instructor`, optional `join_code`), login issuing HttpOnly session cookie + Bearer token, logout, and current profile lookup.
+
+### `POST /classes`, `GET /classes`, `POST /classes/join`
+Instructor class creation with unique join codes, class listing, and student enrollment.
+
+### `POST /assignments`, `GET /assignments`, `GET /assignments/{id}`
+Assignment creation and retrieval. `reference_solution` is stored server-side only and never returned in API responses.
+
+### `GET /classes/{id}/dashboard`, `GET /classes/{id}/attempts/{attempt_id}`, `GET /classes/{id}/export`
+Instructor class analytics (students, concept heat summary, attempt metadata without source code), explicit single-attempt source drill-down, and CSV export.
