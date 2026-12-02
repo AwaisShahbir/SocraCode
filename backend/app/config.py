@@ -34,5 +34,13 @@ class Settings:
         os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "socracode.db"),
     )
 
+    # Auth / session settings
+    auth_secret_key: str = os.getenv(
+        "SOCRA_AUTH_SECRET",
+        os.getenv("JWT_SECRET_KEY", "socracode-local-dev-secret-change-in-production"),
+    )
+    session_expire_minutes: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
+    cookie_name: str = os.getenv("SOCRA_SESSION_COOKIE", "socracode_session")
+
 
 settings = Settings()
