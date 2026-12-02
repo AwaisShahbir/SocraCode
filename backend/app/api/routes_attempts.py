@@ -1,16 +1,20 @@
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from app.api.routes_auth import get_optional_current_user
 from app.parser import parse_error
 from app.rules import match_rules
 from app.ml.classifier import classify_bug
 from app.hints import LevelGate, LevelGateError, UnlockedHint
-from app.db.repository import AttemptRepository
+from app.db.repository import AssignmentRepository, AttemptRepository
+from app.student_model import StudentModelTracker
 
 router = APIRouter(tags=["Attempts & Hints"])
 repo = AttemptRepository()
-gate = LevelGate(repository=repo)
+assignment_repo = AssignmentRepository()
+tracker = StudentModelTracker()
+gate = LevelGate(repository=repo, tracker=tracker)
 
 
 class CreateAttemptRequest(BaseModel):
@@ -48,7 +52,10 @@ class FeedbackRequest(BaseModel):
 
 
 @router.post("/attempts", response_model=AttemptResponse, status_code=status.HTTP_201_CREATED)
-def create_attempt(req: CreateAttemptRequest) -> AttemptResponse:
+def create_attempt(
+    req: CreateAttemptRequest,
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+) -> AttemptResponse:
     """Analyze code failure using rules and ML classifier, and initialize a student attempt."""
     norm_lang = req.language.lower().strip()
     if norm_lang in ("cpp", "c++"):
@@ -61,6 +68,18 @@ def create_attempt(req: CreateAttemptRequest) -> AttemptResponse:
             detail=f"Language '{req.language}' not supported. Supported: {supported}",
         )
 
+    max_level_allowed = 5
+    if req.assignment_id:
+        assignment = assignment_repo.get_public_assignment(req.assignment_id)
+        if not assignment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Assignment '{req.assignment_id}' not found.",
+            )
+        max_level_allowed = int(assignment["max_level_allowed"])
+
+    effective_user_id = current_user["id"] if current_user else req.user_id
+
     # 1. Parse error
     parsed = parse_error(norm_lang, req.code, req.error_text, timed_out=req.timed_out)
 
@@ -68,13 +87,13 @@ def create_attempt(req: CreateAttemptRequest) -> AttemptResponse:
     rule_match = match_rules(norm_lang, req.code, parsed)
 
     # 3. Custom ML Classifier inference
-    ml_category, ml_conf, is_low_conf = classify_bug(req.code, parsed.error_type, parsed.message)
+    _ml_category, ml_conf, _is_low_conf = classify_bug(req.code, parsed.error_type, parsed.message)
 
     # Combine: rule-based match takes priority for clear syntax/tracebacks, ML reinforces or provides confidence
     final_category = rule_match.category.value
     final_confidence = rule_match.confidence if rule_match.confidence >= 0.9 else ml_conf
 
-    # 4. Create persistent record (max_level_allowed=5 for Step 4 Full Ladder)
+    # 4. Create persistent record and update student concept statistics
     attempt = repo.create_attempt(
         language=norm_lang,
         source=req.source,
@@ -84,10 +103,11 @@ def create_attempt(req: CreateAttemptRequest) -> AttemptResponse:
         concept=rule_match.concept,
         buggy_line=rule_match.line_number,
         confidence=final_confidence,
-        user_id=req.user_id,
+        user_id=effective_user_id,
         assignment_id=req.assignment_id,
-        max_level_allowed=5,
+        max_level_allowed=max_level_allowed,
     )
+    tracker.record_attempt_started(effective_user_id, rule_match.concept)
 
     return AttemptResponse(**attempt)
 
@@ -107,13 +127,16 @@ def get_next_hint(attempt_id: str) -> UnlockedHint:
 @router.post("/attempts/{attempt_id}/resolve")
 def resolve_attempt(attempt_id: str, req: Optional[ResolveAttemptRequest] = None) -> Dict[str, Any]:
     """Mark an attempt resolved after the student successfully fixes the bug."""
-    reflection = req.reflection if req else None
-    success = repo.resolve_attempt(attempt_id, reflection=reflection)
-    if not success:
+    attempt = repo.get_attempt(attempt_id)
+    if not attempt:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Attempt '{attempt_id}' not found.",
         )
+    reflection = req.reflection if req else None
+    repo.resolve_attempt(attempt_id, reflection=reflection)
+    if not attempt.get("resolved_at"):
+        tracker.record_attempt_resolved(attempt.get("user_id"), attempt["concept"])
     return {"status": "resolved", "attempt_id": attempt_id}
 
 

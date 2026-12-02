@@ -1,12 +1,31 @@
-import json
-from typing import Any, Dict, Optional
-from pydantic import BaseModel, Field
+import re
+from typing import Optional
+from pydantic import BaseModel
 
 from app.categories import BugCategory
 from app.hints.templates import get_template
 from app.db.repository import AttemptRepository
 from app.retrieval.tfidf_matcher import retrieve_worked_example
 from app.rules.fixer import RuleBasedFixer
+from app.student_model import StudentModelTracker
+
+
+def _extract_undefined_name(error_text: str) -> str:
+    """Extract the missing symbol name across Python, Java, and C++ diagnostics."""
+    if "name '" in error_text:
+        try:
+            return error_text.split("name '")[1].split("'")[0]
+        except Exception:
+            pass
+    if "symbol:" in error_text:
+        sym_match = re.search(r"symbol:\s*(?:variable|method)\s+([A-Za-z0-9_]+)", error_text)
+        if sym_match:
+            return sym_match.group(1)
+    if "not declared" in error_text:
+        sym_match = re.search(r"['‘]([A-Za-z0-9_]+)['’]\s+(?:was\s+)?not\s+declared", error_text)
+        if sym_match:
+            return sym_match.group(1)
+    return "variable"
 
 
 class UnlockedHint(BaseModel):
@@ -40,8 +59,13 @@ class LevelGateError(Exception):
 class LevelGate:
     """Enforces sequential hint unlocking on the backend."""
 
-    def __init__(self, repository: Optional[AttemptRepository] = None):
+    def __init__(
+        self,
+        repository: Optional[AttemptRepository] = None,
+        tracker: Optional[StudentModelTracker] = None,
+    ):
         self.repo = repository or AttemptRepository()
+        self.tracker = tracker or StudentModelTracker(db_path=self.repo.db_path)
         self.fixer = RuleBasedFixer()
 
     def unlock_next_hint(self, attempt_id: str) -> UnlockedHint:
@@ -70,26 +94,11 @@ class LevelGate:
         diff_summary = None
 
         language = attempt.get("language", "python")
+        error_text = attempt.get("error_text", "")
         if target_level <= 3:
             # Hydrate template for Levels 1 to 3
             raw_template = get_template(category, target_level, language=language)
-            undefined_name = "variable"
-            error_text = attempt.get("error_text", "")
-            if "name '" in error_text:
-                try:
-                    undefined_name = error_text.split("name '")[1].split("'")[0]
-                except Exception:
-                    pass
-            elif "symbol:" in error_text:
-                import re
-                sym_match = re.search(r"symbol:\s*(?:variable|method)\s+([A-Za-z0-9_]+)", error_text)
-                if sym_match:
-                    undefined_name = sym_match.group(1)
-            elif "not declared" in error_text:
-                import re
-                sym_match = re.search(r"['‘]([A-Za-z0-9_]+)['’]\s+(?:was\s+)?not\s+declared", error_text)
-                if sym_match:
-                    undefined_name = sym_match.group(1)
+            undefined_name = _extract_undefined_name(error_text)
 
             hydrated_text = raw_template.format(
                 line_number=attempt["buggy_line"],
@@ -100,7 +109,7 @@ class LevelGate:
             example = retrieve_worked_example(
                 category=category,
                 student_code=attempt["code"],
-                error_text=attempt.get("error_text", ""),
+                error_text=error_text,
                 language=language,
             )
             example_code = example.code
@@ -114,25 +123,9 @@ class LevelGate:
         elif target_level == 5:
             # Level 5: Full verified solution and detailed explanation
             context = {
-                "undefined_name": "variable",
+                "undefined_name": _extract_undefined_name(error_text),
                 "suggested_name": None,
             }
-            error_text = attempt.get("error_text", "")
-            if "name '" in error_text:
-                try:
-                    context["undefined_name"] = error_text.split("name '")[1].split("'")[0]
-                except Exception:
-                    pass
-            elif "symbol:" in error_text:
-                import re
-                sym_match = re.search(r"symbol:\s*(?:variable|method)\s+([A-Za-z0-9_]+)", error_text)
-                if sym_match:
-                    context["undefined_name"] = sym_match.group(1)
-            elif "not declared" in error_text:
-                import re
-                sym_match = re.search(r"['‘]([A-Za-z0-9_]+)['’]\s+(?:was\s+)?not\s+declared", error_text)
-                if sym_match:
-                    context["undefined_name"] = sym_match.group(1)
 
             fix_result = self.fixer.generate_fix(
                 code=attempt["code"],
@@ -161,7 +154,7 @@ class LevelGate:
         else:
             raise LevelGateError(f"Unsupported hint level: {target_level}")
 
-        template_id = f"py_{category.value}_lvl{target_level}"
+        template_id = f"{language}_{category.value}_lvl{target_level}"
 
         # Persist hint event
         event = self.repo.record_hint_event(
@@ -171,8 +164,9 @@ class LevelGate:
             hint_text=hydrated_text,
         )
 
-        # Update attempt level
+        # Update attempt level and student concept stats
         self.repo.update_attempt_level(attempt_id, target_level)
+        self.tracker.record_hint_shown(attempt.get("user_id"), attempt["concept"])
 
         return UnlockedHint(
             attempt_id=attempt_id,
