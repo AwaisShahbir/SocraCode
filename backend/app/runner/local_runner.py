@@ -255,6 +255,15 @@ class LocalSubprocessRunner(CodeRunner):
                     duration_ms=duration_ms,
                     timed_out=False,
                 )
+            if re.search(r">>\s*>>|<<\s*<<", stripped):
+                duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+                return RunResult(
+                    stdout="",
+                    stderr=f"solution.cpp:{idx}:1: error: expected primary-expression before stream operator\n{raw_line}",
+                    exit_code=1,
+                    duration_ms=duration_ms,
+                    timed_out=False,
+                )
             if ".at(" in stripped and ".size()" in stripped:
                 duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
                 return RunResult(

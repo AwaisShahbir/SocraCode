@@ -118,3 +118,77 @@ int main() {
     assert h5.json()["level"] == 5
     assert h5.json()["solution_code"] is not None
     assert "int total = 100;" in h5.json()["solution_code"]
+
+
+def test_cpp_stream_gap_end_to_end_level_5():
+    cpp_code = """#include <iostream>
+using namespace std;
+
+int main()
+{
+    int a, b, c, d, e, f, sum;
+    cout << "Enter 6 numbers: ";
+    cin >> a >> b >> c >>   >> e >> f;
+    sum = a + b + c + d + e + f;
+    cout << "Sum = " << sum;
+    return 0;
+}"""
+    stderr = "solution.cpp:8:27: error: expected primary-expression before '>>' token"
+    res = client.post(
+        "/attempts",
+        json={
+            "language": "cpp",
+            "source": "web",
+            "code": cpp_code,
+            "error_text": stderr,
+            "timed_out": False,
+        },
+    )
+    assert res.status_code == 201
+    attempt_id = res.json()["id"]
+    for _ in range(4):
+        assert client.post(f"/attempts/{attempt_id}/hint").status_code == 200
+    h5 = client.post(f"/attempts/{attempt_id}/hint")
+    assert h5.status_code == 200
+    data = h5.json()
+    assert data["level"] == 5
+    assert data["solution_code"] is not None
+    assert "cin >> a >> b >> c >> d >> e >> f;" in data["solution_code"]
+
+
+def test_java_undefined_typo_forwarded_to_level_5():
+    java_code = """public class Solution {
+    public static int computeScore(int baseScore) {
+        int bonusPoints = 15;
+        int finalScore = baseScore + bousPoints;
+        return finalScore;
+    }
+    public static void main(String[] args) {
+        System.out.println(computeScore(10));
+    }
+}"""
+    stderr = """Solution.java:4: error: cannot find symbol
+        int finalScore = baseScore + bousPoints;
+                                     ^
+  symbol:   variable bousPoints
+  location: class Solution"""
+    res = client.post(
+        "/attempts",
+        json={
+            "language": "java",
+            "source": "web",
+            "code": java_code,
+            "error_text": stderr,
+            "timed_out": False,
+        },
+    )
+    assert res.status_code == 201
+    attempt_id = res.json()["id"]
+    for _ in range(4):
+        assert client.post(f"/attempts/{attempt_id}/hint").status_code == 200
+    h5 = client.post(f"/attempts/{attempt_id}/hint")
+    assert h5.status_code == 200
+    data = h5.json()
+    assert data["level"] == 5
+    assert data["solution_code"] is not None
+    assert "baseScore + bonusPoints;" in data["solution_code"]

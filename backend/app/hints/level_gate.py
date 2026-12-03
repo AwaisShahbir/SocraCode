@@ -5,7 +5,9 @@ from pydantic import BaseModel
 from app.categories import BugCategory
 from app.hints.templates import get_template
 from app.db.repository import AttemptRepository
+from app.parser import parse_error
 from app.retrieval.tfidf_matcher import retrieve_worked_example
+from app.rules import match_rules
 from app.rules.fixer import RuleBasedFixer
 from app.student_model import StudentModelTracker
 
@@ -95,14 +97,20 @@ class LevelGate:
 
         language = attempt.get("language", "python")
         error_text = attempt.get("error_text", "")
+        parsed = parse_error(language, attempt["code"], error_text)
+        rule_match = match_rules(language, attempt["code"], parsed)
+        extracted_undefined = (
+            rule_match.context.get("undefined_name")
+            or _extract_undefined_name(error_text)
+        )
+
         if target_level <= 3:
             # Hydrate template for Levels 1 to 3
             raw_template = get_template(category, target_level, language=language)
-            undefined_name = _extract_undefined_name(error_text)
 
             hydrated_text = raw_template.format(
                 line_number=attempt["buggy_line"],
-                undefined_name=undefined_name,
+                undefined_name=extracted_undefined,
             )
         elif target_level == 4:
             # Level 4: Worked parallel example via TF-IDF retrieval
@@ -122,10 +130,10 @@ class LevelGate:
             )
         elif target_level == 5:
             # Level 5: Full verified solution and detailed explanation
-            context = {
-                "undefined_name": _extract_undefined_name(error_text),
-                "suggested_name": None,
-            }
+            context = dict(rule_match.context)
+            context["undefined_name"] = extracted_undefined
+            context.setdefault("suggested_name", None)
+            context["error_text"] = error_text
 
             fix_result = self.fixer.generate_fix(
                 code=attempt["code"],

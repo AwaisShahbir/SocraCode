@@ -61,10 +61,19 @@ class JavaErrorParser:
             elif "missing return statement" in msg_lower:
                 error_type = "ReturnError"
 
+            final_msg = msg.strip()
+            if error_type == "NameError":
+                sym_match = re.search(
+                    r"symbol:\s*((?:variable|method)\s+[A-Za-z0-9_]+)",
+                    clean_stderr,
+                )
+                if sym_match and sym_match.group(1) not in final_msg:
+                    final_msg = f"{final_msg}; symbol: {sym_match.group(1)}"
+
             return ParsedError(
                 has_error=True,
                 error_type=error_type,
-                message=msg.strip(),
+                message=final_msg,
                 line_number=line_no,
                 code_line=offending_line,
             )
