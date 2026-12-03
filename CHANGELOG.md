@@ -6,6 +6,7 @@ The format is based on Keep a Changelog.
 ## [Step 5] - Weeks 10-11: Student Dashboard, Instructor Views & Free Practice Complete - 2026-12-02
 
 ### Added
+- Level 5 deterministic fix synthesis upgrades (`backend/app/rules/fixer.py`, `backend/app/hints/level_gate.py`): forwarded rule engine `suggested_name` context into Level 5, added Python/Java/C++ index-bounds, missing-return, assignment-in-condition, and unambiguous C++ chained stream-gap fixes, and enforced compiler/AST validation before revealing Level 5 code.
 - Authentication & session security (`backend/app/auth/security.py`, `backend/app/api/routes_auth.py`): `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /me` using stdlib `scrypt` password hashing and signed HttpOnly cookie + Bearer session tokens.
 - Expanded SQLite schema (`backend/app/db/database.py`, `backend/app/db/repository.py`) with `users`, `classes`, `enrollments`, `assignments`, and `concept_stats`.
 - Student model tracker (`backend/app/student_model/tracker.py`) and `GET /me/progress` (`backend/app/api/routes_progress.py`) computing weekly resolution figures, week-over-week deltas, ranked "Concepts to practise", and attempt history (supporting both signed-in and anonymous free-practice users).
