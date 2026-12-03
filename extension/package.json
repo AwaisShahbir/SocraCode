@@ -1,0 +1,139 @@
+{
+  "name": "socracode-vscode",
+  "displayName": "SocraCode",
+  "description": "Socratic debugging tutor for Python, Java, and C++ with a backend-enforced 5-level hint ladder.",
+  "version": "0.1.0",
+  "publisher": "socracode",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Education",
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:python",
+    "onLanguage:java",
+    "onLanguage:cpp",
+    "onView:socracode.hintView"
+  ],
+  "main": "./out/src/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "socracode",
+          "title": "SocraCode",
+          "icon": "media/socracode-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "socracode": [
+        {
+          "type": "webview",
+          "id": "socracode.hintView",
+          "name": "Hint Ladder"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "socracode.helpMe",
+        "title": "SocraCode: Help me",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "socracode.nextHint",
+        "title": "SocraCode: Get next hint",
+        "icon": "$(arrow-down)"
+      },
+      {
+        "command": "socracode.signIn",
+        "title": "SocraCode: Sign in"
+      },
+      {
+        "command": "socracode.signOut",
+        "title": "SocraCode: Sign out"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "socracode.nextHint",
+        "key": "ctrl+shift+h",
+        "mac": "cmd+shift+h",
+        "when": "editorTextFocus && (editorLangId == python || editorLangId == java || editorLangId == cpp)"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "socracode.helpMe",
+          "when": "editorLangId == python || editorLangId == java || editorLangId == cpp",
+          "group": "navigation"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "socracode.helpMe",
+          "when": "view == socracode.hintView",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SocraCode",
+      "properties": {
+        "socracode.backendUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8000",
+          "description": "Base URL of your SocraCode FastAPI backend server."
+        },
+        "socracode.timeoutSeconds": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 30,
+          "description": "Local execution timeout in seconds before stopping your program."
+        },
+        "socracode.pythonPath": {
+          "type": "string",
+          "default": "python",
+          "description": "Executable name or path used to run Python files locally."
+        },
+        "socracode.javacPath": {
+          "type": "string",
+          "default": "javac",
+          "description": "Executable name or path used to compile Java files locally."
+        },
+        "socracode.javaPath": {
+          "type": "string",
+          "default": "java",
+          "description": "Executable name or path used to run compiled Java classes locally."
+        },
+        "socracode.gppPath": {
+          "type": "string",
+          "default": "g++",
+          "description": "Executable name or path used to compile C++ files locally."
+        },
+        "socracode.privacyNotice": {
+          "type": "string",
+          "default": "Local-first privacy: SocraCode runs your code locally on your own machine and sends only the active editor code, language, and captured error text to the configured SocraCode backend when you request hints.",
+          "markdownDescription": "**Privacy statement (read-only notice):** SocraCode executes your program **on your own machine**. Only the active file's source code, language, and captured compiler/runtime error text are sent to your configured `socracode.backendUrl` (`source=\"extension\"`). Other workspace files and environment secrets are never read or transmitted.",
+          "scope": "application"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test out/test/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/vscode": "^1.90.0",
+    "typescript": "~5.8.3"
+  }
+}

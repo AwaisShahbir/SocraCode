@@ -1,0 +1,178 @@
+import { buildPrivacySafeAttemptPayload } from './privacy';
+import type { Attempt, AuthResponse, SupportedLanguage, UnlockedHint, User } from './types';
+
+export interface TokenStore {
+  getToken(): Promise<string | undefined>;
+  setToken(token: string | undefined): Promise<void>;
+}
+
+export class ApiClientError extends Error {
+  readonly statusCode?: number;
+
+  constructor(message: string, statusCode?: number) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.statusCode = statusCode;
+  }
+}
+
+export class SocraCodeApiClient {
+  private readonly getBaseUrl: () => string;
+  private readonly tokenStore: TokenStore;
+  private readonly fetchImpl: typeof fetch;
+  private readonly getGuestId: () => string;
+
+  constructor(options: {
+    getBaseUrl: () => string;
+    tokenStore: TokenStore;
+    getGuestId: () => string;
+    fetchImpl?: typeof fetch;
+  }) {
+    this.getBaseUrl = options.getBaseUrl;
+    this.tokenStore = options.tokenStore;
+    this.getGuestId = options.getGuestId;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  private normalizeBaseUrl(): string {
+    return this.getBaseUrl().trim().replace(/\/+$/, '');
+  }
+
+  private async requestJson<T>(
+    path: string,
+    init: {
+      method?: string;
+      body?: unknown;
+      requireAuthHeader?: boolean;
+    } = {}
+  ): Promise<T> {
+    const baseUrl = this.normalizeBaseUrl();
+    const token = await this.tokenStore.getToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (token && init.requireAuthHeader !== false) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${baseUrl}${path}`, {
+        method: init.method ?? 'GET',
+        headers,
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      throw new ApiClientError(
+        `The server at ${baseUrl} did not respond. Your code stays on your machine. Start the backend and try again.`
+      );
+    }
+
+    const parsedBody = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!response.ok) {
+      const detail =
+        typeof parsedBody.detail === 'string'
+          ? parsedBody.detail
+          : `Request failed with status ${response.status}.`;
+      if (response.status === 401 && token) {
+        await this.tokenStore.setToken(undefined);
+      }
+      throw new ApiClientError(detail, response.status);
+    }
+
+    return parsedBody as T;
+  }
+
+  async checkHealth(): Promise<boolean> {
+    try {
+      await this.requestJson<{ status?: string }>('/health', { requireAuthHeader: false });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async login(email: string, password: string): Promise<AuthResponse> {
+    const res = await this.requestJson<AuthResponse>('/auth/login', {
+      method: 'POST',
+      body: { email, password },
+      requireAuthHeader: false,
+    });
+    await this.tokenStore.setToken(res.access_token);
+    return res;
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await this.requestJson<{ status?: string }>('/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network errors while signing out locally
+    } finally {
+      await this.tokenStore.setToken(undefined);
+    }
+  }
+
+  async getCurrentUser(): Promise<User | null> {
+    const token = await this.tokenStore.getToken();
+    if (!token) {
+      return null;
+    }
+    try {
+      return await this.requestJson<User>('/me');
+    } catch (err) {
+      if (err instanceof ApiClientError && err.statusCode === 401) {
+        return null;
+      }
+      return null;
+    }
+  }
+
+  async createAttempt(params: {
+    language: SupportedLanguage;
+    code: string;
+    errorText: string;
+    timedOut: boolean;
+    assignmentId?: string;
+  }): Promise<Attempt> {
+    const token = await this.tokenStore.getToken();
+    const payload = buildPrivacySafeAttemptPayload({
+      language: params.language,
+      code: params.code,
+      errorText: params.errorText,
+      timedOut: params.timedOut,
+      guestOrUserId: token ? undefined : this.getGuestId(),
+      assignmentId: params.assignmentId,
+    });
+    return this.requestJson<Attempt>('/attempts', {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  async requestNextHint(attemptId: string): Promise<UnlockedHint> {
+    return this.requestJson<UnlockedHint>(`/attempts/${encodeURIComponent(attemptId)}/hint`, {
+      method: 'POST',
+    });
+  }
+
+  async resolveAttempt(attemptId: string, reflection?: string): Promise<void> {
+    await this.requestJson<Record<string, unknown>>(
+      `/attempts/${encodeURIComponent(attemptId)}/resolve`,
+      {
+        method: 'POST',
+        body: { reflection: reflection?.trim() ? reflection.trim() : null },
+      }
+    );
+  }
+
+  async sendHintFeedback(hintId: string, helpful: boolean): Promise<void> {
+    await this.requestJson<Record<string, unknown>>(
+      `/hints/${encodeURIComponent(hintId)}/feedback`,
+      {
+        method: 'POST',
+        body: { helpful },
+      }
+    );
+  }
+}
