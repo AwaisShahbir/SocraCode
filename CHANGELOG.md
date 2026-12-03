@@ -3,6 +3,15 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Step 6] - Weeks 12-13: VS Code Extension Thin Client - 2026-12-03
+
+### Added
+- VS Code extension scaffold (`extension/package.json`, `extension/tsconfig.json`, `extension/media/socracode-icon.svg`) registering the SocraCode Activity Bar sidebar (`socracode.hintView`), commands (`Help me`, `Get next hint`, `Sign in`, `Sign out`), `Ctrl/Cmd+Shift+H` shortcut, toolchain path settings, and explicit privacy notice (Section 8).
+- Local execution runner (`extension/src/localRunner.ts`) running Python, Java (`javac` + `java`), and C++ (`g++`) on the student's machine with 5-second timeout enforcement and bounded output (Constraint 7).
+- Thin API client (`extension/src/apiClient.ts`) and strict privacy payload builder (`extension/src/privacy.ts`) calling `POST /attempts` (`source="extension"`), sequential `/hint`, `/resolve`, `/hints/{id}/feedback`, and `/auth/login` with Bearer tokens stored via `vscode.SecretStorage`.
+- Sidebar Webview Provider (`extension/src/sidebarProvider.ts`, `extension/media/webview.css`, `extension/media/webview.js`) inheriting Light/Dark/High Contrast themes via VS Code CSS variables, enforcing Level 5 confirmation (`Keep trying` default focus), `aria-live="polite"` updates, thumbs-up/down feedback, line navigation once Level 3 is unlocked, and reflection capture on resolution.
+- Strict TypeScript unit test suite (`extension/test/apiClient.test.ts`, `extension/test/localRunner.test.ts`, `extension/test/privacy.test.ts`) using `node:test`, plus backend `source="extension"` integration test (`backend/tests/test_attempts_api.py`).
+
 ## [Step 5] - Weeks 10-11: Student Dashboard, Instructor Views & Free Practice Complete - 2026-12-02
 
 ### Added

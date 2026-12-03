@@ -45,6 +45,12 @@ SocraCode provides pedagogical debugging assistance without revealing immediate 
 - Output Console: Real-time stdout, stderr, run time, and execution status.
 - Design System: Custom CSS properties adhering to WCAG 2.2 AA contrast standards with Light, Dark, and System modes.
 
+### 2.3 VS Code Extension (`extension/`)
+- Strict TypeScript extension with zero runtime dependencies (`tsc` + `node:test`, built-in `fetch`, VS Code Extension Host API).
+- Local Runner (`extension/src/localRunner.ts`): Executes Python, Java, and C++ locally on the student's machine with a 5-second timeout before submitting diagnostics (Constraint 7).
+- Thin API Client (`extension/src/apiClient.ts`): Submits only `{ language, source: "extension", code, error_text, timed_out }` and optional Bearer token stored in `vscode.SecretStorage`.
+- Theme-Inherited Hint Ladder Webview (`extension/src/sidebarProvider.ts`, `extension/media/webview.css`): Renders the 5-level ladder using `--vscode-*` CSS variables for automatic Light, Dark, and High Contrast parity, Level 5 deliberate confirmation (`Keep trying` default focus), `aria-live="polite"` announcements, feedback controls, and optional reflection on resolution.
+
 ---
 
 ## 3. Communication Contract

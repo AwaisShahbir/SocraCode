@@ -70,3 +70,26 @@ def test_attempt_and_hint_lifecycle():
     )
     assert resolve_resp.status_code == 200
     assert resolve_resp.json()["status"] == "resolved"
+
+
+def test_extension_source_attempt_lifecycle():
+    """Verify the backend contract used by the VS Code extension (source='extension')."""
+    payload = {
+        "language": "python",
+        "source": "extension",
+        "code": "total = 10\nprint(totl)\n",
+        "error_text": "NameError: name 'totl' is not defined",
+        "timed_out": False,
+        "user_id": "guest-ext-verify",
+    }
+    res = client.post("/attempts", json=payload)
+    assert res.status_code == 201
+    attempt = res.json()
+    assert attempt["source"] == "extension"
+    assert attempt["category"] == "undefined_name"
+    assert attempt["current_level"] == 0
+
+    h1 = client.post(f"/attempts/{attempt['id']}/hint")
+    assert h1.status_code == 200
+    assert h1.json()["level"] == 1
+
