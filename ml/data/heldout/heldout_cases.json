@@ -1,0 +1,170 @@
+[
+  {
+    "language": "python",
+    "category": "syntax_error",
+    "error_type": "SyntaxError",
+    "message": "expected ':'",
+    "code": "def is_positive(n)\n    return n > 0\n"
+  },
+  {
+    "language": "java",
+    "category": "syntax_error",
+    "error_type": "SyntaxError",
+    "message": "';' expected",
+    "code": "public class Demo {\n    public static void main(String[] args) {\n        int x = 5\n    }\n}\n"
+  },
+  {
+    "language": "cpp",
+    "category": "syntax_error",
+    "error_type": "SyntaxError",
+    "message": "expected ';' before 'return'",
+    "code": "int main() {\n    int total = 10\n    return 0;\n}\n"
+  },
+  {
+    "language": "python",
+    "category": "undefined_name",
+    "error_type": "NameError",
+    "message": "name 'count_val' is not defined",
+    "code": "counter = 0\nprint(count_val)\n"
+  },
+  {
+    "language": "java",
+    "category": "undefined_name",
+    "error_type": "NameError",
+    "message": "cannot find symbol; symbol: variable scroe",
+    "code": "public class Score {\n    public static void main(String[] args) {\n        int score = 100;\n        System.out.println(scroe);\n    }\n}\n"
+  },
+  {
+    "language": "cpp",
+    "category": "undefined_name",
+    "error_type": "NameError",
+    "message": "'totl' was not declared in this scope",
+    "code": "int main() {\n    int total = 12;\n    return totl;\n}\n"
+  },
+  {
+    "language": "python",
+    "category": "type_error",
+    "error_type": "TypeError",
+    "message": "can only concatenate str (not \"int\") to str",
+    "code": "age = 20\nmsg = \"Age: \" + age\n"
+  },
+  {
+    "language": "java",
+    "category": "type_error",
+    "error_type": "TypeError",
+    "message": "incompatible types: String cannot be converted to int",
+    "code": "public class Types {\n    public static void main(String[] args) {\n        int num = \"twenty\";\n    }\n}\n"
+  },
+  {
+    "language": "cpp",
+    "category": "type_error",
+    "error_type": "TypeError",
+    "message": "cannot convert 'const char*' to 'int' in initialization",
+    "code": "int main() {\n    int num = \"twenty\";\n    return 0;\n}\n"
+  },
+  {
+    "language": "python",
+    "category": "index_out_of_range",
+    "error_type": "IndexError",
+    "message": "list index out of range",
+    "code": "items = [2, 4, 6]\nfor i in range(len(items) + 1):\n    print(items[i])\n"
+  },
+  {
+    "language": "java",
+    "category": "index_out_of_range",
+    "error_type": "ArrayIndexOutOfBoundsException",
+    "message": "Index 3 out of bounds for length 3",
+    "code": "public class Bounds {\n    public static void main(String[] args) {\n        int[] a = {1, 2, 3};\n        for (int i = 0; i <= a.length; i++) {\n            System.out.println(a[i]);\n        }\n    }\n}\n"
+  },
+  {
+    "language": "cpp",
+    "category": "index_out_of_range",
+    "error_type": "SegmentationFault",
+    "message": "std::out_of_range vector index",
+    "code": "#include <vector>\nint main() {\n    std::vector<int> v = {1, 2, 3};\n    return v.at(3);\n}\n"
+  },
+  {
+    "language": "python",
+    "category": "wrong_operator",
+    "error_type": "WrongOutput",
+    "message": "Incorrect comparison operator in python condition",
+    "code": "def find_min(nums):\n    best = nums[0]\n    for x in nums:\n        if x > best:\n            best = x\n    return best\n"
+  },
+  {
+    "language": "java",
+    "category": "wrong_operator",
+    "error_type": "WrongOutput",
+    "message": "Incorrect comparison operator in java condition",
+    "code": "public class MinVal {\n    public static int minVal(int a, int b) {\n        if (a > b) return a;\n        return b;\n    }\n}\n"
+  },
+  {
+    "language": "cpp",
+    "category": "wrong_operator",
+    "error_type": "WrongOutput",
+    "message": "Incorrect comparison operator in cpp condition",
+    "code": "int minVal(int a, int b) {\n    if (a > b) return a;\n    return b;\n}\n"
+  },
+  {
+    "language": "python",
+    "category": "missing_return",
+    "error_type": "TypeError",
+    "message": "'NoneType' object is not subscriptable",
+    "code": "def double_val(x):\n    ans = x * 2\n    # return ans\n"
+  },
+  {
+    "language": "java",
+    "category": "missing_return",
+    "error_type": "ReturnError",
+    "message": "missing return statement",
+    "code": "public class Calc {\n    public static int square(int n) {\n        int res = n * n;\n        // return res;\n    }\n}\n"
+  },
+  {
+    "language": "cpp",
+    "category": "missing_return",
+    "error_type": "ReturnError",
+    "message": "control reaches end of non-void function",
+    "code": "int square(int n) {\n    int res = n * n;\n    // return res;\n}\n"
+  },
+  {
+    "language": "python",
+    "category": "loop_boundary",
+    "error_type": "TimeoutError",
+    "message": "Execution timed out (infinite loop)",
+    "code": "i = 0\nwhile True:\n    i += 1\n"
+  },
+  {
+    "language": "java",
+    "category": "loop_boundary",
+    "error_type": "TimeoutError",
+    "message": "Execution timed out (infinite loop)",
+    "code": "public class Loop {\n    public static void main(String[] args) {\n        while (true) {\n        }\n    }\n}\n"
+  },
+  {
+    "language": "cpp",
+    "category": "loop_boundary",
+    "error_type": "TimeoutError",
+    "message": "Execution timed out (infinite loop)",
+    "code": "int main() {\n    while (true) {\n    }\n    return 0;\n}\n"
+  },
+  {
+    "language": "python",
+    "category": "wrong_variable",
+    "error_type": "WrongOutput",
+    "message": "Wrong variable 'i' used instead of 'x' in python",
+    "code": "def sum_vals(arr):\n    total = 0\n    for i in range(len(arr)):\n        total += i\n    return total\n"
+  },
+  {
+    "language": "java",
+    "category": "wrong_variable",
+    "error_type": "WrongOutput",
+    "message": "Wrong variable 'i' used instead of 'total' in java",
+    "code": "public class Sum {\n    public static int sum(int[] arr) {\n        int total = 0;\n        for (int i = 0; i < arr.length; i++) {\n            total += i;\n        }\n        return total;\n    }\n}\n"
+  },
+  {
+    "language": "cpp",
+    "category": "wrong_variable",
+    "error_type": "WrongOutput",
+    "message": "Wrong variable 'i' used instead of 'total' in cpp",
+    "code": "#include <vector>\nint sum(const std::vector<int>& arr) {\n    int total = 0;\n    for (int i = 0; i < (int)arr.size(); i++) {\n        total += i;\n    }\n    return total;\n}\n"
+  }
+]

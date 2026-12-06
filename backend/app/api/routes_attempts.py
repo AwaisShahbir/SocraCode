@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.api.routes_auth import get_optional_current_user
+from app.categories import get_category_metadata
 from app.parser import parse_error
 from app.rules import match_rules
 from app.ml.classifier import classify_bug
@@ -87,11 +88,23 @@ def create_attempt(
     rule_match = match_rules(norm_lang, req.code, parsed)
 
     # 3. Custom ML Classifier inference
-    _ml_category, ml_conf, _is_low_conf = classify_bug(req.code, parsed.error_type, parsed.message)
+    ml_category, ml_conf, is_low_conf = classify_bug(req.code, parsed.error_type, parsed.message)
 
-    # Combine: rule-based match takes priority for clear syntax/tracebacks, ML reinforces or provides confidence
-    final_category = rule_match.category.value
-    final_confidence = rule_match.confidence if rule_match.confidence >= 0.9 else ml_conf
+    # Combine: deterministic high-certainty rules take priority; when rules are uncertain (< 0.85),
+    # defer to our custom-trained ML model unless its confidence is below threshold (Constraint 8).
+    if rule_match.confidence >= 0.85:
+        final_category = rule_match.category.value
+        final_concept = rule_match.concept
+        final_confidence = rule_match.confidence
+    elif not is_low_conf:
+        final_category = ml_category.value
+        ml_meta = get_category_metadata(ml_category)
+        final_concept = ml_meta.concept if ml_meta else rule_match.concept
+        final_confidence = ml_conf
+    else:
+        final_category = rule_match.category.value
+        final_concept = "general_debugging"
+        final_confidence = min(rule_match.confidence, ml_conf)
 
     # 4. Create persistent record and update student concept statistics
     attempt = repo.create_attempt(
@@ -100,14 +113,14 @@ def create_attempt(
         code=req.code,
         error_text=req.error_text,
         category=final_category,
-        concept=rule_match.concept,
+        concept=final_concept,
         buggy_line=rule_match.line_number,
         confidence=final_confidence,
         user_id=effective_user_id,
         assignment_id=req.assignment_id,
         max_level_allowed=max_level_allowed,
     )
-    tracker.record_attempt_started(effective_user_id, rule_match.concept)
+    tracker.record_attempt_started(effective_user_id, final_concept)
 
     return AttemptResponse(**attempt)
 

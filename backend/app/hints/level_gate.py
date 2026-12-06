@@ -52,6 +52,12 @@ LEVEL_NAMES = {
     5: "Full Solution",
 }
 
+LOW_CONFIDENCE_THRESHOLD = 0.65
+GENERIC_LOW_CONFIDENCE_NUDGE = (
+    "Read through your code line by line and compare what each statement actually does "
+    "against what you expected it to do. What output or behavior surprised you first?"
+)
+
 
 class LevelGateError(Exception):
     """Raised when level progression violates sequential unlocking constraints."""
@@ -104,14 +110,21 @@ class LevelGate:
             or _extract_undefined_name(error_text)
         )
 
-        if target_level <= 3:
-            # Hydrate template for Levels 1 to 3
-            raw_template = get_template(category, target_level, language=language)
+        template_id = f"{language}_{category.value}_lvl{target_level}"
 
-            hydrated_text = raw_template.format(
-                line_number=attempt["buggy_line"],
-                undefined_name=extracted_undefined,
-            )
+        if target_level <= 3:
+            if target_level == 1 and float(attempt.get("confidence", 1.0)) < LOW_CONFIDENCE_THRESHOLD:
+                # Constraint 8: Low-confidence fallback returns a generic guiding question instead of guessing
+                hydrated_text = GENERIC_LOW_CONFIDENCE_NUDGE
+                template_id = f"{language}_low_confidence_lvl1"
+            else:
+                # Hydrate template for Levels 1 to 3
+                raw_template = get_template(category, target_level, language=language)
+
+                hydrated_text = raw_template.format(
+                    line_number=attempt["buggy_line"],
+                    undefined_name=extracted_undefined,
+                )
         elif target_level == 4:
             # Level 4: Worked parallel example via TF-IDF retrieval
             example = retrieve_worked_example(
@@ -161,8 +174,6 @@ class LevelGate:
                 explanation = hydrated_text
         else:
             raise LevelGateError(f"Unsupported hint level: {target_level}")
-
-        template_id = f"{language}_{category.value}_lvl{target_level}"
 
         # Persist hint event
         event = self.repo.record_hint_event(

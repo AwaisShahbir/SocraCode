@@ -21,3 +21,23 @@ def test_classifier_confidence_threshold_fallback():
     category, confidence, is_low_conf = service.predict("x = 1", "", "")
     # High threshold triggers low confidence fallback
     assert is_low_conf is True
+
+
+def test_classifier_all_eight_categories_and_heldout_metrics():
+    import json
+    import os
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    metrics_path = os.path.join(repo_root, "ml", "data", "generated", "model_metrics.json")
+    assert os.path.exists(metrics_path)
+
+    with open(metrics_path, "r", encoding="utf-8") as f:
+        metrics = json.load(f)
+
+    cm = metrics["pytorch_nn"]["confusion_matrix"]
+    assert len(cm) == 8
+    # Every canonical category must have non-zero test support
+    assert all(sum(row) > 0 for row in cm)
+    assert "heldout" in metrics
+    assert metrics["heldout"]["sample_count"] >= 24
+    assert metrics["heldout"]["pytorch_nn"]["accuracy"] >= 0.90

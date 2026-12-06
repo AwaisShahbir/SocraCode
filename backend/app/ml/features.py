@@ -11,8 +11,12 @@ KNOWN_ERROR_TYPES = [
     "UnboundLocalError",
     "TypeError",
     "IndexError",
+    "ArrayIndexOutOfBoundsException",
+    "SegmentationFault",
+    "ReturnError",
     "TimeoutError",
     "ZeroDivisionError",
+    "WrongOutput",
 ]
 
 

@@ -70,26 +70,43 @@ def build_synthetic_dataset(num_samples: int = 2400):
     for cat in categories_list:
         for i in range(per_category):
             base_code, lang = seed_codes[i % len(seed_codes)]
-            mutated = injector.mutate_program(base_code, language=lang)
-            # Assign target category
-            category = mutated["bug_category"]
-            error_type = "SyntaxError" if category == "syntax_error" else (
-                "NameError" if category == "undefined_name" else (
-                    "IndexError" if category == "index_out_of_range" else (
-                        "TypeError" if category == "type_error" else (
-                            "TimeoutError" if category == "loop_boundary" else "RuntimeError"
-                        )
-                    )
-                )
-            )
+            mutated = injector.mutate_program(base_code, language=lang, target_category=cat.value)
             dataset.append({
                 "code": mutated["mutated_code"],
-                "error_type": error_type,
-                "message": f"Error encountered in {category}",
-                "category": category,
+                "error_type": mutated["error_type"],
+                "message": mutated["message"],
+                "category": mutated["bug_category"],
             })
 
     return dataset
+
+
+def evaluate_heldout_set(extractor, nn_model, baseline):
+    heldout_path = os.path.join(BASE_DIR, "data", "heldout", "heldout_cases.json")
+    if not os.path.exists(heldout_path):
+        return None
+    with open(heldout_path, "r", encoding="utf-8") as f:
+        cases = json.load(f)
+    if not cases:
+        return None
+
+    codes = [c["code"] for c in cases]
+    error_types = [c["error_type"] for c in cases]
+    messages = [c["message"] for c in cases]
+    y_true = np.array([CATEGORY_INDEX_MAP[BugCategory(c["category"])] for c in cases], dtype=np.int64)
+    X_held = extractor.extract_batch(codes, error_types, messages)
+
+    nn_model.eval()
+    with torch.no_grad():
+        logits = nn_model(torch.tensor(X_held, dtype=torch.float32))
+        y_pred_nn = torch.argmax(logits, dim=-1).numpy()
+    y_pred_base = baseline.predict(X_held)
+
+    return {
+        "sample_count": len(cases),
+        "pytorch_nn": evaluate_model_performance(y_true, y_pred_nn, model_name="PyTorch NN (Held-Out)"),
+        "baseline_rf": evaluate_model_performance(y_true, y_pred_base, model_name="Baseline RF (Held-Out)"),
+    }
 
 
 def train_and_evaluate():
@@ -187,7 +204,15 @@ def train_and_evaluate():
     print(f"{'Macro F1-Score':<20} | {nn_f1:.2f}%{'':<9} | {base_f1:.2f}%")
     print("=" * 60)
 
-    # 6. Save Artifacts for production backend
+    # 6. Held-out evaluation & Artifact export
+    heldout_metrics = evaluate_heldout_set(extractor, nn_model, baseline)
+    if heldout_metrics:
+        print(
+            f"Held-out ({heldout_metrics['sample_count']} cases) -> "
+            f"PyTorch NN Acc: {float(heldout_metrics['pytorch_nn']['accuracy']) * 100:.2f}% | "
+            f"Baseline RF Acc: {float(heldout_metrics['baseline_rf']['accuracy']) * 100:.2f}%"
+        )
+
     out_dir = os.path.join(BACKEND_DIR, "app", "ml")
     os.makedirs(out_dir, exist_ok=True)
     model_path = os.path.join(out_dir, "model.pt")
@@ -196,8 +221,11 @@ def train_and_evaluate():
 
     torch.save(nn_model.state_dict(), model_path)
     joblib.dump(extractor, vectorizer_path)
+    report_payload = {"pytorch_nn": nn_metrics, "baseline_rf": baseline_metrics}
+    if heldout_metrics:
+        report_payload["heldout"] = heldout_metrics
     with open(metrics_path, "w", encoding="utf-8") as f:
-        json.dump({"pytorch_nn": nn_metrics, "baseline_rf": baseline_metrics}, f, indent=2)
+        json.dump(report_payload, f, indent=2)
 
     print(f"\nArtifacts saved successfully:")
     print(f"  PyTorch weights: {model_path}")

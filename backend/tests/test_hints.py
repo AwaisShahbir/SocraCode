@@ -92,3 +92,26 @@ def test_level_gate_full_five_levels_progression():
         # Beyond level 5 -> LevelGateError
         with pytest.raises(LevelGateError):
             gate.unlock_next_hint(attempt_id)
+
+
+def test_level_gate_low_confidence_fallback():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = os.path.join(tmpdir, "test_low_conf.db")
+        init_db(db_path)
+        repo = AttemptRepository(db_path=db_path)
+        gate = LevelGate(repository=repo)
+
+        attempt = repo.create_attempt(
+            language="python",
+            source="web",
+            code="x = 1\n",
+            error_text="UnknownError",
+            category="syntax_error",
+            concept="general_debugging",
+            buggy_line=1,
+            confidence=0.45,
+        )
+        h1 = gate.unlock_next_hint(attempt["id"])
+        assert h1.level == 1
+        assert "line by line" in h1.text.lower()
+        assert "colon" not in h1.text.lower()
