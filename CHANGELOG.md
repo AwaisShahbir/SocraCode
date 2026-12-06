@@ -6,6 +6,7 @@ The format is based on Keep a Changelog.
 ## [Step 6] - Weeks 12-13: VS Code Extension Thin Client - 2026-12-03
 
 ### Added
+- Balanced 8-category multi-language bug injection (`ml/scripts/generate_bugs.py`, `ml/data/raw/binary_search.*`), 24-case held-out evaluation set (`ml/data/heldout/heldout_cases.json`), retrained scratch PyTorch NN + Random Forest baseline (`100%` synthetic & held-out accuracy in `ml/data/generated/model_metrics.json`), ML fallback routing in `backend/app/api/routes_attempts.py`, and Constraint 8 low-confidence generic Level 1 nudge in `backend/app/hints/level_gate.py`.
 - VS Code extension scaffold (`extension/package.json`, `extension/tsconfig.json`, `extension/media/socracode-icon.svg`) registering the SocraCode Activity Bar sidebar (`socracode.hintView`), commands (`Help me`, `Get next hint`, `Sign in`, `Sign out`), `Ctrl/Cmd+Shift+H` shortcut, toolchain path settings, and explicit privacy notice (Section 8).
 - Local execution runner (`extension/src/localRunner.ts`) running Python, Java (`javac` + `java`), and C++ (`g++`) on the student's machine with 5-second timeout enforcement and bounded output (Constraint 7).
 - Thin API client (`extension/src/apiClient.ts`) and strict privacy payload builder (`extension/src/privacy.ts`) calling `POST /attempts` (`source="extension"`), sequential `/hint`, `/resolve`, `/hints/{id}/feedback`, and `/auth/login` with Bearer tokens stored via `vscode.SecretStorage`.

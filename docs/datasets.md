@@ -21,15 +21,18 @@ SocraCode does not use any third-party pre-trained models or commercial LLMs. Cl
 
 ## 2. Dataset Generation Mechanics
 
-Synthetic buggy programs are synthesized through Python Abstract Syntax Tree (`ast`) and token-level mutations applied to correct Python algorithms:
-1. **Source Corpus**: Correct implementations of common introductory programming problems (loops, math, string manipulation, list processing).
-2. **Mutators**:
-   - `ColonRemover`: Strips terminal colons from header statements (`def`, `for`, `while`, `if`).
-   - `OffByOneMutator`: Alters range stop values (`range(len(arr) + 1)`).
-   - `VariableTypoMutator`: Swaps or typos identifier characters in expressions.
-   - `OperatorSwapper`: Inverts comparison operators (`<` -> `>`, `==` -> `!=`).
-   - `ReturnStripper`: Drops the `return` statement from fruit-bearing functions.
-3. **Data Splitting**:
-   - Training Set: Generated program mutations (thousands of instances).
-   - Validation Set: Independent synthetic mutations.
-   - Held-out Test Set: Hand-crafted student code snippets never seen in training, representing real classroom exercises.
+Synthetic buggy programs are synthesized across **Python, Java, and C++** covering all 8 canonical bug categories (`ml/scripts/generate_bugs.py`):
+1. **Source Corpus (`ml/data/raw/`)**: Correct implementations of introductory algorithms (`find_max`, `linear_search`, `sum_list`, `binary_search`) across Python, Java, and C++ (12 seed files).
+2. **Balanced 8-Category Mutators**:
+   - `syntax_error`: Missing colons (Python) or semicolons (Java/C++).
+   - `undefined_name`: Identifier typos across assignment and return statements.
+   - `type_error`: Incompatible string/integer operations or mismatched declarations.
+   - `index_out_of_range`: Off-by-one `range(len(...)+1)`, `<=`, or out-of-bounds subscripting.
+   - `wrong_operator`: Inverted comparison operators (`>`/`<`, `==`/`!=`, `<=`/`>=`).
+   - `missing_return`: Commented-out return statements in value-returning functions.
+   - `loop_boundary`: Infinite `while True` / `while (true)` mutations and stripped loop updates.
+   - `wrong_variable`: Swapped declared scalar/index variables in assignments and returns.
+3. **Data Splitting & Held-Out Evaluation**:
+   - **Training / Validation Set**: 2,400 balanced synthetic samples (80/20 split in `ml/scripts/train.py`).
+   - **Held-out Test Set (`ml/data/heldout/heldout_cases.json`)**: 24 hand-crafted course-style snippets (8 categories x 3 languages) never used in training.
+   - **Metrics (`ml/data/generated/model_metrics.json`)**: Reports synthetic test accuracy, macro precision/recall/F1, 8x8 confusion matrix, and held-out accuracy for both the scratch PyTorch NN and Scikit-learn Random Forest baseline.
