@@ -25,6 +25,7 @@ class Settings:
 
     # Runner settings
     runner_type: str = os.getenv("RUNNER_TYPE", "local")  # "local" or "docker"
+    sandbox_image: str = os.getenv("SOCRA_SANDBOX_IMAGE", "socracode-sandbox:latest")
     runner_timeout_seconds: float = float(os.getenv("RUNNER_TIMEOUT_SECONDS", "5.0"))
     runner_max_output_bytes: int = int(os.getenv("RUNNER_MAX_OUTPUT_BYTES", "65536"))
 
