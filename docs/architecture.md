@@ -29,7 +29,7 @@ SocraCode provides pedagogical debugging assistance without revealing immediate 
 
 ### 2.1 Backend (`backend/app/`)
 - `api/`: REST endpoints handling authentication, code execution (`/runs`), attempt lifecycle (`/attempts`), hint progression (`/attempts/{id}/hint`), and analytics.
-- `runner/`: Execution environment enforcing strict execution timeouts, memory bounds, and output limits. Uses a pluggable interface (`BaseRunner`) with `SubprocessRunner` (local dev) and `DockerRunner` (production sandbox).
+- `runner/`: Execution environment enforcing strict execution timeouts, memory bounds, and output limits. Uses a pluggable interface (`CodeRunner`) with `LocalSubprocessRunner` (local dev) and `DockerRunner` (`RUNNER_TYPE=docker`, using `socracode-sandbox:latest` with `--network=none`, `--read-only`, `--cap-drop=ALL`, `--memory=256m`, `--pids-limit=64`, and 5s timeout kill).
 - `parser/`: Parses runtime tracebacks and compiler diagnostics into normalized error records (ErrorType, Message, LineNumber, ColumnNumber).
 - `rules/`: Deterministic expert-system checks for common unambiguous mistakes (syntax, undefined variables, missing colons).
 - `ml/`: Custom model inference (trained from scratch) predicting bug category and outputting confidence scores.
