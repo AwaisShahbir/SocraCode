@@ -1,7 +1,8 @@
 from typing import Optional
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from app.api.rate_limit import enforce_run_rate_limit
 from app.runner import get_runner, RunResult
 
 router = APIRouter(tags=["Code Execution"])
@@ -22,7 +23,12 @@ class RunRequest(BaseModel):
     )
 
 
-@router.post("/runs", response_model=RunResult, status_code=status.HTTP_200_OK)
+@router.post(
+    "/runs",
+    response_model=RunResult,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(enforce_run_rate_limit)],
+)
 def run_code(req: RunRequest) -> RunResult:
     """
     Executes student code within the sandboxed environment.

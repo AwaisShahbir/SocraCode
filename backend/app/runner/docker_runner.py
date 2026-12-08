@@ -157,12 +157,15 @@ class DockerRunner(CodeRunner):
             stderr = "\n".join(part for part in [stderr.strip(), timeout_note] if part)
             exit_code = -1
             # Ensure container is forcibly removed on timeout
-            subprocess.run(
-                [docker_bin, "rm", "-f", container_name],
-                capture_output=True,
-                text=True,
-                timeout=5,
-            )
+            try:
+                subprocess.run(
+                    [docker_bin, "rm", "-f", container_name],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
+            except Exception:
+                pass
         except Exception as exc:
             stderr = f"Docker execution failed: {exc}"
             exit_code = -1

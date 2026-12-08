@@ -2,6 +2,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from app.api.rate_limit import enforce_hint_rate_limit
 from app.api.routes_auth import get_optional_current_user
 from app.categories import get_category_metadata
 from app.parser import parse_error
@@ -125,7 +126,11 @@ def create_attempt(
     return AttemptResponse(**attempt)
 
 
-@router.post("/attempts/{attempt_id}/hint", response_model=UnlockedHint)
+@router.post(
+    "/attempts/{attempt_id}/hint",
+    response_model=UnlockedHint,
+    dependencies=[Depends(enforce_hint_rate_limit)],
+)
 def get_next_hint(attempt_id: str) -> UnlockedHint:
     """Unlock the next sequential hint level. Level gate enforces strict progression."""
     try:
