@@ -733,17 +733,19 @@ export const App: React.FC = () => {
       </main>
       )}
 
-      <AuthModal
-        isOpen={authModalOpen}
-        initialMode={authModalMode}
-        onClose={() => setAuthModalOpen(false)}
-        onAuthenticated={(loggedInUser) => {
-          setUser(loggedInUser);
-          if (loggedInUser.role === 'instructor') {
-            setActiveView('instructor');
-          }
-        }}
-      />
+      {authModalOpen && (
+        <AuthModal
+          isOpen={authModalOpen}
+          initialMode={authModalMode}
+          onClose={() => setAuthModalOpen(false)}
+          onAuthenticated={(loggedInUser) => {
+            setUser(loggedInUser);
+            if (loggedInUser.role === 'instructor') {
+              setActiveView('instructor');
+            }
+          }}
+        />
+      )}
 
       <OnboardingTour isOpen={tourOpen} onClose={closeTour} />
 

@@ -17,19 +17,19 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   onStdinChange,
   onClear,
 }) => {
-  const [activeTab, setActiveTab] = useState<'output' | 'stderr' | 'stdin'>('output');
+  const [tabOverride, setTabOverride] = useState<{
+    forResult: RunResult | null;
+    tab: 'output' | 'stderr' | 'stdin';
+  } | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
 
-  // Automatically switch tab if there are errors and no stdout
-  React.useEffect(() => {
-    if (result) {
-      if (result.stderr && !result.stdout) {
-        setActiveTab('stderr');
-      } else {
-        setActiveTab('output');
-      }
-    }
-  }, [result]);
+  const defaultTab: 'output' | 'stderr' | 'stdin' =
+    result && result.stderr && !result.stdout ? 'stderr' : 'output';
+  const activeTab =
+    tabOverride && tabOverride.forResult === result ? tabOverride.tab : defaultTab;
+  const setActiveTab = (tab: 'output' | 'stderr' | 'stdin') => {
+    setTabOverride({ forResult: result, tab });
+  };
 
   const hasStderr = Boolean(result && result.stderr);
 

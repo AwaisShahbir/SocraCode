@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -72,8 +72,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const [joinSuccess, setJoinSuccess] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadData = async () => {
-    setIsLoading(true);
+  const loadData = useCallback(async () => {
     try {
       const prog = await fetchMyProgress();
       setProgress(prog);
@@ -91,11 +90,35 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
-    loadData();
-  }, [user?.id]);
+    let cancelled = false;
+    fetchMyProgress()
+      .then(async (prog) => {
+        if (cancelled) return;
+        setProgress(prog);
+        if (user) {
+          const [clsList, asgList] = await Promise.all([
+            fetchClasses(),
+            fetchAssignments(),
+          ]);
+          if (!cancelled) {
+            setClasses(clsList);
+            setAssignments(asgList);
+          }
+        } else {
+          setClasses([]);
+          setAssignments([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const handleJoinClass = async (e: React.FormEvent) => {
     e.preventDefault();

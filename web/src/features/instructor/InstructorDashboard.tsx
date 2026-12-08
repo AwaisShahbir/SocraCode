@@ -75,45 +75,43 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
   const [attemptDetail, setAttemptDetail] = useState<ClassAttemptDetail | null>(null);
   const [loadingAttemptDetail, setLoadingAttemptDetail] = useState(false);
 
-  const loadClasses = async () => {
-    if (!user || user.role !== 'instructor') return;
-    setIsLoading(true);
-    try {
-      const list = await fetchClasses();
-      setClasses(list);
-      if (list.length > 0 && !list.some((c) => c.id === selectedClassId)) {
-        setSelectedClassId(list[0].id);
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadClasses();
-  }, [user?.id, user?.role]);
+    if (!user || user.role !== 'instructor') return;
+    let cancelled = false;
+    fetchClasses()
+      .then((list) => {
+        if (cancelled) return;
+        setClasses(list);
+        if (list.length > 0 && !list.some((c) => c.id === selectedClassId)) {
+          setSelectedClassId(list[0].id);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, selectedClassId]);
 
   useEffect(() => {
     if (!selectedClassId || !user || user.role !== 'instructor') {
-      setDashboard(null);
-      setAssignments([]);
       return;
     }
     let cancelled = false;
-    (async () => {
-      const [dash, asgs] = await Promise.all([
-        fetchClassDashboard(selectedClassId),
-        fetchAssignments(selectedClassId),
-      ]);
+    Promise.all([
+      fetchClassDashboard(selectedClassId),
+      fetchAssignments(selectedClassId),
+    ]).then(([dash, asgs]) => {
       if (!cancelled) {
         setDashboard(dash);
         setAssignments(asgs);
       }
-    })();
+    });
     return () => {
       cancelled = true;
     };
-  }, [selectedClassId, user?.id]);
+  }, [selectedClassId, user]);
 
   const sortedStudents = useMemo(() => {
     if (!dashboard) return [];

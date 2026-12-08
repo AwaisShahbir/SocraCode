@@ -27,11 +27,18 @@ const TOUR_STEPS = [
 export const OnboardingTour: React.FC<OnboardingTourProps> = ({ isOpen, onClose }) => {
   const [stepIdx, setStepIdx] = useState(0);
 
+  const handleClose = () => {
+    setStepIdx(0);
+    onClose();
+  };
+
   useEffect(() => {
     if (!isOpen) return;
-    setStepIdx(0);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        setStepIdx(0);
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -134,7 +141,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ isOpen, onClose 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '20px' }}>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             style={{
               padding: '8px 14px',
               backgroundColor: 'transparent',
