@@ -566,30 +566,32 @@ export const App: React.FC = () => {
           </div>
         </section>
 
-        {/* Right Column: Console & Hint Ladder */}
+        {/* Right Column: Full-Height Output Console */}
         <section
-          aria-label="Output and Guidance Panel"
+          aria-label="Output Console Panel"
           style={{
-            display: 'grid',
-            gridTemplateRows: '1fr 1.3fr',
             height: '100%',
             minHeight: 0,
             overflow: 'hidden',
           }}
         >
-          {/* Top: Output Console */}
-          <div style={{ minHeight: 0, height: '100%' }}>
-            <OutputConsole
-              result={runResult}
-              isRunning={isRunning}
-              stdinValue={stdinText}
-              onStdinChange={setStdinText}
-              onClear={() => setRunResult(null)}
-            />
-          </div>
+          <OutputConsole
+            result={runResult}
+            isRunning={isRunning}
+            stdinValue={stdinText}
+            onStdinChange={setStdinText}
+            onClear={() => setRunResult(null)}
+          />
+        </section>
+        </div>
 
-          {/* Bottom: Five-Level Hint Ladder */}
-          <div style={{ minHeight: 0, height: '100%' }}>
+        {/* Below-the-Fold Dedicated Socratic Hint Ladder + Learning Context (Scrollable) */}
+        <section
+          id="hint-ladder-section"
+          aria-label="Socratic Hint Ladder and Learning Context"
+          className="below-fold-section"
+        >
+          <div className="ladder-section-card">
             <HintLadderPanel
               unlockedHints={unlockedHints}
               currentLevel={activeAttempt ? activeAttempt.current_level : 0}
@@ -597,19 +599,19 @@ export const App: React.FC = () => {
               hasActiveAttempt={Boolean(activeAttempt)}
               isLoadingHint={isLoadingHint}
               onGetNextHint={handleGetNextHint}
-              onSelectLine={(line) => setHighlightedLine(line)}
-              onApplySolution={(fixedCode) => setCode(fixedCode)}
+              onSelectLine={(line) => {
+                setHighlightedLine(line);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onApplySolution={(fixedCode) => {
+                setCode(fixedCode);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onFeedback={handleFeedback}
             />
           </div>
-        </section>
-        </div>
 
-        {/* Below-the-Fold Learning Context, Session Log & Shortcuts (Scrollable) */}
-        <section
-          aria-label="Workspace Context and Debugging Guide"
-          className="below-fold-section"
-        >
+          <div className="context-cards-stack">
           <article className="info-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <BookOpen size={16} color="var(--color-accent)" />
@@ -726,6 +728,7 @@ export const App: React.FC = () => {
               </p>
             </div>
           </article>
+          </div>
         </section>
       </main>
       )}
