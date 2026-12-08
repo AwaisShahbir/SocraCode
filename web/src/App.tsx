@@ -79,9 +79,11 @@ export const App: React.FC = () => {
   const [isResolved, setIsResolved] = useState<boolean>(false);
 
   useEffect(() => {
-    fetchCurrentUser().then((u) => {
-      if (u) setUser(u);
-    });
+    void fetchCurrentUser()
+      .then((u) => {
+        if (u) setUser(u);
+      })
+      .catch(() => undefined);
   }, []);
 
   const closeTour = () => {
@@ -242,7 +244,7 @@ export const App: React.FC = () => {
         if (hint.level === 3) {
           const match = hint.text.match(/line\s+(\d+)/i);
           if (match) {
-            setHighlightedLine(parseInt(match[1], 10));
+            setHighlightedLine(Number.parseInt(match[1], 10));
           }
         }
       }

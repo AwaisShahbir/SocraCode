@@ -14,10 +14,10 @@ class ProgressSummary(BaseModel):
     bugs_fixed_last_week: int
     bugs_fixed_delta_text: str
     avg_hints_per_bug: float
-    avg_hints_last_week: Optional[float]
+    avg_hints_last_week: Optional[float] = None
     avg_hints_delta_text: str
-    avg_time_to_fix_seconds: Optional[float]
-    avg_time_last_week_seconds: Optional[float]
+    avg_time_to_fix_seconds: Optional[float] = None
+    avg_time_last_week_seconds: Optional[float] = None
     avg_time_delta_text: str
     total_attempts: int
     total_resolved: int
@@ -39,13 +39,13 @@ class ConceptPracticeItem(BaseModel):
 class RecentAttemptItem(BaseModel):
     id: str
     started_at: str
-    resolved_at: Optional[str]
+    resolved_at: Optional[str] = None
     language: str
     category: str
     concept: str
     concept_label: str
     hints_used: int
-    time_to_fix_seconds: Optional[int]
+    time_to_fix_seconds: Optional[int] = None
     status: str
 
 

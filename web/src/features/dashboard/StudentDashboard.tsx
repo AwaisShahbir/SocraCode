@@ -94,7 +94,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    fetchMyProgress()
+    void fetchMyProgress()
       .then(async (prog) => {
         if (cancelled) return;
         setProgress(prog);
@@ -112,6 +112,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           setAssignments([]);
         }
       })
+      .catch(() => undefined)
       .finally(() => {
         if (!cancelled) setIsLoading(false);
       });

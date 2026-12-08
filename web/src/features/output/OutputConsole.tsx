@@ -36,7 +36,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   const handleCopy = () => {
     const textToCopy = activeTab === 'output' ? result?.stdout : result?.stderr;
     if (textToCopy) {
-      navigator.clipboard.writeText(textToCopy);
+      void navigator.clipboard.writeText(textToCopy).catch(() => undefined);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     }
@@ -263,8 +263,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
       </div>
 
       {/* Terminal Content Body */}
-      <div
-        tabIndex={0}
+      <section
         aria-label="Console output area"
         style={{
           flex: 1,
@@ -330,7 +329,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
             </div>
           )
         )}
-      </div>
+      </section>
     </div>
   );
 };

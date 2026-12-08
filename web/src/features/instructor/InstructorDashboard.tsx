@@ -78,7 +78,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
   useEffect(() => {
     if (!user || user.role !== 'instructor') return;
     let cancelled = false;
-    fetchClasses()
+    void fetchClasses()
       .then((list) => {
         if (cancelled) return;
         setClasses(list);
@@ -86,6 +86,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
           setSelectedClassId(list[0].id);
         }
       })
+      .catch(() => undefined)
       .finally(() => {
         if (!cancelled) setIsLoading(false);
       });
@@ -99,15 +100,17 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
       return;
     }
     let cancelled = false;
-    Promise.all([
+    void Promise.all([
       fetchClassDashboard(selectedClassId),
       fetchAssignments(selectedClassId),
-    ]).then(([dash, asgs]) => {
-      if (!cancelled) {
-        setDashboard(dash);
-        setAssignments(asgs);
-      }
-    });
+    ])
+      .then(([dash, asgs]) => {
+        if (!cancelled) {
+          setDashboard(dash);
+          setAssignments(asgs);
+        }
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -357,7 +360,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(selectedClass.join_code);
+                      void navigator.clipboard.writeText(selectedClass.join_code).catch(() => undefined);
                       setCopiedJoinCode(true);
                       setTimeout(() => setCopiedJoinCode(false), 1500);
                     }}

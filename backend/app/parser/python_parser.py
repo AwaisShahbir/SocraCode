@@ -21,7 +21,7 @@ class PythonErrorParser:
     # Matches traceback frame: File "<filename>", line 12, in <module>
     FRAME_REGEX = re.compile(r'File\s+["\']([^"\']+)["\'],\s+line\s+(\d+)(?:,\s+in\s+([^\n]+))?')
     # Matches final exception line: NameError: name 'x' is not defined
-    EXCEPTION_REGEX = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception|Warning|Interrupt)):\s*(.*)$", re.MULTILINE)
+    EXCEPTION_REGEX = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception|Warning|Interrupt)):[ \t]*([^\r\n]*)$", re.MULTILINE)
 
     def parse(self, code: str, stderr: str, timed_out: bool = False) -> ParsedError:
         """Parse source code and stderr into a structured ParsedError."""

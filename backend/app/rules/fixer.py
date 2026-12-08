@@ -309,7 +309,7 @@ class RuleBasedFixer:
         # Gather scalar variable declarations above target_idx
         declared_vars: List[str] = []
         decl_pattern = re.compile(
-            r"^\s*(?:int|double|float|long|short|char|string|std::string)\s+([^;]+);"
+            r"^(?:int|double|float|long|short|char|string|std::string)[ \t]+([^;\r\n]+);"
         )
         for line in lines[:target_idx]:
             m = decl_pattern.match(line.strip())
@@ -645,7 +645,11 @@ class RuleBasedFixer:
                 if assigned_vars:
                     return_var = assigned_vars[-1]
                     last_stmt = node.body[-1]
-                    end_lineno = getattr(last_stmt, "end_lineno", last_stmt.lineno)
+                    end_lineno = (
+                        last_stmt.end_lineno
+                        if last_stmt.end_lineno is not None
+                        else last_stmt.lineno
+                    )
                     indent = " " * (node.col_offset + 4)
                     lines = code.splitlines()
                     lines.insert(end_lineno, f"{indent}return {return_var}")

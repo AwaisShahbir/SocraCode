@@ -8,12 +8,12 @@ class JavaErrorParser:
 
     # Matches javac error line: Solution.java:5: error: ';' expected
     JAVAC_ERROR_REGEX = re.compile(
-        r'([A-Za-z0-9_]+\.java):(\d+):\s*(?:error:\s*)?([^\n]+)', re.IGNORECASE
+        r'([A-Za-z0-9_]+\.java):(\d+):[ \t]*(?:error:[ \t]*)?([^\r\n]+)', re.IGNORECASE
     )
 
     # Matches Java exception header: Exception in thread "main" java.lang.ArrayIndexOutOfBoundsException: Index 5 out of bounds for length 5
     EXCEPTION_HEADER_REGEX = re.compile(
-        r'(?:Exception in thread "[^"]*"\s+)?([A-Za-z0-9_$.]+(?:Exception|Error))(?::\s*([^\n]+))?'
+        r'(?:Exception in thread "[^"\r\n]*"[ \t]+)?([A-Za-z0-9_$.]+(?:Exception|Error))(?::[ \t]*([^\r\n]+))?'
     )
 
     # Matches stack frame: at Solution.main(Solution.java:8)

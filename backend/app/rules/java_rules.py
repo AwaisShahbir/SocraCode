@@ -130,5 +130,5 @@ class JavaRuleEngine:
 
     def _find_declared_identifiers(self, code: str) -> List[str]:
         # Extract variables from Java declarations: int counter = 0, String name, double total
-        pattern = re.compile(r"\b(?:int|double|float|long|boolean|char|String|[A-Z][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(=|;|,)")
+        pattern = re.compile(r"\b(?:int|double|float|long|boolean|char|[A-Z][A-Za-z0-9_]*)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*(=|;|,)")
         return [m.group(1) for m in pattern.finditer(code)]

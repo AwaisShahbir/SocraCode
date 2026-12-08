@@ -55,7 +55,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   }, [highlightedLine]);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(code);
+    void navigator.clipboard.writeText(code).catch(() => undefined);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };

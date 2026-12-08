@@ -130,5 +130,5 @@ class CppRuleEngine:
 
     def _find_declared_identifiers(self, code: str) -> List[str]:
         # Extract variables from C++ declarations: int count = 0, std::string text, auto val
-        pattern = re.compile(r"\b(?:int|double|float|long|bool|char|string|std::string|auto|[A-Za-z0-9_]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(=|;|,|\()")
+        pattern = re.compile(r"\b(?:std::)?[A-Za-z_][A-Za-z0-9_]*[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*(=|;|,|\()")
         return [m.group(1) for m in pattern.finditer(code)]

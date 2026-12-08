@@ -8,7 +8,8 @@ class CppErrorParser:
 
     # Matches GCC/Clang diagnostic: solution.cpp:7:5: error: expected ';' before 'return'
     GCC_ERROR_REGEX = re.compile(
-        r'([A-Za-z0-9_]+\.cpp):(\d+):(?:(\d+):)?\s*(?:fatal\s+)?error:\s*([^\n]+)', re.IGNORECASE
+        r'([A-Za-z0-9_]+\.cpp):(\d+):(?:(\d+):)?[ \t]*(?:fatal[ \t]+)?error:[ \t]*([^\r\n]+)',
+        re.IGNORECASE,
     )
 
     def parse(self, code: str, stderr: str, timed_out: bool = False) -> ParsedError:

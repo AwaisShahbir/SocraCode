@@ -35,7 +35,11 @@ export class SocraCodeApiClient {
   }
 
   private normalizeBaseUrl(): string {
-    return this.getBaseUrl().trim().replace(/\/+$/, '');
+    let url = this.getBaseUrl().trim();
+    while (url.endsWith('/')) {
+      url = url.slice(0, -1);
+    }
+    return url;
   }
 
   private async requestJson<T>(

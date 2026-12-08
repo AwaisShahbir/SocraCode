@@ -309,7 +309,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                       onClick={() => {
                         const lineMatch = hint.text.match(/line\s+(\d+)/i);
                         if (lineMatch) {
-                          onSelectLine(parseInt(lineMatch[1], 10));
+                          onSelectLine(Number.parseInt(lineMatch[1], 10));
                         }
                       }}
                       style={{
@@ -358,7 +358,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              navigator.clipboard.writeText(hint.example_code!);
+                              void navigator.clipboard.writeText(hint.example_code!).catch(() => undefined);
                               setCopiedExample(true);
                               setTimeout(() => setCopiedExample(false), 1500);
                             }}
@@ -460,7 +460,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                navigator.clipboard.writeText(hint.solution_code!);
+                                void navigator.clipboard.writeText(hint.solution_code!).catch(() => undefined);
                                 setCopiedLevel5(true);
                                 setTimeout(() => setCopiedLevel5(false), 2000);
                               }}

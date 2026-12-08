@@ -100,11 +100,11 @@ class BugInjector:
         if lang in ("java", "cpp"):
             candidates = [
                 i for i, line in enumerate(lines)
-                if re.search(r"\bint\s+[A-Za-z_][A-Za-z0-9_]*\s*=\s*[^;]+;", line)
+                if re.search(r"\bint[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*[^;\r\n]+;", line)
             ]
             if candidates:
                 idx = self._rng.choice(candidates)
-                lines[idx] = re.sub(r"=\s*[^;]+;", '= "invalid_text";', lines[idx], count=1)
+                lines[idx] = re.sub(r"=[ \t]*[^;\r\n]+;", '= "invalid_text";', lines[idx], count=1)
                 msg = (
                     "incompatible types: String cannot be converted to int"
                     if lang == "java"

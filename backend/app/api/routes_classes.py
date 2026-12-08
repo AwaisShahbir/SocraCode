@@ -39,7 +39,7 @@ class ClassStudentRow(BaseModel):
     attempts_count: int
     resolved_count: int
     avg_hints: float
-    last_active: Optional[str]
+    last_active: Optional[str] = None
 
 
 class ClassConceptHeat(BaseModel):
@@ -54,16 +54,16 @@ class ClassAttemptSummary(BaseModel):
     """Attempt summary without source code; source code requires explicit drill-down."""
 
     id: str
-    student_id: Optional[str]
+    student_id: Optional[str] = None
     student_name: str
-    assignment_id: Optional[str]
-    assignment_title: Optional[str]
+    assignment_id: Optional[str] = None
+    assignment_title: Optional[str] = None
     language: str
     category: str
     concept: str
     concept_label: str
     current_level: int
-    resolved_at: Optional[str]
+    resolved_at: Optional[str] = None
     started_at: str
 
 
@@ -77,7 +77,7 @@ class ClassDashboardResponse(BaseModel):
 class AttemptDetailResponse(BaseModel):
     id: str
     student_name: str
-    assignment_title: Optional[str]
+    assignment_title: Optional[str] = None
     language: str
     category: str
     concept: str
@@ -85,9 +85,9 @@ class AttemptDetailResponse(BaseModel):
     current_level: int
     code: str
     error_text: str
-    reflection: Optional[str]
+    reflection: Optional[str] = None
     started_at: str
-    resolved_at: Optional[str]
+    resolved_at: Optional[str] = None
     hint_events: List[Dict[str, Any]]
 
 

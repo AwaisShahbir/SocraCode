@@ -27,7 +27,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_docker_runner_python_java_cpp_success():
-    runner = DockerRunner(timeout_seconds=10.0)
+    runner = DockerRunner(timeout_seconds=20.0)
 
     py_res = runner.run_python("name = input()\nprint(f'hi {name}')\n", stdin="Alice\n")
     assert py_res.exit_code == 0

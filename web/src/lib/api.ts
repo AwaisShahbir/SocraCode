@@ -295,8 +295,12 @@ export async function fetchCurrentUser(): Promise<User | null> {
 export async function fetchMyProgress(): Promise<ProgressDashboard | null> {
   try {
     const token = getStoredToken();
-    const query = token ? '' : `?guest_id=${encodeURIComponent(getOrCreateGuestId())}`;
-    const response = await fetch(`${API_BASE_URL}/me/progress${query}`, {
+    const url = token
+      ? buildApiUrl('/me/progress')
+      : buildApiUrl('/me/progress', {
+          guest_id: safePathSegment(getOrCreateGuestId(), 'guestId'),
+        });
+    const response = await fetch(url, {
       credentials: 'include',
       headers: authHeaders(),
     });
