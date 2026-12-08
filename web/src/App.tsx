@@ -1,5 +1,5 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { Play, RotateCcw, AlertTriangle, CheckCircle2, Send, Sparkles, BookOpen, Trophy, X } from 'lucide-react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { Play, RotateCcw, AlertTriangle, CheckCircle2, Send, Upload, Terminal, BookOpen, ShieldCheck, X } from 'lucide-react';
 import { useTheme } from './lib/theme';
 import { Header, type AppView } from './components/Header';
 import { CodeEditor } from './features/editor/CodeEditor';
@@ -27,303 +27,20 @@ import type {
   User,
 } from './types/runner';
 
-interface BugPreset {
+const DEFAULT_FILENAMES: Record<SupportedLanguage, string> = {
+  python: 'main.py',
+  java: 'Solution.java',
+  cpp: 'main.cpp',
+};
+
+interface SessionLogEntry {
   id: string;
-  name: string;
   language: SupportedLanguage;
-  category: string;
   fileName: string;
-  code: string;
+  outcome: 'passed' | 'error';
+  category?: string;
+  timestamp: string;
 }
-
-const BUG_PRESETS: BugPreset[] = [
-  // --- PYTHON CHALLENGES ---
-  {
-    id: 'py_syntax_colon',
-    name: 'Factorial (SyntaxError: Missing Colon)',
-    language: 'python',
-    category: 'Syntax Error',
-    fileName: 'factorial.py',
-    code: `# Welcome to SocraCode - Socratic AI Debugging Tutor
-# Challenge: Factorial implementation with syntax bug on line 7
-# Run the code, observe the error, and climb the Hint Ladder!
-
-def calculate_factorial(n: int) -> int:
-    """Calculate factorial of n iteratively."""
-    if n < 0
-        raise ValueError("Factorial is not defined for negative numbers.")
-    result = 1
-    for i in range(1, n + 1):
-        result *= i
-    return result
-
-# Test cases
-numbers = [1, 3, 5]
-print("--- Calculating Factorials ---")
-for num in numbers:
-    fact = calculate_factorial(num)
-    print(f"{num}! = {fact}")
-`,
-  },
-  {
-    id: 'py_undefined_typo',
-    name: 'Counter (NameError: Undefined Typo)',
-    language: 'python',
-    category: 'Undefined Name',
-    fileName: 'counter.py',
-    code: `# Challenge: Tracking user visits with counter
-# Run the code to diagnose the undefined variable bug!
-
-def record_visits():
-    total_visits = 10
-    new_visitors = 5
-    # Typo on variable name
-    updated_total = totl_visits + new_visitors
-    return updated_total
-
-print("Total site visits:", record_visits())
-`,
-  },
-  {
-    id: 'py_index_bounds',
-    name: 'Scores Average (IndexError: Off-by-one)',
-    language: 'python',
-    category: 'Index Error',
-    fileName: 'scores.py',
-    code: `# Challenge: Compute high score average
-# Watch out for list index bounds!
-
-def get_top_score(scores):
-    # Attempting to read index equal to length
-    highest_index = len(scores)
-    return scores[highest_index]
-
-student_scores = [88, 92, 79, 95]
-print("Top score is:", get_top_score(student_scores))
-`,
-  },
-  {
-    id: 'py_infinite_loop',
-    name: 'Countdown Timer (Timeout Loop)',
-    language: 'python',
-    category: 'Loop Boundary',
-    fileName: 'countdown.py',
-    code: `# Challenge: Countdown timer
-# Beware of missing iteration state!
-
-def countdown(start):
-    count = start
-    while count > 0:
-        print(f"T-minus {count}...")
-        # Forgot to decrement count!
-
-print("Initiating launch sequence:")
-countdown(3)
-print("Blast off!")
-`,
-  },
-
-  // --- JAVA CHALLENGES ---
-  {
-    id: 'java_syntax_semicolon',
-    name: 'Factorial (SyntaxError: Missing Semicolon)',
-    language: 'java',
-    category: 'Syntax Error',
-    fileName: 'Solution.java',
-    code: `// Welcome to SocraCode - Socratic AI Debugging Tutor (Java)
-// Challenge: Factorial method with missing statement terminator
-// Run the code, observe the compiler error, and climb the Hint Ladder!
-
-public class Solution {
-    public static int calculateFactorial(int n) {
-        if (n < 0) {
-            throw new IllegalArgumentException("Negative numbers not allowed");
-        }
-        int result = 1;
-        for (int i = 1; i <= n; i++) {
-            result *= i // Missing semicolon on line 12!
-        }
-        return result;
-    }
-
-    public static void main(String[] args) {
-        System.out.println("5! = " + calculateFactorial(5));
-    }
-}
-`,
-  },
-  {
-    id: 'java_undefined_typo',
-    name: 'Score Calculator (Cannot Find Symbol)',
-    language: 'java',
-    category: 'Undefined Name',
-    fileName: 'Solution.java',
-    code: `// Challenge: Compute user total bonus score in Java
-// Run the code to diagnose the undefined identifier!
-
-public class Solution {
-    public static int computeScore(int baseScore) {
-        int bonusPoints = 15;
-        // Typo in identifier name
-        int finalScore = baseScore + bousPoints;
-        return finalScore;
-    }
-
-    public static void main(String[] args) {
-        System.out.println("Total score: " + computeScore(100));
-    }
-}
-`,
-  },
-  {
-    id: 'java_index_bounds',
-    name: 'Top Score (ArrayIndexOutOfBounds)',
-    language: 'java',
-    category: 'Index Error',
-    fileName: 'Solution.java',
-    code: `// Challenge: Access top score from array in Java
-// Watch out for 0-indexed boundaries!
-
-public class Solution {
-    public static int getTopScore(int[] scores) {
-        // Accessing scores[scores.length] throws ArrayIndexOutOfBoundsException
-        return scores[scores.length];
-    }
-
-    public static void main(String[] args) {
-        int[] scores = {88, 92, 79, 95};
-        System.out.println("Top score is: " + getTopScore(scores));
-    }
-}
-`,
-  },
-  {
-    id: 'java_loop_timeout',
-    name: 'Countdown Timer (Loop Timeout)',
-    language: 'java',
-    category: 'Loop Boundary',
-    fileName: 'Solution.java',
-    code: `// Challenge: Countdown Timer in Java
-// Beware of missing loop counter update!
-
-public class Solution {
-    public static void countdown(int start) {
-        int count = start;
-        while (count > 0) {
-            System.out.println("T-minus " + count);
-            // Forgot to decrement count!
-        }
-    }
-
-    public static void main(String[] args) {
-        countdown(3);
-    }
-}
-`,
-  },
-
-  // --- C++ CHALLENGES ---
-  {
-    id: 'cpp_syntax_semicolon',
-    name: 'Factorial (SyntaxError: Missing Semicolon)',
-    language: 'cpp',
-    category: 'Syntax Error',
-    fileName: 'solution.cpp',
-    code: `// Welcome to SocraCode - Socratic AI Debugging Tutor (C++)
-// Challenge: Factorial function with missing statement delimiter
-// Run the code, observe the diagnostic, and climb the Hint Ladder!
-
-#include <iostream>
-
-int calculate_factorial(int n) {
-    if (n < 0) return -1;
-    int result = 1;
-    for (int i = 1; i <= n; i++) {
-        result *= i // Missing semicolon on line 11!
-    }
-    return result;
-}
-
-int main() {
-    std::cout << "5! = " << calculate_factorial(5) << std::endl;
-    return 0;
-}
-`,
-  },
-  {
-    id: 'cpp_undefined_typo',
-    name: 'Score Calculator (Not Declared in Scope)',
-    language: 'cpp',
-    category: 'Undefined Name',
-    fileName: 'solution.cpp',
-    code: `// Challenge: Compute user total bonus score in C++
-// Run the code to diagnose the undeclared identifier!
-
-#include <iostream>
-
-int compute_score(int base_score) {
-    int bonus_points = 25;
-    // Typo in identifier name
-    int total = base_score + bns_points;
-    return total;
-}
-
-int main() {
-    std::cout << "Total score: " << compute_score(100) << std::endl;
-    return 0;
-}
-`,
-  },
-  {
-    id: 'cpp_vector_bounds',
-    name: 'Vector Boundary (Index Out of Bounds)',
-    language: 'cpp',
-    category: 'Index Error',
-    fileName: 'solution.cpp',
-    code: `// Challenge: Access back element of a vector in C++
-// Watch out for 0-indexed container bounds!
-
-#include <iostream>
-#include <vector>
-
-int get_top_score(const std::vector<int>& scores) {
-    // Accessing index equal to size
-    return scores.at(scores.size());
-}
-
-int main() {
-    std::vector<int> scores = {88, 92, 79, 95};
-    std::cout << "Top score is: " << get_top_score(scores) << std::endl;
-    return 0;
-}
-`,
-  },
-  {
-    id: 'cpp_loop_timeout',
-    name: 'Countdown Timer (Loop Timeout)',
-    language: 'cpp',
-    category: 'Loop Boundary',
-    fileName: 'solution.cpp',
-    code: `// Challenge: Countdown Timer in C++
-// Beware of missing loop counter update!
-
-#include <iostream>
-
-void countdown(int start) {
-    int count = start;
-    while (count > 0) {
-        std::cout << "T-minus " << count << std::endl;
-        // Forgot to decrement count!
-    }
-}
-
-int main() {
-    countdown(3);
-    return 0;
-}
-`,
-  },
-];
 
 export const App: React.FC = () => {
   const { mode, setMode, resolvedTheme } = useTheme();
@@ -340,13 +57,15 @@ export const App: React.FC = () => {
   });
 
   const [language, setLanguage] = useState<SupportedLanguage>('python');
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('py_syntax_colon');
   const [activeAssignment, setActiveAssignment] = useState<Assignment | null>(null);
-  const [code, setCode] = useState<string>(BUG_PRESETS[0].code);
+  const [openedFileName, setOpenedFileName] = useState<string | null>(null);
+  const [code, setCode] = useState<string>('');
   const [stdinText, setStdinText] = useState<string>('');
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [isRunning, setIsRunning] = useState<boolean>(false);
-  const [statusMessage, setStatusMessage] = useState<string>('Ready to run');
+  const [statusMessage, setStatusMessage] = useState<string>('Write, paste, or open a file, then click Run.');
+  const [sessionHistory, setSessionHistory] = useState<SessionLogEntry[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Attempt & Hint State
   const [activeAttempt, setActiveAttempt] = useState<Attempt | null>(null);
@@ -358,8 +77,6 @@ export const App: React.FC = () => {
   const [showReflectionBox, setShowReflectionBox] = useState<boolean>(false);
   const [reflectionText, setReflectionText] = useState<string>('');
   const [isResolved, setIsResolved] = useState<boolean>(false);
-
-  const currentPreset = BUG_PRESETS.find((p) => p.id === selectedPresetId) || BUG_PRESETS[0];
 
   useEffect(() => {
     fetchCurrentUser().then((u) => {
@@ -387,49 +104,45 @@ export const App: React.FC = () => {
 
   const handleLanguageChange = (newLang: SupportedLanguage) => {
     setActiveAssignment(null);
+    setOpenedFileName(null);
     setLanguage(newLang);
-    const firstMatching = BUG_PRESETS.find((p) => p.language === newLang) || BUG_PRESETS[0];
-    setSelectedPresetId(firstMatching.id);
-    setCode(firstMatching.code);
+    setCode('');
     resetAttemptState();
-    setStatusMessage(`Switched to ${newLang.toUpperCase()}. Select a challenge or write code and click Run.`);
+    setStatusMessage(`Switched to ${newLang.toUpperCase()}. Write, paste, or open a file, then click Run.`);
   };
 
-  const handleSelectPreset = (presetId: string) => {
-    const preset = BUG_PRESETS.find((p) => p.id === presetId);
-    if (preset) {
-      setActiveAssignment(null);
-      setLanguage(preset.language);
-      setSelectedPresetId(presetId);
-      setCode(preset.code);
-      resetAttemptState();
-      setStatusMessage(`Loaded challenge: ${preset.name}`);
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const lowerName = file.name.toLowerCase();
+    let detectedLang: SupportedLanguage = language;
+    if (lowerName.endsWith('.py')) detectedLang = 'python';
+    else if (lowerName.endsWith('.java')) detectedLang = 'java';
+    else if (lowerName.endsWith('.cpp') || lowerName.endsWith('.cc') || lowerName.endsWith('.cxx')) {
+      detectedLang = 'cpp';
     }
+    setActiveAssignment(null);
+    setLanguage(detectedLang);
+    setOpenedFileName(file.name);
+    setCode(text);
+    resetAttemptState();
+    setStatusMessage(`Loaded ${file.name}. Click Run Code to test it in the sandbox.`);
+    event.target.value = '';
   };
 
   const handlePracticeCategory = (category: string) => {
-    const catMap: Record<string, string> = {
-      syntax_error: 'Syntax Error',
-      undefined_name: 'Undefined Name',
-      index_out_of_range: 'Index Error',
-      loop_boundary: 'Loop Boundary',
-    };
-    const targetCategory = catMap[category] || 'Syntax Error';
-    const match =
-      BUG_PRESETS.find((p) => p.language === language && p.category === targetCategory) ||
-      BUG_PRESETS.find((p) => p.category === targetCategory) ||
-      BUG_PRESETS[0];
+    const label = category.replace(/_/g, ' ');
     setActiveAssignment(null);
-    setLanguage(match.language);
-    setSelectedPresetId(match.id);
-    setCode(match.code);
+    setOpenedFileName(null);
     resetAttemptState();
     setActiveView('practice');
-    setStatusMessage(`Practising ${targetCategory}: ${match.name}`);
+    setStatusMessage(`Free practice (${language.toUpperCase()}): write or open code related to ${label}.`);
   };
 
   const handleOpenAssignment = (assignment: Assignment) => {
     setActiveAssignment(assignment);
+    setOpenedFileName(null);
     setLanguage(assignment.language);
     setCode(assignment.starter_code || '');
     resetAttemptState();
@@ -437,8 +150,16 @@ export const App: React.FC = () => {
     setStatusMessage(`Opened assignment: ${assignment.title}`);
   };
 
+  const currentFileName = activeAssignment
+    ? `${activeAssignment.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.${language === 'cpp' ? 'cpp' : language === 'java' ? 'java' : 'py'}`
+    : openedFileName || DEFAULT_FILENAMES[language];
+
   const handleRun = useCallback(async () => {
     if (isRunning) return;
+    if (!code.trim()) {
+      setStatusMessage('Write, paste, or open a file before running.');
+      return;
+    }
 
     setIsRunning(true);
     setStatusMessage('Running in isolated sandbox...');
@@ -453,6 +174,7 @@ export const App: React.FC = () => {
       setRunResult(result);
 
       const hasError = result.exit_code !== 0 || result.timed_out || Boolean(result.stderr);
+      const timeLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
       if (hasError) {
         setStatusMessage('Bug encountered. Diagnostic model active.');
@@ -465,6 +187,18 @@ export const App: React.FC = () => {
           assignment_id: activeAssignment?.id ?? null,
         });
 
+        setSessionHistory((prev) => [
+          {
+            id: attempt?.id || `run-${Date.now()}`,
+            language,
+            fileName: currentFileName,
+            outcome: 'error',
+            category: attempt?.category,
+            timestamp: timeLabel,
+          },
+          ...prev.slice(0, 7),
+        ]);
+
         if (attempt) {
           setActiveAttempt(attempt);
           setUnlockedHints([]);
@@ -473,7 +207,16 @@ export const App: React.FC = () => {
           setStatusMessage('Run completed with error.');
         }
       } else {
-        // Success!
+        setSessionHistory((prev) => [
+          {
+            id: `run-${Date.now()}`,
+            language,
+            fileName: currentFileName,
+            outcome: 'passed',
+            timestamp: timeLabel,
+          },
+          ...prev.slice(0, 7),
+        ]);
         setStatusMessage('Execution finished cleanly! (Exit 0)');
         if (activeAttempt && !isResolved) {
           setShowReflectionBox(true);
@@ -484,7 +227,7 @@ export const App: React.FC = () => {
     } finally {
       setIsRunning(false);
     }
-  }, [code, stdinText, isRunning, activeAttempt, isResolved, language, activeAssignment]);
+  }, [code, stdinText, isRunning, activeAttempt, isResolved, language, activeAssignment, currentFileName]);
 
   const handleGetNextHint = useCallback(async () => {
     if (!activeAttempt || isLoadingHint) return;
@@ -528,12 +271,13 @@ export const App: React.FC = () => {
   const handleReset = () => {
     if (activeAssignment) {
       setCode(activeAssignment.starter_code || '');
+      setStatusMessage('Reset to assignment starter code');
     } else {
-      const current = BUG_PRESETS.find((p) => p.id === selectedPresetId) || BUG_PRESETS[0];
-      setCode(current.code);
+      setOpenedFileName(null);
+      setCode('');
+      setStatusMessage('Editor cleared. Write, paste, or open a file.');
     }
     resetAttemptState();
-    setStatusMessage('Code reset to default');
   };
 
   // Keyboard shortcut Ctrl/Cmd + Shift + H to request next hint
@@ -553,12 +297,12 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%' }}>
       <a href="#main-content" className="skip-to-content">
         Skip to main content
       </a>
 
-      {/* Top Modern Header with Navigation, Multi-Language, Auth & Theme controls */}
+      {/* Top Navigation Header with Multi-Language, Auth & Theme controls */}
       <Header
         themeMode={mode}
         onThemeChange={setMode}
@@ -581,7 +325,7 @@ export const App: React.FC = () => {
       />
 
       {activeView === 'dashboard' ? (
-        <main id="main-content" style={{ flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: 'var(--color-bg)' }}>
+        <main id="main-content" style={{ flex: 1, minHeight: 0, overflowY: 'auto', backgroundColor: 'var(--color-bg)' }}>
           <StudentDashboard
             user={user}
             onPracticeCategory={handlePracticeCategory}
@@ -594,7 +338,7 @@ export const App: React.FC = () => {
           />
         </main>
       ) : activeView === 'instructor' ? (
-        <main id="main-content" style={{ flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: 'var(--color-bg)' }}>
+        <main id="main-content" style={{ flex: 1, minHeight: 0, overflowY: 'auto', backgroundColor: 'var(--color-bg)' }}>
           <InstructorDashboard
             user={user}
             onOpenAuth={(m) => {
@@ -604,8 +348,9 @@ export const App: React.FC = () => {
           />
         </main>
       ) : (
-        /* Main Practice Workspace (60/40 Split, stacks below 900px) */
-        <main id="main-content" className="workspace-grid">
+        <main id="main-content" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+        {/* Primary Practice Workbench (60/40 Split, stacks below 900px) */}
+        <div className="workspace-grid">
           {/* Left Column: Assignment Banner (if active) + Code Editor & Action Dock */}
           <section
             aria-label="Code Editor Area"
@@ -672,7 +417,7 @@ export const App: React.FC = () => {
                 onChange={setCode}
                 resolvedTheme={resolvedTheme}
                 language={language}
-                fileName={activeAssignment ? `${activeAssignment.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.${language === 'cpp' ? 'cpp' : language === 'java' ? 'java' : 'py'}` : currentPreset.fileName}
+                fileName={currentFileName}
                 onRunShortcut={handleRun}
                 isRunning={isRunning}
                 highlightedLine={highlightedLine}
@@ -685,18 +430,18 @@ export const App: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '0 var(--space-4)',
-              backgroundColor: 'var(--color-surface-glass)',
-              backdropFilter: 'blur(16px)',
-              WebkitBackdropFilter: 'blur(16px)',
+              flexWrap: 'wrap',
+              gap: '8px',
+              padding: '8px var(--space-4)',
+              backgroundColor: 'var(--color-surface)',
               borderTop: '1px solid var(--color-border)',
               borderRight: '1px solid var(--color-border)',
-              height: '58px',
+              minHeight: '56px',
               flexShrink: 0,
             }}
           >
-            {/* Run & Presets Controls */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+            {/* Run, Clear & Open File Controls */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
               <button
                 id="run-code-button"
                 type="button"
@@ -707,18 +452,17 @@ export const App: React.FC = () => {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '8px',
-                  minHeight: '40px',
-                  padding: '0 18px',
-                  background: 'var(--color-accent-gradient)',
-                  color: '#FFFFFF',
+                  minHeight: '38px',
+                  padding: '0 16px',
+                  backgroundColor: 'var(--color-accent)',
+                  color: 'var(--color-on-accent)',
                   border: 'none',
                   borderRadius: 'var(--radius-control)',
-                  fontWeight: 700,
-                  fontSize: '13px',
-                  boxShadow: 'var(--shadow-accent-glow)',
+                  fontWeight: 600,
+                  fontSize: '13.5px',
                   opacity: isRunning ? 0.75 : 1,
                   cursor: isRunning ? 'wait' : 'pointer',
-                  transition: 'all var(--transition-fast)',
+                  transition: 'background-color var(--transition-fast)',
                 }}
               >
                 <Play size={15} fill="currentColor" />
@@ -727,9 +471,9 @@ export const App: React.FC = () => {
                   style={{
                     fontSize: '10px',
                     padding: '2px 5px',
-                    background: 'rgba(255, 255, 255, 0.25)',
+                    background: 'rgba(255, 255, 255, 0.2)',
                     borderRadius: '4px',
-                    fontWeight: 800,
+                    fontWeight: 700,
                     marginLeft: '2px',
                   }}
                 >
@@ -739,49 +483,57 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={handleReset}
-                title="Reset code to default"
+                onClick={() => fileInputRef.current?.click()}
+                title="Open a local .py, .java, or .cpp file"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  width: '40px',
-                  height: '40px',
+                  gap: '6px',
+                  minHeight: '38px',
+                  padding: '0 12px',
+                  backgroundColor: 'var(--color-surface-raised)',
+                  color: 'var(--color-text)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-control)',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Upload size={14} />
+                <span>Open File</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".py,.java,.cpp,.cc,.cxx,.txt"
+                onChange={handleFileUpload}
+                style={{ display: 'none' }}
+                aria-label="Open source code file"
+              />
+
+              <button
+                type="button"
+                onClick={handleReset}
+                title={activeAssignment ? 'Reset to assignment starter code' : 'Clear editor'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  minHeight: '38px',
+                  padding: '0 12px',
                   backgroundColor: 'var(--color-surface-raised)',
                   color: 'var(--color-text-muted)',
                   border: '1px solid var(--color-border)',
                   borderRadius: 'var(--radius-control)',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
                   cursor: 'pointer',
                 }}
               >
-                <RotateCcw size={15} />
+                <RotateCcw size={14} />
+                <span>{activeAssignment ? 'Reset' : 'Clear'}</span>
               </button>
-
-              {/* Practice Challenge Quick-Loader (Language Aware) */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'var(--space-2)' }}>
-                <BookOpen size={14} color="var(--color-accent)" />
-                <select
-                  value={selectedPresetId}
-                  onChange={(e) => handleSelectPreset(e.target.value)}
-                  title="Select sample bug challenge"
-                  style={{
-                    backgroundColor: 'var(--color-surface-raised)',
-                    color: 'var(--color-text)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 'var(--radius-control)',
-                    padding: '6px 10px',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {BUG_PRESETS.filter((p) => p.language === language).map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
 
             {/* Status Live Chip */}
@@ -851,6 +603,130 @@ export const App: React.FC = () => {
             />
           </div>
         </section>
+        </div>
+
+        {/* Below-the-Fold Learning Context, Session Log & Shortcuts (Scrollable) */}
+        <section
+          aria-label="Workspace Context and Debugging Guide"
+          className="below-fold-section"
+        >
+          <article className="info-card">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <BookOpen size={16} color="var(--color-accent)" />
+              <h2 style={{ fontSize: '15px', fontWeight: 700, margin: 0 }}>
+                {activeAssignment ? 'Assignment Brief' : 'Diagnostic & Concept Focus'}
+              </h2>
+            </div>
+            {activeAssignment ? (
+              <div style={{ fontSize: '13.5px', color: 'var(--color-text-muted)', lineHeight: 1.55 }}>
+                <p style={{ color: 'var(--color-text)', fontWeight: 600, marginBottom: '4px' }}>
+                  {activeAssignment.title}
+                </p>
+                <p>{activeAssignment.description}</p>
+                {activeAssignment.constraints && (
+                  <p style={{ marginTop: '6px' }}>
+                    <strong>Constraints:</strong> {activeAssignment.constraints}
+                  </p>
+                )}
+              </div>
+            ) : activeAttempt ? (
+              <div style={{ fontSize: '13.5px', color: 'var(--color-text-muted)', lineHeight: 1.55 }}>
+                <p style={{ color: 'var(--color-text)', fontWeight: 600, marginBottom: '4px' }}>
+                  {activeAttempt.category.replace(/_/g, ' ')} — {activeAttempt.concept.replace(/_/g, ' ')}
+                </p>
+                <p>
+                  Hint Ladder level {activeAttempt.current_level} of {activeAttempt.max_level_allowed} unlocked.
+                  Use each level to narrow down the cause before revealing Level 5.
+                </p>
+              </div>
+            ) : (
+              <p style={{ fontSize: '13.5px', color: 'var(--color-text-muted)', lineHeight: 1.55 }}>
+                Write, paste, or open a Python, Java, or C++ program above and click <strong>Run Code</strong>.
+                When an error occurs, SocraCode diagnoses the bug category and unlocks graded hints without giving away the fix upfront.
+              </p>
+            )}
+          </article>
+
+          <article className="info-card">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Terminal size={16} color="var(--color-accent)" />
+                <h2 style={{ fontSize: '15px', fontWeight: 700, margin: 0 }}>Session Practice Log</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveView('dashboard')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--color-accent)',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  textDecoration: 'underline',
+                  padding: 0,
+                }}
+              >
+                My Progress
+              </button>
+            </div>
+            {sessionHistory.length === 0 ? (
+              <p style={{ fontSize: '13.5px', color: 'var(--color-text-muted)', lineHeight: 1.55 }}>
+                No runs in this session yet. Your recent runs and resolved bugs will appear here.
+              </p>
+            ) : (
+              <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '6px', margin: 0, padding: 0 }}>
+                {sessionHistory.slice(0, 4).map((entry) => (
+                  <li
+                    key={entry.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      padding: '6px 10px',
+                      borderRadius: 'var(--radius-control)',
+                      backgroundColor: 'var(--color-surface-raised)',
+                      border: '1px solid var(--color-border-subtle)',
+                      fontSize: '12.5px',
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+                      {entry.fileName} ({entry.language.toUpperCase()})
+                    </span>
+                    <span
+                      style={{
+                        color: entry.outcome === 'passed' ? 'var(--color-success)' : 'var(--color-danger)',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {entry.outcome === 'passed' ? 'Passed' : entry.category ? entry.category.replace(/_/g, ' ') : 'Error'} · {entry.timestamp}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+
+          <article className="info-card">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <ShieldCheck size={16} color="var(--color-accent)" />
+              <h2 style={{ fontSize: '15px', fontWeight: 700, margin: 0 }}>Shortcuts &amp; Sandbox</h2>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', color: 'var(--color-text-muted)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Run code in sandbox</span>
+                <span className="kbd-key">Ctrl + Enter</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Unlock next hint</span>
+                <span className="kbd-key">Ctrl + Shift + H</span>
+              </div>
+              <p style={{ marginTop: '4px', lineHeight: 1.5 }}>
+                Supports Python 3, Java (OpenJDK), and C++17 with a 5-second execution limit and optional Stdin input.
+              </p>
+            </div>
+          </article>
+        </section>
       </main>
       )}
 
@@ -905,42 +781,25 @@ export const App: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '10px',
-                    background: 'rgba(16, 185, 129, 0.15)',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: 'var(--radius-control)',
+                    backgroundColor: 'var(--color-surface-raised)',
+                    border: '1px solid var(--color-border)',
                     color: 'var(--color-success)',
                   }}
                 >
-                  <Trophy size={20} />
+                  <CheckCircle2 size={18} />
                 </div>
                 <div>
-                  <h3 id="reflection-title" style={{ fontSize: '17px', fontWeight: 800, margin: 0 }}>
-                    Bug Crushed! 🎉
+                  <h3 id="reflection-title" style={{ fontSize: '17px', fontWeight: 700, margin: 0 }}>
+                    Attempt Resolved
                   </h3>
-                  <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                  <div style={{ fontSize: '12.5px', color: 'var(--color-text-muted)' }}>
                     Program passed with Exit 0
                   </div>
                 </div>
               </div>
-
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  padding: '3px 10px',
-                  background: 'rgba(245, 158, 11, 0.15)',
-                  border: '1px solid rgba(245, 158, 11, 0.3)',
-                  color: 'var(--color-warning)',
-                  borderRadius: 'var(--radius-pill)',
-                  fontSize: '11px',
-                  fontWeight: 800,
-                }}
-              >
-                <Sparkles size={12} />
-                <span>+50 XP</span>
-              </span>
             </div>
 
             <p style={{ fontSize: '13px', color: 'var(--color-text-muted)', lineHeight: '1.6', marginTop: '10px' }}>
@@ -992,13 +851,12 @@ export const App: React.FC = () => {
                   alignItems: 'center',
                   gap: '6px',
                   padding: '8px 18px',
-                  background: 'var(--color-accent-gradient)',
-                  color: '#FFFFFF',
+                  backgroundColor: 'var(--color-accent)',
+                  color: 'var(--color-on-accent)',
                   border: 'none',
                   borderRadius: 'var(--radius-control)',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  boxShadow: 'var(--shadow-accent-glow)',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
                   cursor: 'pointer',
                 }}
               >

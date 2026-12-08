@@ -54,12 +54,11 @@ export const Header: React.FC<HeaderProps> = ({
         gap: 'var(--space-2)',
         padding: '8px var(--space-5)',
         minHeight: '60px',
-        backgroundColor: 'var(--color-surface-glass)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
+        backgroundColor: 'var(--color-surface)',
         borderBottom: '1px solid var(--color-border)',
-        position: 'relative',
-        zIndex: 20,
+        position: 'sticky',
+        top: 0,
+        zIndex: 30,
         flexShrink: 0,
       }}
     >
@@ -71,25 +70,22 @@ export const Header: React.FC<HeaderProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: '34px',
-              height: '34px',
-              borderRadius: '10px',
-              background: 'var(--color-accent-gradient)',
-              color: '#FFFFFF',
-              boxShadow: 'var(--shadow-accent-glow)',
+              width: '32px',
+              height: '32px',
+              borderRadius: 'var(--radius-control)',
+              backgroundColor: 'var(--color-accent)',
+              color: 'var(--color-on-accent)',
             }}
             aria-hidden="true"
           >
-            <Sparkles size={18} />
+            <Sparkles size={17} />
           </div>
           <span
             style={{
-              fontWeight: 800,
+              fontWeight: 700,
               fontSize: '18px',
-              letterSpacing: '-0.5px',
-              background: 'linear-gradient(135deg, var(--color-text) 60%, var(--color-accent) 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
+              letterSpacing: '-0.3px',
+              color: 'var(--color-text)',
             }}
           >
             SocraCode
