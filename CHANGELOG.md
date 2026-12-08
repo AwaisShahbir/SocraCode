@@ -6,6 +6,7 @@ The format is based on Keep a Changelog.
 ## [Step 6] - Weeks 12-13: VS Code Extension Thin Client - 2026-12-03
 
 ### Added
+- SonarQube security fixes (`extension/media/webview.js`, `extension/src/localRunner.ts`, `web/src/lib/api.ts`, `backend/requirements.txt`): replaced `.innerHTML` with safe DOM creation, added `window` message origin verification, added strict `safePathSegment` + origin-validated `buildApiUrl` + `crypto.getRandomValues`, resolved `taskkill.exe` via fixed `System32` path, and generated pinned `backend/requirements.txt`; removed unused `.qodo/` folder from root.
 - API rate limiting (`backend/app/api/rate_limit.py`, `routes_run.py`, `routes_attempts.py`, `backend/tests/test_rate_limit.py`) enforcing sliding-window limits on `POST /runs` (`30/min`) and `POST /attempts/{id}/hint` (`60/min`) with HTTP `429` and `Retry-After` headers.
 - Hardened `DockerRunner` timeout container removal (`docker rm -f` timeout guard) and eliminated all 9 `oxlint` warnings across `web/src/` (`0 errors, 0 warnings`).
 - Professional high-contrast UI & HCI pass (`web/src/index.css`, `web/src/components/Header.tsx`, `web/src/App.tsx`): removed neon gradients, enabled vertical scrolling with a sticky header and a 3-card below-the-fold workspace section (Diagnostic Focus, Session Practice Log, Shortcuts & Sandbox), and removed all hardcoded Python/Java/C++ buggy presets in favor of a clean editor + Open File uploader.

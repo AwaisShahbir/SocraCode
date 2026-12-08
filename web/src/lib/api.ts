@@ -37,14 +37,44 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
+const SAFE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+function safePathSegment(value: string, label: string): string {
+  const trimmed = value.trim();
+  if (!SAFE_ID_PATTERN.test(trimmed)) {
+    throw new Error(`Invalid ${label}`);
+  }
+  return encodeURIComponent(trimmed);
+}
+
+function buildApiUrl(path: string, queryParams?: Record<string, string>): string {
+  const base = new URL(API_BASE_URL);
+  const resolved = new URL(path, base);
+  if (resolved.origin !== base.origin) {
+    throw new Error('Blocked cross-origin API request');
+  }
+  if (queryParams) {
+    for (const [k, v] of Object.entries(queryParams)) {
+      resolved.searchParams.set(k, v);
+    }
+  }
+  return resolved.toString();
+}
+
+function generateCryptoHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function getOrCreateGuestId(): string {
   try {
     let existing = localStorage.getItem(GUEST_ID_KEY);
     if (!existing) {
       const rand =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
-          : Math.random().toString(36).slice(2) + Date.now().toString(36);
+          : generateCryptoHex(16);
       existing = `guest-${rand}`;
       localStorage.setItem(GUEST_ID_KEY, existing);
     }
@@ -133,7 +163,8 @@ export async function createAttempt(params: {
 
 export async function requestNextHint(attemptId: string): Promise<UnlockedHint | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}/attempts/${attemptId}/hint`, {
+    const safeAttemptId = safePathSegment(attemptId, 'attemptId');
+    const response = await fetch(buildApiUrl(`/attempts/${safeAttemptId}/hint`), {
       method: 'POST',
       credentials: 'include',
       headers: authHeaders(),
@@ -150,7 +181,8 @@ export async function requestNextHint(attemptId: string): Promise<UnlockedHint |
 
 export async function resolveAttempt(attemptId: string, reflection?: string): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/attempts/${attemptId}/resolve`, {
+    const safeAttemptId = safePathSegment(attemptId, 'attemptId');
+    const response = await fetch(buildApiUrl(`/attempts/${safeAttemptId}/resolve`), {
       method: 'POST',
       credentials: 'include',
       headers: authHeaders(),
@@ -164,7 +196,8 @@ export async function resolveAttempt(attemptId: string, reflection?: string): Pr
 
 export async function sendHintFeedback(hintId: string, helpful: boolean): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/hints/${hintId}/feedback`, {
+    const safeHintId = safePathSegment(hintId, 'hintId');
+    const response = await fetch(buildApiUrl(`/hints/${safeHintId}/feedback`), {
       method: 'POST',
       credentials: 'include',
       headers: authHeaders(),
@@ -328,8 +361,8 @@ export async function joinClass(joinCode: string): Promise<{ data?: ClassSummary
 export async function fetchAssignments(classId?: string): Promise<Assignment[]> {
   try {
     const url = classId
-      ? `${API_BASE_URL}/assignments?class_id=${encodeURIComponent(classId)}`
-      : `${API_BASE_URL}/assignments`;
+      ? buildApiUrl('/assignments', { class_id: safePathSegment(classId, 'classId') })
+      : buildApiUrl('/assignments');
     const response = await fetch(url, {
       credentials: 'include',
       headers: authHeaders(),
@@ -370,7 +403,8 @@ export async function createAssignment(params: {
 
 export async function fetchClassDashboard(classId: string): Promise<ClassDashboard | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}/classes/${classId}/dashboard`, {
+    const safeClassId = safePathSegment(classId, 'classId');
+    const response = await fetch(buildApiUrl(`/classes/${safeClassId}/dashboard`), {
       credentials: 'include',
       headers: authHeaders(),
     });
@@ -386,7 +420,9 @@ export async function fetchClassAttemptDetail(
   attemptId: string
 ): Promise<ClassAttemptDetail | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}/classes/${classId}/attempts/${attemptId}`, {
+    const safeClassId = safePathSegment(classId, 'classId');
+    const safeAttemptId = safePathSegment(attemptId, 'attemptId');
+    const response = await fetch(buildApiUrl(`/classes/${safeClassId}/attempts/${safeAttemptId}`), {
       credentials: 'include',
       headers: authHeaders(),
     });
@@ -399,7 +435,8 @@ export async function fetchClassAttemptDetail(
 
 export async function downloadClassCsv(classId: string, className: string): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/classes/${classId}/export`, {
+    const safeClassId = safePathSegment(classId, 'classId');
+    const response = await fetch(buildApiUrl(`/classes/${safeClassId}/export`), {
       credentials: 'include',
       headers: authHeaders(),
     });

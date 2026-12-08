@@ -15,256 +15,266 @@
 
   let lastAnnouncedKey = '';
 
-  function escapeHtml(text) {
-    return String(text)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function createButton(label, action, className, options) {
+    const btn = el('button', className || 'btn btn-secondary', label);
+    btn.type = 'button';
+    btn.dataset.action = action;
+    if (options) {
+      if (options.id) btn.id = options.id;
+      if (options.title) btn.title = options.title;
+      if (options.ariaLabel) btn.setAttribute('aria-label', options.ariaLabel);
+      if (options.disabled) btn.disabled = true;
+      if (options.style) btn.setAttribute('style', options.style);
+      if (options.dataset) {
+        for (const [k, v] of Object.entries(options.dataset)) {
+          btn.dataset[k] = String(v);
+        }
+      }
+    }
+    return btn;
+  }
+
+  function createCodeBlock(codeText) {
+    const pre = el('pre', 'code-block');
+    const code = el('code', '', codeText);
+    pre.appendChild(code);
+    return pre;
   }
 
   function renderHintContent(hint, state) {
-    const parts = [];
-    parts.push('<div class="hint-body">');
-    parts.push('<p class="hint-text">' + escapeHtml(hint.text) + '</p>');
+    const body = el('div', 'hint-body');
+    body.appendChild(el('p', 'hint-text', hint.text));
 
     if (hint.example_code) {
-      parts.push('<pre class="code-block"><code>' + escapeHtml(hint.example_code) + '</code></pre>');
+      body.appendChild(createCodeBlock(hint.example_code));
     }
     if (hint.solution_code) {
-      parts.push('<pre class="code-block"><code>' + escapeHtml(hint.solution_code) + '</code></pre>');
+      body.appendChild(createCodeBlock(hint.solution_code));
     }
     if (hint.explanation) {
-      parts.push('<p class="hint-text" style="margin-top:6px;">' + escapeHtml(hint.explanation) + '</p>');
+      const exp = el('p', 'hint-text', hint.explanation);
+      exp.style.marginTop = '6px';
+      body.appendChild(exp);
     }
 
-    parts.push('<div class="hint-tools">');
+    const tools = el('div', 'hint-tools');
     if (
       hint.level >= 3 &&
       state.attempt &&
       typeof state.attempt.buggy_line === 'number' &&
       state.attempt.buggy_line > 0
     ) {
-      parts.push(
-        '<button type="button" class="btn btn-secondary btn-compact" data-action="goToLine" data-line="' +
-          String(state.attempt.buggy_line) +
-          '">Go to line ' +
-          String(state.attempt.buggy_line) +
-          '</button>'
+      tools.appendChild(
+        createButton(
+          'Go to line ' + String(state.attempt.buggy_line),
+          'goToLine',
+          'btn btn-secondary btn-compact',
+          { dataset: { line: String(state.attempt.buggy_line) } }
+        )
       );
     } else {
-      parts.push('<span></span>');
+      tools.appendChild(el('span'));
     }
 
     if (state.feedbackSent && state.feedbackSent[hint.hint_id]) {
-      parts.push('<span class="feedback-group">Feedback saved</span>');
+      tools.appendChild(el('span', 'feedback-group', 'Feedback saved'));
     } else {
-      parts.push(
-        '<span class="feedback-group">' +
-          '<span>Helpful?</span>' +
-          '<button type="button" class="btn btn-secondary btn-compact" aria-label="Mark hint helpful" data-action="feedback" data-hint-id="' +
-          escapeHtml(hint.hint_id) +
-          '" data-helpful="true">Yes</button>' +
-          '<button type="button" class="btn btn-secondary btn-compact" aria-label="Mark hint not helpful" data-action="feedback" data-hint-id="' +
-          escapeHtml(hint.hint_id) +
-          '" data-helpful="false">No</button>' +
-          '</span>'
+      const fbGroup = el('span', 'feedback-group');
+      fbGroup.appendChild(el('span', '', 'Helpful?'));
+      fbGroup.appendChild(
+        createButton('Yes', 'feedback', 'btn btn-secondary btn-compact', {
+          ariaLabel: 'Mark hint helpful',
+          dataset: { hintId: hint.hint_id, helpful: 'true' },
+        })
       );
+      fbGroup.appendChild(
+        createButton('No', 'feedback', 'btn btn-secondary btn-compact', {
+          ariaLabel: 'Mark hint not helpful',
+          dataset: { hintId: hint.hint_id, helpful: 'false' },
+        })
+      );
+      tools.appendChild(fbGroup);
     }
-    parts.push('</div></div>');
-    return parts.join('');
+
+    body.appendChild(tools);
+    return body;
   }
 
   function renderLadder(state) {
     const attempt = state.attempt;
-    if (!attempt) {
-      return '';
-    }
+    if (!attempt) return null;
 
     const hintByLevel = new Map();
     for (const h of state.hints || []) {
       hintByLevel.set(h.level, h);
     }
 
-    const items = LEVEL_TITLES.map((meta) => {
+    const section = el('section', 'ladder');
+    section.setAttribute('aria-label', 'Hint ladder');
+
+    const heading = el('div', 'ladder-heading');
+    heading.appendChild(el('span', '', 'Hint ladder (' + String(attempt.language).toUpperCase() + ')'));
+    heading.appendChild(
+      el('span', '', 'Level ' + String(attempt.current_level) + ' of ' + String(attempt.max_level_allowed))
+    );
+    section.appendChild(heading);
+
+    for (const meta of LEVEL_TITLES) {
       const hint = hintByLevel.get(meta.level);
       const isCurrent = attempt.current_level === meta.level;
-      const isDone = Boolean(hint) && !isCurrent;
       const isOverCap = meta.level > attempt.max_level_allowed;
+      const titleLabel = String(meta.level) + '. ' + meta.title;
 
       if (hint) {
-        const cardClass = isCurrent ? 'step-card current' : 'step-card';
         const badgeText = isCurrent ? 'Current' : 'Done';
         const badgeClass = isCurrent ? 'step-badge current' : 'step-badge done';
 
         if (isCurrent) {
-          return (
-            '<div class="' +
-            cardClass +
-            '">' +
-            '<div class="step-header">' +
-            '<span class="step-title">' +
-            String(meta.level) +
-            '. ' +
-            escapeHtml(meta.title) +
-            '</span>' +
-            '<span class="' +
-            badgeClass +
-            '">' +
-            badgeText +
-            '</span>' +
-            '</div>' +
-            renderHintContent(hint, state) +
-            '</div>'
-          );
+          const card = el('div', 'step-card current');
+          const header = el('div', 'step-header');
+          header.appendChild(el('span', 'step-title', titleLabel));
+          header.appendChild(el('span', badgeClass, badgeText));
+          card.appendChild(header);
+          card.appendChild(renderHintContent(hint, state));
+          section.appendChild(card);
+        } else {
+          const details = el('details', 'step-card');
+          const summary = el('summary', 'step-header');
+          summary.style.cursor = 'pointer';
+          summary.appendChild(el('span', 'step-title', titleLabel));
+          summary.appendChild(el('span', badgeClass, badgeText));
+          details.appendChild(summary);
+          details.appendChild(renderHintContent(hint, state));
+          section.appendChild(details);
         }
-
-        return (
-          '<details class="' +
-          cardClass +
-          '">' +
-          '<summary class="step-header" style="cursor:pointer;">' +
-          '<span class="step-title">' +
-          String(meta.level) +
-          '. ' +
-          escapeHtml(meta.title) +
-          '</span>' +
-          '<span class="' +
-          badgeClass +
-          '">' +
-          badgeText +
-          '</span>' +
-          '</summary>' +
-          renderHintContent(hint, state) +
-          '</details>'
-        );
+      } else {
+        const lockReason = isOverCap
+          ? 'Disabled by assignment limit'
+          : 'Unlocks after level ' + String(meta.level - 1);
+        const card = el('div', 'step-card locked');
+        card.setAttribute('aria-disabled', 'true');
+        const header = el('div', 'step-header');
+        header.appendChild(el('span', 'step-title', titleLabel));
+        header.appendChild(el('span', 'step-badge', 'Locked'));
+        card.appendChild(header);
+        card.appendChild(el('div', 'step-locked-reason', lockReason));
+        section.appendChild(card);
       }
+    }
 
-      const lockReason = isOverCap
-        ? 'Disabled by assignment limit'
-        : 'Unlocks after level ' + String(meta.level - 1);
-
-      return (
-        '<div class="step-card locked" aria-disabled="true">' +
-        '<div class="step-header">' +
-        '<span class="step-title">' +
-        String(meta.level) +
-        '. ' +
-        escapeHtml(meta.title) +
-        '</span>' +
-        '<span class="step-badge">Locked</span>' +
-        '</div>' +
-        '<div class="step-locked-reason">' +
-        escapeHtml(lockReason) +
-        '</div>' +
-        '</div>'
-      );
-    });
-
-    return (
-      '<section class="ladder" aria-label="Hint ladder">' +
-      '<div class="ladder-heading">' +
-      '<span>Hint ladder (' +
-      escapeHtml(attempt.language.toUpperCase()) +
-      ')</span>' +
-      '<span>Level ' +
-      String(attempt.current_level) +
-      ' of ' +
-      String(attempt.max_level_allowed) +
-      '</span>' +
-      '</div>' +
-      items.join('') +
-      '</section>'
-    );
+    return section;
   }
 
   function renderPrimaryActions(state) {
     const isLoading = state.status === 'loading';
     const attempt = state.attempt;
-    const html = ['<div class="primary-action-area">'];
+    const area = el('div', 'primary-action-area');
 
     if (!attempt || state.status === 'resolved' || state.status === 'clean_run') {
-      html.push(
-        '<button type="button" class="btn btn-primary" data-action="helpMe" ' +
-          (isLoading ? 'disabled' : '') +
-          '>Help me</button>'
-      );
+      area.appendChild(createButton('Help me', 'helpMe', 'btn btn-primary', { disabled: isLoading }));
       if (attempt && state.status !== 'resolved') {
-        html.push(
-          '<button type="button" class="btn btn-secondary" data-action="openResolvePrompt" ' +
-            (isLoading ? 'disabled' : '') +
-            '>Mark as fixed</button>'
+        area.appendChild(
+          createButton('Mark as fixed', 'openResolvePrompt', 'btn btn-secondary', { disabled: isLoading })
         );
       }
-      html.push('</div>');
-      return html.join('');
+      return area;
     }
 
-    const canAdvance = attempt.current_level < attempt.max_level_allowed;
-    if (canAdvance) {
-      const isAboutToRevealSolution = attempt.current_level === 4;
-      const nextLabel = isAboutToRevealSolution ? 'Show full solution' : 'Get next hint';
-      html.push(
-        '<button type="button" class="btn btn-primary" data-action="nextHint" ' +
-          (isLoading ? 'disabled' : '') +
-          '>' +
-          nextLabel +
-          '</button>'
-      );
+    if (attempt.current_level < attempt.max_level_allowed) {
+      const nextLabel = attempt.current_level === 4 ? 'Show full solution' : 'Get next hint';
+      area.appendChild(createButton(nextLabel, 'nextHint', 'btn btn-primary', { disabled: isLoading }));
     }
 
-    html.push(
-      '<div class="action-row">' +
-        '<button type="button" class="btn btn-secondary" style="flex:1;" data-action="openResolvePrompt" ' +
-        (isLoading ? 'disabled' : '') +
-        '>Mark as fixed</button>' +
-        '<button type="button" class="btn btn-secondary" style="flex:1;" data-action="helpMe" ' +
-        (isLoading ? 'disabled' : '') +
-        '>Re-run code</button>' +
-        '</div>'
+    const row = el('div', 'action-row');
+    row.appendChild(
+      createButton('Mark as fixed', 'openResolvePrompt', 'btn btn-secondary', {
+        disabled: isLoading,
+        style: 'flex:1;',
+      })
     );
-
-    html.push('</div>');
-    return html.join('');
+    row.appendChild(
+      createButton('Re-run code', 'helpMe', 'btn btn-secondary', {
+        disabled: isLoading,
+        style: 'flex:1;',
+      })
+    );
+    area.appendChild(row);
+    return area;
   }
 
   function renderDialogs(state) {
     if (state.showLevel5Confirm) {
-      return (
-        '<div class="panel-dialog" role="alertdialog" aria-labelledby="level5-dialog-title">' +
-        '<h3 id="level5-dialog-title">Reveal Level 5 full solution?</h3>' +
-        '<p>Trying one more edit with the Level 4 example usually helps you retain the concept better.</p>' +
-        '<div class="action-row">' +
-        '<button type="button" id="btn-keep-trying" class="btn btn-primary" style="flex:1;min-height:32px;" data-action="cancelLevel5">Keep trying</button>' +
-        '<button type="button" class="btn btn-secondary" style="flex:1;" data-action="confirmLevel5">Show solution</button>' +
-        '</div>' +
-        '</div>'
+      const dlg = el('div', 'panel-dialog');
+      dlg.setAttribute('role', 'alertdialog');
+      dlg.setAttribute('aria-labelledby', 'level5-dialog-title');
+
+      const title = el('h3', '', 'Reveal Level 5 full solution?');
+      title.id = 'level5-dialog-title';
+      dlg.appendChild(title);
+      dlg.appendChild(
+        el(
+          'p',
+          '',
+          'Trying one more edit with the Level 4 example usually helps you retain the concept better.'
+        )
       );
+
+      const row = el('div', 'action-row');
+      row.appendChild(
+        createButton('Keep trying', 'cancelLevel5', 'btn btn-primary', {
+          id: 'btn-keep-trying',
+          style: 'flex:1;min-height:32px;',
+        })
+      );
+      row.appendChild(
+        createButton('Show solution', 'confirmLevel5', 'btn btn-secondary', {
+          style: 'flex:1;',
+        })
+      );
+      dlg.appendChild(row);
+      return dlg;
     }
 
     if (state.showReflectionBox) {
-      return (
-        '<div class="panel-dialog" role="dialog" aria-labelledby="resolve-dialog-title">' +
-        '<h3 id="resolve-dialog-title">Mark attempt as fixed</h3>' +
-        '<p>What was the bug, and why did it happen? (Optional)</p>' +
-        '<textarea id="reflection-textarea" class="reflection-input" placeholder="e.g. Off-by-one loop bound ran past the last index."></textarea>' +
-        '<div class="action-row">' +
-        '<button type="button" class="btn btn-primary" style="flex:1;min-height:32px;" data-action="submitResolve">Save &amp; mark fixed</button>' +
-        '<button type="button" class="btn btn-secondary" data-action="cancelResolvePrompt">Cancel</button>' +
-        '</div>' +
-        '</div>'
+      const dlg = el('div', 'panel-dialog');
+      dlg.setAttribute('role', 'dialog');
+      dlg.setAttribute('aria-labelledby', 'resolve-dialog-title');
+
+      const title = el('h3', '', 'Mark attempt as fixed');
+      title.id = 'resolve-dialog-title';
+      dlg.appendChild(title);
+      dlg.appendChild(el('p', '', 'What was the bug, and why did it happen? (Optional)'));
+
+      const textarea = el('textarea', 'reflection-input');
+      textarea.id = 'reflection-textarea';
+      textarea.placeholder = 'e.g. Off-by-one loop bound ran past the last index.';
+      dlg.appendChild(textarea);
+
+      const row = el('div', 'action-row');
+      row.appendChild(
+        createButton('Save & mark fixed', 'submitResolve', 'btn btn-primary', {
+          style: 'flex:1;min-height:32px;',
+        })
       );
+      row.appendChild(createButton('Cancel', 'cancelResolvePrompt', 'btn btn-secondary'));
+      dlg.appendChild(row);
+      return dlg;
     }
 
-    return '';
+    return null;
   }
 
   function renderRunDetails(state) {
     const run = state.lastRun;
-    if (!run) {
-      return '';
-    }
+    if (!run) return null;
+
     const outputChunks = [];
     if (run.stderr && run.stderr.trim()) {
       outputChunks.push('Stderr:\n' + run.stderr.trim());
@@ -275,34 +285,51 @@
     if (outputChunks.length === 0) {
       outputChunks.push('(No output produced)');
     }
-    return (
-      '<details class="run-details">' +
-      '<summary>Local run output (exit ' +
-      String(run.exit_code) +
-      ', ' +
-      String(run.duration_ms) +
-      'ms)</summary>' +
-      '<pre class="code-block">' +
-      escapeHtml(outputChunks.join('\n\n')) +
-      '</pre>' +
-      '</details>'
+
+    const details = el('details', 'run-details');
+    details.appendChild(
+      el(
+        'summary',
+        '',
+        'Local run output (exit ' + String(run.exit_code) + ', ' + String(run.duration_ms) + 'ms)'
+      )
     );
+    const pre = el('pre', 'code-block', outputChunks.join('\n\n'));
+    details.appendChild(pre);
+    return details;
   }
 
   function render(state) {
-    if (!root) {
-      return;
-    }
+    if (!root) return;
 
     const fileLabel = state.activeFileName
       ? state.activeFileName + (state.activeLanguage ? ' (' + state.activeLanguage + ')' : '')
       : 'No supported file focused';
 
-    const authButton = state.user
-      ? '<button type="button" class="btn btn-secondary btn-compact" data-action="signOut" title="Signed in as ' +
-        escapeHtml(state.user.email) +
-        '">Sign out</button>'
-      : '<button type="button" class="btn btn-secondary btn-compact" data-action="signIn">Sign in</button>';
+    const header = el('header', 'header');
+    const headerTop = el('div', 'header-top');
+    const titleGroup = el('div', 'title-group');
+    titleGroup.appendChild(el('span', 'brand', 'SocraCode'));
+    titleGroup.appendChild(el('span', 'file-meta', fileLabel));
+    headerTop.appendChild(titleGroup);
+
+    const headerActions = el('div', 'header-actions');
+    if (state.user) {
+      headerActions.appendChild(
+        createButton('Sign out', 'signOut', 'btn btn-secondary btn-compact', {
+          title: 'Signed in as ' + state.user.email,
+        })
+      );
+    } else {
+      headerActions.appendChild(
+        createButton('Sign in', 'signIn', 'btn btn-secondary btn-compact')
+      );
+    }
+    headerActions.appendChild(
+      createButton('Settings', 'openSettings', 'btn btn-secondary btn-compact')
+    );
+    headerTop.appendChild(headerActions);
+    header.appendChild(headerTop);
 
     const bannerClass =
       state.status === 'error'
@@ -324,49 +351,36 @@
         ? 'Signed in as ' + state.user.name
         : 'Free practice (Local)';
 
-    const bannerBody = state.errorMessage || state.statusMessage || '';
+    const banner = el('div', bannerClass);
+    banner.appendChild(el('div', 'status-title', bannerTitle));
+    banner.appendChild(el('div', '', state.errorMessage || state.statusMessage || ''));
 
-    root.innerHTML =
-      '<header class="header">' +
-      '<div class="header-top">' +
-      '<div class="title-group">' +
-      '<span class="brand">SocraCode</span>' +
-      '<span class="file-meta">' +
-      escapeHtml(fileLabel) +
-      '</span>' +
-      '</div>' +
-      '<div class="header-actions">' +
-      authButton +
-      '<button type="button" class="btn btn-secondary btn-compact" data-action="openSettings">Settings</button>' +
-      '</div>' +
-      '</div>' +
-      '</header>' +
-      '<div class="' +
-      bannerClass +
-      '">' +
-      '<div class="status-title">' +
-      escapeHtml(bannerTitle) +
-      '</div>' +
-      '<div>' +
-      escapeHtml(bannerBody) +
-      '</div>' +
-      '</div>' +
-      renderPrimaryActions(state) +
-      renderDialogs(state) +
-      renderLadder(state) +
-      renderRunDetails(state) +
-      '<footer class="privacy-footer">' +
-      escapeHtml(state.privacySummary) +
-      ' <button type="button" class="link-btn" data-action="openSettings">Review extension settings</button>' +
-      '</footer>';
+    const footer = el('footer', 'privacy-footer');
+    footer.appendChild(document.createTextNode(String(state.privacySummary || '') + ' '));
+    footer.appendChild(createButton('Review extension settings', 'openSettings', 'link-btn'));
+
+    const fragment = document.createDocumentFragment();
+    fragment.appendChild(header);
+    fragment.appendChild(banner);
+    fragment.appendChild(renderPrimaryActions(state));
+
+    const dialog = renderDialogs(state);
+    if (dialog) fragment.appendChild(dialog);
+
+    const ladder = renderLadder(state);
+    if (ladder) fragment.appendChild(ladder);
+
+    const runDetails = renderRunDetails(state);
+    if (runDetails) fragment.appendChild(runDetails);
+
+    fragment.appendChild(footer);
+    root.replaceChildren(fragment);
 
     // Default focus on "Keep trying" when Level 5 confirmation opens (Section 9.4)
     if (state.showLevel5Confirm) {
-      const keepTryingBtn = document.getElementById('btn-keep-trying');
-      keepTryingBtn?.focus();
+      document.getElementById('btn-keep-trying')?.focus();
     } else if (state.showReflectionBox) {
-      const textarea = document.getElementById('reflection-textarea');
-      textarea?.focus();
+      document.getElementById('reflection-textarea')?.focus();
     }
 
     // Polite screen-reader announcement when hint or terminal state changes
@@ -378,7 +392,8 @@
     ].join(':');
     if (liveRegion && announceKey !== lastAnnouncedKey) {
       lastAnnouncedKey = announceKey;
-      const latestHint = state.hints && state.hints.length > 0 ? state.hints[state.hints.length - 1] : null;
+      const latestHint =
+        state.hints && state.hints.length > 0 ? state.hints[state.hints.length - 1] : null;
       if (latestHint) {
         liveRegion.textContent =
           'Level ' + String(latestHint.level) + ' ' + latestHint.level_name + ': ' + latestHint.text;
@@ -428,6 +443,13 @@
   });
 
   window.addEventListener('message', (event) => {
+    if (
+      event.origin &&
+      event.origin !== window.location.origin &&
+      !event.origin.startsWith('vscode-webview://')
+    ) {
+      return;
+    }
     const message = event.data;
     if (message && message.type === 'stateUpdate') {
       render(message.state);
