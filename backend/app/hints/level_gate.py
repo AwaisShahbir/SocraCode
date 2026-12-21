@@ -3,6 +3,7 @@ from typing import Optional
 from pydantic import BaseModel
 
 from app.categories import BugCategory
+from app.hints.context_analyzer import analyze_code_context, format_code_aware_addon
 from app.hints.templates import get_template
 from app.db.repository import AssignmentRepository, AttemptRepository
 from app.parser import parse_error
@@ -115,6 +116,16 @@ class LevelGate:
             rule_match.context.get("undefined_name")
             or _extract_undefined_name(error_text)
         )
+        code_ctx = analyze_code_context(
+            language=language,
+            code=attempt["code"],
+            category=category,
+            buggy_line=attempt["buggy_line"],
+            error_type=parsed.error_type if parsed.has_error else "",
+            error_message=parsed.message if parsed.has_error else error_text,
+            column_number=parsed.column_number,
+            rule_context=rule_match.context,
+        )
 
         template_id = f"{language}_{category.value}_lvl{target_level}"
 
@@ -124,34 +135,35 @@ class LevelGate:
                 hydrated_text = GENERIC_LOW_CONFIDENCE_NUDGE
                 template_id = f"{language}_low_confidence_lvl1"
             else:
-                # Hydrate template for Levels 1 to 3
+                # Hydrate template for Levels 1 to 3 and append dynamic code-aware context
                 raw_template = get_template(category, target_level, language=language)
 
                 hydrated_text = raw_template.format(
-                    line_number=attempt["buggy_line"],
+                    line_number=code_ctx.focus_line,
                     undefined_name=extracted_undefined,
                 )
-                if target_level == 2 and parsed.has_error and parsed.error_type:
-                    hydrated_text += f"\n\nDetected Error Signal: {parsed.error_type}"
-                elif target_level == 3 and parsed.column_number:
-                    hydrated_text += (
-                        f"\nExact Column Hint: Focus near column {parsed.column_number} on line {attempt['buggy_line']}."
-                    )
+                hydrated_text += format_code_aware_addon(
+                    level=target_level,
+                    ctx=code_ctx,
+                    language=language,
+                    error_type=parsed.error_type if parsed.has_error else "",
+                    undefined_name=extracted_undefined,
+                )
         elif target_level == 4:
-            # Level 4: Worked parallel example via TF-IDF retrieval
+            # Level 4: Worked parallel example via TF-IDF retrieval biased by exact sub_bug + statement_role
             example = retrieve_worked_example(
                 category=category,
                 student_code=attempt["code"],
-                error_text=error_text,
+                error_text=f"{error_text} {code_ctx.sub_bug.replace('_', ' ')} {code_ctx.statement_role}",
                 language=language,
             )
             example_code = example.code
             explanation = (
                 f"{example.explanation}\n\n"
-                "How to compare with your code:\n"
-                "- Identify the structural pattern shown in the worked example.\n"
-                "- Match that exact pattern to your line flagged in Level 3.\n"
-                "- Apply the same rule using your own variable names, then re-run."
+                f"How to compare with your {code_ctx.statement_role} on line {code_ctx.focus_line}:\n"
+                f"- Sub-bug pattern: {code_ctx.sub_bug.replace('_', ' ')}.\n"
+                "- Identify the matching structure shown in the worked example.\n"
+                "- Apply the same rule using your own variable names, then click Run Code."
             )
             hydrated_text = (
                 f"Worked Parallel Example: {example.title}\n\n"

@@ -511,7 +511,8 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                         )}
                       </div>
 
-                      {/* Option 2: Teacher / Instructor Reference Solution */}
+                      {/* Option 2: Teacher / Instructor Reference Solution (only shown when attached) */}
+                      {hint.teacher_solution_code && (
                       <div
                         style={{
                           paddingTop: '12px',
@@ -521,59 +522,33 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                         <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)', marginBottom: '6px' }}>
                           Option 2: Teacher Provided Solution
                         </div>
-                        {hint.teacher_solution_code ? (
-                          <div>
-                            <pre
-                              style={{
-                                padding: '12px',
-                                backgroundColor: 'var(--color-code-bg)',
-                                color: 'var(--color-text)',
-                                fontFamily: 'var(--font-mono)',
-                                fontSize: '12px',
-                                borderRadius: 'var(--radius-control)',
-                                border: '1px solid var(--color-border)',
-                                overflowX: 'auto',
-                                lineHeight: '1.5',
-                                maxHeight: '220px',
-                              }}
-                            >
-                              <code>{hint.teacher_solution_code}</code>
-                            </pre>
-                            <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: '10px' }}>
-                              {onApplySolution && (
-                                <button
-                                  type="button"
-                                  onClick={() => onApplySolution(hint.teacher_solution_code!)}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '6px',
-                                    padding: '7px 14px',
-                                    backgroundColor: 'var(--color-surface-raised)',
-                                    color: 'var(--color-text)',
-                                    border: '1px solid var(--color-border)',
-                                    borderRadius: 'var(--radius-control)',
-                                    fontSize: '12px',
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <ArrowRight size={13} />
-                                  <span>Apply Teacher Solution</span>
-                                </button>
-                              )}
+                        <div>
+                          <pre
+                            style={{
+                              padding: '12px',
+                              backgroundColor: 'var(--color-code-bg)',
+                              color: 'var(--color-text)',
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: '12px',
+                              borderRadius: 'var(--radius-control)',
+                              border: '1px solid var(--color-border)',
+                              overflowX: 'auto',
+                              lineHeight: '1.5',
+                              maxHeight: '220px',
+                            }}
+                          >
+                            <code>{hint.teacher_solution_code}</code>
+                          </pre>
+                          <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: '10px' }}>
+                            {onApplySolution && (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  void navigator.clipboard.writeText(hint.teacher_solution_code!).catch(() => undefined);
-                                  setCopiedLevel5(true);
-                                  setTimeout(() => setCopiedLevel5(false), 2000);
-                                }}
+                                onClick={() => onApplySolution(hint.teacher_solution_code!)}
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: '5px',
-                                  padding: '7px 12px',
+                                  gap: '6px',
+                                  padding: '7px 14px',
                                   backgroundColor: 'var(--color-surface-raised)',
                                   color: 'var(--color-text)',
                                   border: '1px solid var(--color-border)',
@@ -583,17 +558,38 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                                   cursor: 'pointer',
                                 }}
                               >
-                                <Copy size={13} />
-                                <span>Copy Teacher Code</span>
+                                <ArrowRight size={13} />
+                                <span>Apply Teacher Solution</span>
                               </button>
-                            </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void navigator.clipboard.writeText(hint.teacher_solution_code!).catch(() => undefined);
+                                setCopiedLevel5(true);
+                                setTimeout(() => setCopiedLevel5(false), 2000);
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '7px 12px',
+                                backgroundColor: 'var(--color-surface-raised)',
+                                color: 'var(--color-text)',
+                                border: '1px solid var(--color-border)',
+                                borderRadius: 'var(--radius-control)',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Copy size={13} />
+                              <span>Copy Teacher Code</span>
+                            </button>
                           </div>
-                        ) : (
-                          <p style={{ fontSize: '12.5px', color: 'var(--color-text-muted)', margin: 0, lineHeight: '1.5' }}>
-                            {hint.teacher_solution_note || 'No teacher reference solution is attached for this run.'}
-                          </p>
-                        )}
+                        </div>
                       </div>
+                      )}
                     </div>
                   )}
 
