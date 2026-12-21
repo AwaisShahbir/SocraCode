@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Play, RotateCcw, AlertTriangle, CheckCircle2, Send, Upload, Terminal, BookOpen, ShieldCheck, X } from 'lucide-react';
 import { useTheme } from './lib/theme';
+import { detectLanguageMismatch } from './lib/languageDetect';
 import { Header, type AppView } from './components/Header';
 import { CodeEditor } from './features/editor/CodeEditor';
 import { OutputConsole } from './features/output/OutputConsole';
@@ -163,13 +164,29 @@ export const App: React.FC = () => {
       return;
     }
 
+    const detectedMismatch = !activeAssignment ? detectLanguageMismatch(code, language) : null;
+    const effectiveLanguage: SupportedLanguage = detectedMismatch ?? language;
+    const effectiveFileName = detectedMismatch
+      ? DEFAULT_FILENAMES[detectedMismatch]
+      : currentFileName;
+
+    if (detectedMismatch) {
+      setLanguage(detectedMismatch);
+      setOpenedFileName(null);
+      resetAttemptState();
+    }
+
     setIsRunning(true);
-    setStatusMessage('Running in isolated sandbox...');
+    setStatusMessage(
+      detectedMismatch
+        ? `Detected ${detectedMismatch.toUpperCase()} code — switched from ${language.toUpperCase()} and running...`
+        : 'Running in isolated sandbox...'
+    );
     setHighlightedLine(null);
 
     try {
       const result = await executeRun({
-        language,
+        language: effectiveLanguage,
         code,
         stdin: stdinText ? stdinText : null,
       });
@@ -181,7 +198,7 @@ export const App: React.FC = () => {
       if (hasError) {
         setStatusMessage('Bug encountered. Diagnostic model active.');
         const attempt = await createAttempt({
-          language,
+          language: effectiveLanguage,
           source: 'web',
           code,
           error_text: result.stderr || 'Execution failed',
@@ -192,8 +209,8 @@ export const App: React.FC = () => {
         setSessionHistory((prev) => [
           {
             id: attempt?.id || `run-${Date.now()}`,
-            language,
-            fileName: currentFileName,
+            language: effectiveLanguage,
+            fileName: effectiveFileName,
             outcome: 'error',
             category: attempt?.category,
             timestamp: timeLabel,
@@ -204,7 +221,11 @@ export const App: React.FC = () => {
         if (attempt) {
           setActiveAttempt(attempt);
           setUnlockedHints([]);
-          setStatusMessage('Diagnostic complete. Hint Ladder unlocked (Click "Get Hint")');
+          setStatusMessage(
+            detectedMismatch
+              ? `Switched to ${effectiveLanguage.toUpperCase()}. Diagnostic complete — Hint Ladder unlocked (Click "Get Hint").`
+              : 'Diagnostic complete. Hint Ladder unlocked (Click "Get Hint")'
+          );
         } else {
           setStatusMessage('Run completed with error.');
         }
@@ -212,15 +233,19 @@ export const App: React.FC = () => {
         setSessionHistory((prev) => [
           {
             id: `run-${Date.now()}`,
-            language,
-            fileName: currentFileName,
+            language: effectiveLanguage,
+            fileName: effectiveFileName,
             outcome: 'passed',
             timestamp: timeLabel,
           },
           ...prev.slice(0, 7),
         ]);
-        setStatusMessage('Execution finished cleanly! (Exit 0)');
-        if (activeAttempt && !isResolved) {
+        setStatusMessage(
+          detectedMismatch
+            ? `Switched to ${effectiveLanguage.toUpperCase()}. Execution finished cleanly! (Exit 0)`
+            : 'Execution finished cleanly! (Exit 0)'
+        );
+        if (activeAttempt && !isResolved && !detectedMismatch) {
           setShowReflectionBox(true);
         }
       }
