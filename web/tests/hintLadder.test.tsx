@@ -88,4 +88,36 @@ describe('HintLadderPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Show Solution$/i }));
     expect(onGetNextHint).toHaveBeenCalledTimes(1);
   });
+
+  it('renders both automated verified fix and teacher provided solution sections at Level 5', () => {
+    render(
+      <HintLadderPanel
+        unlockedHints={[
+          makeHint(1, 'Nudge', 'Hint 1'),
+          makeHint(2, 'Concept', 'Hint 2'),
+          makeHint(3, 'Location', 'Look closely at line 1.'),
+          makeHint(4, 'Similar Example', 'Example'),
+          {
+            ...makeHint(5, 'Full Solution', 'Full solution'),
+            solution_code: 'def add(a, b):\n    return a + b\n',
+            diff_summary: 'Added missing colon',
+            explanation: 'Header statements require a colon.',
+            teacher_solution_code: 'def add(a, b):\n    total = a + b\n    return total\n',
+            teacher_solution_note: 'Provided by your course instructor.',
+          },
+        ]}
+        currentLevel={5}
+        maxLevelAllowed={5}
+        hasActiveAttempt={true}
+        isLoadingHint={false}
+        onGetNextHint={vi.fn()}
+        onApplySolution={vi.fn()}
+        onFeedback={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Option 1: Automated Verified Fix/i)).toBeTruthy();
+    expect(screen.getByText(/Option 2: Teacher Provided Solution/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Apply Teacher Solution/i })).toBeTruthy();
+  });
 });

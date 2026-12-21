@@ -115,3 +115,50 @@ def test_level_gate_low_confidence_fallback():
         assert h1.level == 1
         assert "line by line" in h1.text.lower()
         assert "colon" not in h1.text.lower()
+
+
+def test_level_5_includes_teacher_reference_solution_only_when_allowed():
+    from app.db.repository import AssignmentRepository, ClassRepository, UserRepository
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = os.path.join(tmpdir, "test_l5_dual.db")
+        init_db(db_path)
+        user_repo = UserRepository(db_path=db_path)
+        class_repo = ClassRepository(db_path=db_path)
+        asg_repo = AssignmentRepository(db_path=db_path)
+        attempt_repo = AttemptRepository(db_path=db_path)
+        gate = LevelGate(repository=attempt_repo, assignment_repository=asg_repo)
+
+        inst = user_repo.create_user("Prof", "prof_l5@example.com", "hash", "instructor")
+        cls = class_repo.create_class(inst["id"], "CS101")
+        asg = asg_repo.create_assignment(
+            class_id=cls["id"],
+            title="Sum Lab",
+            language="python",
+            description="Fix colon",
+            starter_code="def f(x)\n    return x\n",
+            reference_solution="def f(x):\n    return x\n",
+            constraints="",
+            max_level_allowed=5,
+        )
+
+        attempt = attempt_repo.create_attempt(
+            language="python",
+            source="web",
+            code="def f(x)\n    return x\n",
+            error_text="SyntaxError: expected ':'",
+            category="syntax_error",
+            concept="syntax_rules",
+            buggy_line=1,
+            confidence=1.0,
+            assignment_id=asg["id"],
+            max_level_allowed=5,
+        )
+
+        for _ in range(4):
+            gate.unlock_next_hint(attempt["id"])
+        h5 = gate.unlock_next_hint(attempt["id"])
+        assert h5.level == 5
+        assert h5.solution_code is not None
+        assert h5.teacher_solution_code == "def f(x):\n    return x\n"
+        assert "instructor" in (h5.teacher_solution_note or "").lower()

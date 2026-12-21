@@ -11,44 +11,172 @@ from app.categories import BugCategory
 
 HINT_TEMPLATES_JAVA: Dict[BugCategory, Dict[int, str]] = {
     BugCategory.SYNTAX_ERROR: {
-        1: "Take a close look at the punctuation and structural symbols in your Java code. Are all statement terminators, braces, and parentheses properly closed?",
-        2: "This is a Syntax error related to Java's grammar. Java requires statements to be terminated with semicolons and code blocks enclosed in matching braces.",
-        3: "Look closely at line {line_number}. Check the end of this statement for a missing semicolon or an unmatched delimiter.",
+        1: (
+            "The Java compiler stopped while reading the grammar of your file.\n\n"
+            "Self-check questions:\n"
+            "- Does every regular statement end with the terminator Java requires?\n"
+            "- Does every opening brace and parenthesis have a matching closing partner?\n"
+            "- Did the line right above the reported line end cleanly?"
+        ),
+        2: (
+            "Concept: Syntax & Grammar Rules (Java).\n"
+            "Java enforces strict punctuation rules at compile time: statements end with semicolons, and classes, methods, and control blocks are enclosed in balanced braces.\n\n"
+            "Common causes:\n"
+            "- Missing semicolon at the end of a statement.\n"
+            "- Missing or extra curly brace or parenthesis.\n"
+            "- Typo in a control keyword or method signature."
+        ),
+        3: (
+            "Location: Look closely at line {line_number} (and the line directly above it).\n"
+            "Check the end of the previous statement for a missing terminator and verify that all delimiters on line {line_number} are properly paired."
+        ),
     },
     BugCategory.UNDEFINED_NAME: {
-        1: "Are all the variable, class, and method names you are referencing spelled exactly as where you declared them?",
-        2: "This involves Variable Declaration and Scope in Java. In Java, every identifier must have a declared type and be in scope before it can be used.",
-        3: "Look closely at line {line_number}. The compiler cannot find the symbol '{undefined_name}'. Check for a spelling mistake or verify that the variable is declared and accessible in this scope.",
+        1: (
+            "The Java compiler encountered a symbol it could not locate in the current scope.\n\n"
+            "Self-check questions:\n"
+            "- Is the name spelled and capitalized identically to where you declared it?\n"
+            "- Was this variable declared with a data type before this line?\n"
+            "- Is it declared inside another block or method out of reach?"
+        ),
+        2: (
+            "Concept: Variable Declaration & Scope (Java).\n"
+            "Java requires every variable, parameter, and method to be declared before use and accessible within the current block scope. Identifier matching is strictly case-sensitive.\n\n"
+            "Common causes:\n"
+            "- Spelling or capitalization typo in a variable or method name.\n"
+            "- Missing type declaration before first use.\n"
+            "- Accessing a block-local variable after its closing brace."
+        ),
+        3: (
+            "Location: Look closely at line {line_number}.\n"
+            "The compiler cannot find the symbol '{undefined_name}'. Scan upward to confirm its declaration, exact spelling, and block scope."
+        ),
     },
     BugCategory.TYPE_ERROR: {
-        1: "What data type is expected by the variable or method parameter, and what type is actually being supplied?",
-        2: "This is a Static Type Safety concept in Java. Java is strongly typed; assigning a value to a variable of an incompatible type requires explicit casting or conversion.",
-        3: "Look closely at line {line_number}. The types involved in this assignment or expression are incompatible. Consider converting the value to the required target type.",
+        1: (
+            "The data types involved in an assignment, comparison, or method call do not match.\n\n"
+            "Self-check questions:\n"
+            "- What exact type was declared for the variable receiving this value?\n"
+            "- What type does the right-hand side expression actually produce?\n"
+            "- Is a conversion or different data type needed?"
+        ),
+        2: (
+            "Concept: Static Type Safety (Java).\n"
+            "Java checks types at compile time and refuses assignments or calls that could silently lose precision or mix incompatible categories.\n\n"
+            "Common causes:\n"
+            "- Assigning text to a numeric variable or vice versa.\n"
+            "- Assigning a floating-point result to an integer variable without conversion.\n"
+            "- Passing arguments of the wrong type to a method."
+        ),
+        3: (
+            "Location: Look closely at line {line_number}.\n"
+            "Compare the expected type of the target variable or parameter against the value being supplied here."
+        ),
     },
     BugCategory.INDEX_OUT_OF_RANGE: {
-        1: "What is the size of the array, and what are the valid first and last index positions?",
-        2: "This is an Array Bounds and Zero-Based Indexing concept. In Java, valid indices range from 0 to array.length - 1. Accessing index array.length throws an ArrayIndexOutOfBoundsException.",
-        3: "Look closely at line {line_number}. The array index accessed is outside the valid range [0, length - 1]. Check your loop bounds or index offset.",
+        1: (
+            "Your program tried to read or write an array position that does not exist.\n\n"
+            "Self-check questions:\n"
+            "- How many elements are in the array?\n"
+            "- Since Java arrays start at index 0, what is the last valid index?\n"
+            "- Could your loop condition allow index to equal the array length?"
+        ),
+        2: (
+            "Concept: Array Bounds & Zero-Based Indexing (Java).\n"
+            "For an array of length N, valid indices are 0 through N - 1. Accessing index N or a negative index immediately raises an ArrayIndexOutOfBoundsException.\n\n"
+            "Common causes:\n"
+            "- Using less-than-or-equal against length in a loop condition.\n"
+            "- Adding an offset to the index near the final iteration.\n"
+            "- Indexing into an empty array without checking length."
+        ),
+        3: (
+            "Location: Look closely at line {line_number}.\n"
+            "Check the index expression and any loop condition controlling it. Ensure every index stays strictly between 0 and length - 1."
+        ),
     },
     BugCategory.WRONG_OPERATOR: {
-        1: "Read your conditional expression carefully. Are you comparing values or attempting an assignment?",
-        2: "This relates to Java Boolean Expressions and Comparison Operators. In Java, '==' checks equality while '=' performs assignment. Furthermore, Strings are compared using the equals method.",
-        3: "Look closely at line {line_number}. Inspect the relational or logical operator used in this expression to ensure it reflects your intended comparison.",
+        1: (
+            "Check the operator used in your conditional or calculation carefully.\n\n"
+            "Self-check questions:\n"
+            "- Are you comparing two values or accidentally assigning one?\n"
+            "- Does the comparison direction match what you want to keep or skip?\n"
+            "- For Strings, are you comparing content properly rather than object references?"
+        ),
+        2: (
+            "Concept: Boolean Expressions & Comparison Operators (Java).\n"
+            "In Java, double equals compares primitive equality while single equals assigns. Flipping a relational operator reverses branch execution.\n\n"
+            "Common causes:\n"
+            "- Wrong comparison direction (greater-than instead of less-than).\n"
+            "- Single equals inside a condition.\n"
+            "- Invalid operand types for a binary operator."
+        ),
+        3: (
+            "Location: Look closely at line {line_number}.\n"
+            "Inspect the relational, equality, or logical operator here and trace a simple test case by hand."
+        ),
     },
     BugCategory.MISSING_RETURN: {
-        1: "When a method computes a value, how does that computed outcome get handed back along every execution branch?",
-        2: "This is a Method Return Types concept in Java. A non-void method must supply a value matching its declared signature along every possible branch.",
-        3: "Look closely at line {line_number} and the closing brace of your method. Ensure every code branch supplies the declared result before concluding.",
+        1: (
+            "A non-void method can finish running without handing back a result.\n\n"
+            "Self-check questions:\n"
+            "- What type did you promise this method would send back?\n"
+            "- Does every possible branch (including else paths) produce a result?\n"
+            "- Could a final statement be commented out or missing at the end?"
+        ),
+        2: (
+            "Concept: Method Return Contracts (Java).\n"
+            "Every non-void Java method must guarantee that a value matching its declared signature is delivered along every possible control-flow path.\n\n"
+            "Common causes:\n"
+            "- Missing fallback result after a conditional branch.\n"
+            "- Computing a local result without passing it back.\n"
+            "- Printing a result instead of handing it back to the caller."
+        ),
+        3: (
+            "Location: Look closely at line {line_number} and the closing brace of your method.\n"
+            "Trace all conditional branches to make sure none can reach the end without providing the declared value."
+        ),
     },
     BugCategory.LOOP_BOUNDARY: {
-        1: "What variable controls loop termination, and how does it advance toward the exit condition on each iteration?",
-        2: "This is an Iteration and Loop Invariant concept. A while loop or for loop must update its control variable during each iteration to avoid running indefinitely.",
-        3: "Look closely at line {line_number}, where the loop begins. Check that loop control variables are updated inside the loop body.",
+        1: (
+            "Your loop failed to terminate within the allowed time.\n\n"
+            "Self-check questions:\n"
+            "- What variable controls whether the loop keeps running?\n"
+            "- Does that variable change toward the exit condition on every pass?\n"
+            "- Could an inner condition prevent the update from running?"
+        ),
+        2: (
+            "Concept: Iteration Progress & Loop Termination (Java).\n"
+            "Every loop must maintain a clear exit condition and update its state variable on each iteration so it is guaranteed to stop.\n\n"
+            "Common causes:\n"
+            "- Forgetting to increment or decrement the loop variable.\n"
+            "- Updating the variable in the wrong direction.\n"
+            "- Using a condition that never turns false."
+        ),
+        3: (
+            "Location: Look closely at line {line_number}, where the loop begins.\n"
+            "Trace the loop variable for 3 iterations by hand to verify it steadily approaches the exit condition."
+        ),
     },
     BugCategory.WRONG_VARIABLE: {
-        1: "Inspect the variables used in this statement. Are you referencing the local parameter or an instance variable of a similar name?",
-        2: "This involves Variable Shadowing and Identifier Resolution in Java. Using an outer or similarly named variable instead of the intended parameter can produce incorrect state.",
-        3: "Look closely at line {line_number}. Verify that the variable being accessed or modified is the one you intended to use.",
+        1: (
+            "Verify that every identifier in this statement refers to the variable you meant.\n\n"
+            "Self-check questions:\n"
+            "- Are you modifying an accumulator or accidentally modifying a counter?\n"
+            "- Could a local variable shadow a parameter or field with a similar name?\n"
+            "- Are the right variables being printed or handed back?"
+        ),
+        2: (
+            "Concept: Variable Shadowing & Identifier Resolution (Java).\n"
+            "Mixing up two declared variables of the same type compiles cleanly with no error message, causing subtle logic bugs.\n\n"
+            "Common causes:\n"
+            "- Using a loop index instead of the array element.\n"
+            "- Reading a field or outer variable instead of a method parameter.\n"
+            "- Updating a temporary variable instead of the final result variable."
+        ),
+        3: (
+            "Location: Look closely at line {line_number}.\n"
+            "Compare each variable name on this line against your declarations to ensure every read and write targets the intended identifier."
+        ),
     },
 }
 

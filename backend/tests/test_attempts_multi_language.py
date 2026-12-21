@@ -40,14 +40,14 @@ def test_java_attempt_and_full_hint_ladder():
     assert h1.status_code == 200
     h1_data = h1.json()
     assert h1_data["level"] == 1
-    assert "Take a close look at the punctuation" in h1_data["text"]
+    assert "Self-check questions:" in h1_data["text"]
 
     # 3. Level 2: Concept
     h2 = client.post(f"/attempts/{attempt_id}/hint")
     assert h2.status_code == 200
     h2_data = h2.json()
     assert h2_data["level"] == 2
-    assert "Syntax error related to Java's grammar" in h2_data["text"]
+    assert "Concept: Syntax & Grammar Rules (Java)" in h2_data["text"]
 
     # 4. Level 3: Location
     h3 = client.post(f"/attempts/{attempt_id}/hint")

@@ -39,6 +39,8 @@ export interface UnlockedHint {
   solution_code?: string | null;
   explanation?: string | null;
   diff_summary?: string | null;
+  teacher_solution_code?: string | null;
+  teacher_solution_note?: string | null;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system';

@@ -296,6 +296,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                         lineHeight: '1.6',
                         color: 'var(--color-text)',
                         margin: 0,
+                        whiteSpace: 'pre-wrap',
                       }}
                     >
                       {hint.text}
@@ -390,113 +391,209 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                     </div>
                   )}
 
-                  {/* Level 5: Full Solution */}
+                  {/* Level 5: Full Solution (Automated Verified Fix + Teacher Reference Solution) */}
                   {step.level === 5 && (
-                    <div>
-                      {hint.solution_code ? (
-                        <div>
-                          {hint.diff_summary && (
-                            <div
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                                padding: '3px 10px',
-                                backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                                border: '1px solid rgba(16, 185, 129, 0.25)',
-                                color: 'var(--color-success)',
-                                borderRadius: 'var(--radius-pill)',
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                marginBottom: '10px',
-                              }}
-                            >
-                              <Check size={12} />
-                              <span>{hint.diff_summary}</span>
-                            </div>
-                          )}
-
-                          <pre
-                            style={{
-                              padding: '12px',
-                              backgroundColor: 'var(--color-code-bg)',
-                              color: 'var(--color-text)',
-                              fontFamily: 'var(--font-mono)',
-                              fontSize: '12px',
-                              borderRadius: 'var(--radius-control)',
-                              border: '1px solid var(--color-border)',
-                              overflowX: 'auto',
-                              lineHeight: '1.5',
-                              maxHeight: '220px',
-                            }}
-                          >
-                            <code>{hint.solution_code}</code>
-                          </pre>
-
-                          <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: '10px' }}>
-                            {onApplySolution && (
-                              <button
-                                type="button"
-                                onClick={() => onApplySolution(hint.solution_code!)}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)', marginBottom: '6px' }}>
+                          Option 1: Automated Verified Fix (Rule &amp; Compiler Verified)
+                        </div>
+                        {hint.solution_code ? (
+                          <div>
+                            {hint.diff_summary && (
+                              <div
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: '6px',
-                                  padding: '7px 14px',
-                                  background: 'var(--color-accent-gradient)',
-                                  color: '#FFFFFF',
-                                  border: 'none',
+                                  gap: '5px',
+                                  padding: '3px 10px',
+                                  backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                                  border: '1px solid rgba(16, 185, 129, 0.25)',
+                                  color: 'var(--color-success)',
+                                  borderRadius: 'var(--radius-pill)',
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  marginBottom: '10px',
+                                }}
+                              >
+                                <Check size={12} />
+                                <span>{hint.diff_summary}</span>
+                              </div>
+                            )}
+
+                            <pre
+                              style={{
+                                padding: '12px',
+                                backgroundColor: 'var(--color-code-bg)',
+                                color: 'var(--color-text)',
+                                fontFamily: 'var(--font-mono)',
+                                fontSize: '12px',
+                                borderRadius: 'var(--radius-control)',
+                                border: '1px solid var(--color-border)',
+                                overflowX: 'auto',
+                                lineHeight: '1.5',
+                                maxHeight: '220px',
+                              }}
+                            >
+                              <code>{hint.solution_code}</code>
+                            </pre>
+
+                            <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: '10px' }}>
+                              {onApplySolution && (
+                                <button
+                                  type="button"
+                                  onClick={() => onApplySolution(hint.solution_code!)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    padding: '7px 14px',
+                                    backgroundColor: 'var(--color-accent)',
+                                    color: 'var(--color-on-accent)',
+                                    border: 'none',
+                                    borderRadius: 'var(--radius-control)',
+                                    fontSize: '12px',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  <ArrowRight size={13} />
+                                  <span>Apply Fix to Editor</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(hint.solution_code!).catch(() => undefined);
+                                  setCopiedLevel5(true);
+                                  setTimeout(() => setCopiedLevel5(false), 2000);
+                                }}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  padding: '7px 12px',
+                                  backgroundColor: 'var(--color-surface-raised)',
+                                  color: 'var(--color-text)',
+                                  border: '1px solid var(--color-border)',
                                   borderRadius: 'var(--radius-control)',
                                   fontSize: '12px',
-                                  fontWeight: 700,
-                                  boxShadow: 'var(--shadow-accent-glow)',
+                                  fontWeight: 600,
                                   cursor: 'pointer',
                                 }}
                               >
-                                <ArrowRight size={13} />
-                                <span>Apply Fix to Editor</span>
+                                {copiedLevel5 ? <Check size={13} color="var(--color-success)" /> : <Copy size={13} />}
+                                <span>{copiedLevel5 ? 'Copied!' : 'Copy Code'}</span>
                               </button>
+                            </div>
+
+                            {hint.explanation && (
+                              <p
+                                style={{
+                                  fontSize: '12.5px',
+                                  color: 'var(--color-text-muted)',
+                                  marginTop: '10px',
+                                  lineHeight: '1.55',
+                                  whiteSpace: 'pre-wrap',
+                                }}
+                              >
+                                <strong>Why this fix works:</strong> {hint.explanation}
+                              </p>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void navigator.clipboard.writeText(hint.solution_code!).catch(() => undefined);
-                                setCopiedLevel5(true);
-                                setTimeout(() => setCopiedLevel5(false), 2000);
-                              }}
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-2)', padding: '10px', backgroundColor: 'var(--color-code-bg)', borderRadius: 'var(--radius-control)', border: '1px solid var(--color-border)' }}>
+                            <AlertCircle size={16} style={{ color: 'var(--color-warning)', flexShrink: 0, marginTop: '2px' }} />
+                            <p style={{ fontSize: '12.5px', color: 'var(--color-text-muted)', margin: 0, lineHeight: '1.55', whiteSpace: 'pre-wrap' }}>
+                              {hint.explanation || hint.text || "SocraCode can't verify a full fix for this bug with certainty. Review the worked example in Level 4 or consult your course instructor."}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Option 2: Teacher / Instructor Reference Solution */}
+                      <div
+                        style={{
+                          paddingTop: '12px',
+                          borderTop: '1px solid var(--color-border)',
+                        }}
+                      >
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)', marginBottom: '6px' }}>
+                          Option 2: Teacher Provided Solution
+                        </div>
+                        {hint.teacher_solution_code ? (
+                          <div>
+                            <pre
                               style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                                padding: '7px 12px',
-                                backgroundColor: 'var(--color-surface-raised)',
+                                padding: '12px',
+                                backgroundColor: 'var(--color-code-bg)',
                                 color: 'var(--color-text)',
-                                border: '1px solid var(--color-border)',
-                                borderRadius: 'var(--radius-control)',
+                                fontFamily: 'var(--font-mono)',
                                 fontSize: '12px',
-                                fontWeight: 600,
-                                cursor: 'pointer',
+                                borderRadius: 'var(--radius-control)',
+                                border: '1px solid var(--color-border)',
+                                overflowX: 'auto',
+                                lineHeight: '1.5',
+                                maxHeight: '220px',
                               }}
                             >
-                              {copiedLevel5 ? <Check size={13} color="var(--color-success)" /> : <Copy size={13} />}
-                              <span>{copiedLevel5 ? 'Copied!' : 'Copy Code'}</span>
-                            </button>
+                              <code>{hint.teacher_solution_code}</code>
+                            </pre>
+                            <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: '10px' }}>
+                              {onApplySolution && (
+                                <button
+                                  type="button"
+                                  onClick={() => onApplySolution(hint.teacher_solution_code!)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    padding: '7px 14px',
+                                    backgroundColor: 'var(--color-surface-raised)',
+                                    color: 'var(--color-text)',
+                                    border: '1px solid var(--color-border)',
+                                    borderRadius: 'var(--radius-control)',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  <ArrowRight size={13} />
+                                  <span>Apply Teacher Solution</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(hint.teacher_solution_code!).catch(() => undefined);
+                                  setCopiedLevel5(true);
+                                  setTimeout(() => setCopiedLevel5(false), 2000);
+                                }}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  padding: '7px 12px',
+                                  backgroundColor: 'var(--color-surface-raised)',
+                                  color: 'var(--color-text)',
+                                  border: '1px solid var(--color-border)',
+                                  borderRadius: 'var(--radius-control)',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <Copy size={13} />
+                                <span>Copy Teacher Code</span>
+                              </button>
+                            </div>
                           </div>
-
-                          {hint.explanation && (
-                            <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '10px', lineHeight: '1.5' }}>
-                              <strong>Why this fix works:</strong> {hint.explanation}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-2)', padding: '10px', backgroundColor: 'var(--color-code-bg)', borderRadius: 'var(--radius-control)' }}>
-                          <AlertCircle size={16} style={{ color: 'var(--color-warning)', flexShrink: 0, marginTop: '2px' }} />
-                          <p style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-                            SocraCode can't verify a full fix for this bug with certainty. Review the worked example in Level 4 or consult your course instructor.
+                        ) : (
+                          <p style={{ fontSize: '12.5px', color: 'var(--color-text-muted)', margin: 0, lineHeight: '1.5' }}>
+                            {hint.teacher_solution_note || 'No teacher reference solution is attached for this run.'}
                           </p>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   )}
 

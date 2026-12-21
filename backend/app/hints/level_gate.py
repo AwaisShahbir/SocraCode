@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 from app.categories import BugCategory
 from app.hints.templates import get_template
-from app.db.repository import AttemptRepository
+from app.db.repository import AssignmentRepository, AttemptRepository
 from app.parser import parse_error
 from app.retrieval.tfidf_matcher import retrieve_worked_example
 from app.rules import match_rules
@@ -42,6 +42,8 @@ class UnlockedHint(BaseModel):
     solution_code: Optional[str] = None
     explanation: Optional[str] = None
     diff_summary: Optional[str] = None
+    teacher_solution_code: Optional[str] = None
+    teacher_solution_note: Optional[str] = None
 
 
 LEVEL_NAMES = {
@@ -71,9 +73,11 @@ class LevelGate:
         self,
         repository: Optional[AttemptRepository] = None,
         tracker: Optional[StudentModelTracker] = None,
+        assignment_repository: Optional[AssignmentRepository] = None,
     ):
         self.repo = repository or AttemptRepository()
         self.tracker = tracker or StudentModelTracker(db_path=self.repo.db_path)
+        self.assignment_repo = assignment_repository or AssignmentRepository(db_path=self.repo.db_path)
         self.fixer = RuleBasedFixer()
 
     def unlock_next_hint(self, attempt_id: str) -> UnlockedHint:
@@ -100,6 +104,8 @@ class LevelGate:
         solution_code = None
         explanation = None
         diff_summary = None
+        teacher_solution_code = None
+        teacher_solution_note = None
 
         language = attempt.get("language", "python")
         error_text = attempt.get("error_text", "")
@@ -125,6 +131,12 @@ class LevelGate:
                     line_number=attempt["buggy_line"],
                     undefined_name=extracted_undefined,
                 )
+                if target_level == 2 and parsed.has_error and parsed.error_type:
+                    hydrated_text += f"\n\nDetected Error Signal: {parsed.error_type}"
+                elif target_level == 3 and parsed.column_number:
+                    hydrated_text += (
+                        f"\nExact Column Hint: Focus near column {parsed.column_number} on line {attempt['buggy_line']}."
+                    )
         elif target_level == 4:
             # Level 4: Worked parallel example via TF-IDF retrieval
             example = retrieve_worked_example(
@@ -134,7 +146,13 @@ class LevelGate:
                 language=language,
             )
             example_code = example.code
-            explanation = example.explanation
+            explanation = (
+                f"{example.explanation}\n\n"
+                "How to compare with your code:\n"
+                "- Identify the structural pattern shown in the worked example.\n"
+                "- Match that exact pattern to your line flagged in Level 3.\n"
+                "- Apply the same rule using your own variable names, then re-run."
+            )
             hydrated_text = (
                 f"Worked Parallel Example: {example.title}\n\n"
                 f"{example.problem_description}\n\n"
@@ -142,7 +160,7 @@ class LevelGate:
                 f"Pattern Note: {example.explanation}"
             )
         elif target_level == 5:
-            # Level 5: Full verified solution and detailed explanation
+            # Level 5: Option A (Automated AST/compiler-verified fix) + Option B (Teacher reference solution)
             context = dict(rule_match.context)
             context["undefined_name"] = extracted_undefined
             context.setdefault("suggested_name", None)
@@ -158,20 +176,48 @@ class LevelGate:
 
             if fix_result.can_fix and fix_result.fixed_code:
                 solution_code = fix_result.fixed_code
-                explanation = fix_result.explanation
+                explanation = (
+                    f"{fix_result.explanation}\n\n"
+                    "Verification step: Apply the fix, click Run Code, and test with at least one edge case "
+                    "(such as 0, negative input, or an empty collection) before saving your reflection."
+                )
                 diff_summary = fix_result.diff_summary
                 hydrated_text = (
                     f"Full Solution & Explanation:\n\n"
                     f"{fix_result.diff_summary}\n\n"
                     f"{fix_result.fixed_code}\n\n"
-                    f"Why this fix works:\n{fix_result.explanation}"
+                    f"Why this fix works:\n{explanation}"
                 )
             else:
                 hydrated_text = (
                     "SocraCode can't verify a full fix for this bug with certainty. "
-                    "Review the worked example in Level 4 or ask your instructor."
+                    "Review the worked example in Level 4 or consult your instructor.\n\n"
+                    "Manual Debugging Checklist:\n"
+                    f"- Re-read line {attempt['buggy_line']} and the line right above it.\n"
+                    f"- Compare your code structure against the Level 4 {category.value.replace('_', ' ')} example.\n"
+                    "- Test with a minimal input and inspect stdout/stderr step by step."
                 )
                 explanation = hydrated_text
+
+            # Option B: Teacher-provided reference solution (only when assignment explicitly allows Level 5)
+            assignment_id = attempt.get("assignment_id")
+            if assignment_id and int(max_allowed) >= 5:
+                internal_assignment = self.assignment_repo.get_internal_assignment(assignment_id)
+                ref_code = (internal_assignment or {}).get("reference_solution")
+                if ref_code and ref_code.strip():
+                    teacher_solution_code = ref_code
+                    teacher_solution_note = (
+                        "Provided by your course instructor for this assignment."
+                    )
+                else:
+                    teacher_solution_note = (
+                        "Your instructor has not attached a reference solution for this assignment."
+                    )
+            else:
+                teacher_solution_note = (
+                    "No teacher reference solution is attached (Free Practice mode). "
+                    "Join a class assignment with Level 5 enabled to view instructor solutions."
+                )
         else:
             raise LevelGateError(f"Unsupported hint level: {target_level}")
 
@@ -199,4 +245,6 @@ class LevelGate:
             solution_code=solution_code,
             explanation=explanation,
             diff_summary=diff_summary,
+            teacher_solution_code=teacher_solution_code,
+            teacher_solution_note=teacher_solution_note,
         )
