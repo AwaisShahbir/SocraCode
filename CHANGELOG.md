@@ -6,6 +6,8 @@ The format is based on Keep a Changelog.
 ## [Step 6] - Weeks 12-13: VS Code Extension Thin Client - 2026-12-03
 
 ### Added
+- Tree-sitter AST syntax error parsing for Java and C++ (`backend/app/parser/treesitter_helper.py`, `java_parser.py`, `cpp_parser.py`, `backend/tests/test_parser_treesitter.py`) providing line/column localization when compiler diagnostics are missing or generic, and updated `backend/pyproject.toml` + pinned `backend/requirements.txt`.
+- Web automated UI test suite (`web/vitest.config.ts`, `web/tests/hintLadder.test.tsx`, `web/tests/outputConsole.test.tsx`, `web/tests/apiClient.test.ts`) using Vitest, React Testing Library, and jsdom (`7/7` passing).
 - SonarQube security fixes (`extension/media/webview.js`, `extension/src/localRunner.ts`, `web/src/lib/api.ts`, `backend/requirements.txt`): replaced `.innerHTML` with safe DOM creation, added `window` message origin verification, added strict `safePathSegment` + origin-validated `buildApiUrl` + `crypto.getRandomValues`, resolved `taskkill.exe` via fixed `System32` path, and generated pinned `backend/requirements.txt`; removed unused `.qodo/` folder from root.
 - API rate limiting (`backend/app/api/rate_limit.py`, `routes_run.py`, `routes_attempts.py`, `backend/tests/test_rate_limit.py`) enforcing sliding-window limits on `POST /runs` (`30/min`) and `POST /attempts/{id}/hint` (`60/min`) with HTTP `429` and `Retry-After` headers.
 - Hardened `DockerRunner` timeout container removal (`docker rm -f` timeout guard) and eliminated all 9 `oxlint` warnings across `web/src/` (`0 errors, 0 warnings`).

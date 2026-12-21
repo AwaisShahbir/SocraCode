@@ -1,6 +1,7 @@
 import re
 from typing import Optional
 from app.parser.python_parser import ParsedError
+from app.parser.treesitter_helper import find_syntax_error
 
 
 class JavaErrorParser:
@@ -70,11 +71,18 @@ class JavaErrorParser:
                 if sym_match and sym_match.group(1) not in final_msg:
                     final_msg = f"{final_msg}; symbol: {sym_match.group(1)}"
 
+            col_no: Optional[int] = None
+            if error_type == "SyntaxError":
+                ts_err = find_syntax_error("java", code)
+                if ts_err and ts_err[0] == line_no:
+                    col_no = ts_err[1]
+
             return ParsedError(
                 has_error=True,
                 error_type=error_type,
                 message=final_msg,
                 line_number=line_no,
+                column_number=col_no,
                 code_line=offending_line,
             )
 
@@ -103,7 +111,21 @@ class JavaErrorParser:
                 code_line=offending_line,
             )
 
-        # 4. Fallback for unclassified stderr
+        # 4. Tree-sitter AST fallback for syntax errors when stderr lacks line numbers
+        ts_err = find_syntax_error("java", code)
+        if ts_err:
+            ts_line, ts_col, ts_msg = ts_err
+            offending = code_lines[ts_line - 1] if 0 < ts_line <= len(code_lines) else None
+            return ParsedError(
+                has_error=True,
+                error_type="SyntaxError",
+                message=ts_msg,
+                line_number=ts_line,
+                column_number=ts_col,
+                code_line=offending,
+            )
+
+        # 5. Fallback for unclassified stderr
         return ParsedError(
             has_error=True,
             error_type="RuntimeError",

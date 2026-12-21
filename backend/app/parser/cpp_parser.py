@@ -1,6 +1,7 @@
 import re
 from typing import Optional
 from app.parser.python_parser import ParsedError
+from app.parser.treesitter_helper import find_syntax_error
 
 
 class CppErrorParser:
@@ -79,6 +80,20 @@ class CppErrorParser:
                 message="Container subscript out of bounds (std::out_of_range).",
                 line_number=1,
                 code_line=None,
+            )
+
+        # 4. Tree-sitter AST fallback for syntax errors when stderr lacks line numbers
+        ts_err = find_syntax_error("cpp", code)
+        if ts_err:
+            ts_line, ts_col, ts_msg = ts_err
+            offending = code_lines[ts_line - 1] if 0 < ts_line <= len(code_lines) else None
+            return ParsedError(
+                has_error=True,
+                error_type="SyntaxError",
+                message=ts_msg,
+                line_number=ts_line,
+                column_number=ts_col,
+                code_line=offending,
             )
 
         return ParsedError(
