@@ -23,7 +23,7 @@ const QUESTIONS = [
   },
   {
     question: 'My program runs but prints the wrong result. Can I get a hint?',
-    answer: 'Yes, for Python. Open the Input tab, fill in the expected output and run the program again.',
+    answer: 'Yes. Open the Input tab, fill in the expected output and run the program again.',
   },
   {
     question: 'How does my program read what a user types?',

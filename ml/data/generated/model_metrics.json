@@ -1,14 +1,27 @@
 {
+  "method": "5-fold cross-validation grouped by program; test programs are never used for training",
+  "programs": 122,
+  "examples": 2209,
   "pytorch_nn": {
-    "model_name": "PyTorch NN (From Scratch)",
-    "accuracy": 1.0,
-    "macro_precision": 1.0,
-    "macro_recall": 1.0,
-    "macro_f1": 1.0,
+    "model_name": "PyTorch network",
+    "accuracy": 0.8665,
+    "macro_precision": 0.8878,
+    "macro_recall": 0.8742,
+    "macro_f1": 0.88,
     "confusion_matrix": [
       [
-        49,
+        380,
         0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        4,
+        432,
         0,
         0,
         0,
@@ -18,30 +31,20 @@
       ],
       [
         0,
-        50,
         0,
+        129,
         0,
-        0,
-        0,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        71,
-        0,
-        0,
+        1,
         0,
         0,
         0
       ],
       [
+        1,
         0,
         0,
-        0,
-        65,
-        0,
+        22,
+        2,
         0,
         0,
         0
@@ -51,40 +54,40 @@
         0,
         0,
         0,
-        55,
+        391,
+        4,
+        19,
+        61
+      ],
+      [
         0,
+        1,
+        0,
+        0,
+        1,
+        134,
         0,
         0
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        37,
+        2,
+        109,
+        26
       ],
       [
         0,
         0,
         0,
         0,
+        93,
         0,
-        64,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        54,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        72
+        40,
+        317
       ]
     ],
     "categories": [
@@ -99,15 +102,25 @@
     ]
   },
   "baseline_rf": {
-    "model_name": "Scikit-Learn Baseline",
-    "accuracy": 1.0,
-    "macro_precision": 1.0,
-    "macro_recall": 1.0,
-    "macro_f1": 1.0,
+    "model_name": "Random forest",
+    "accuracy": 0.8637,
+    "macro_precision": 0.888,
+    "macro_recall": 0.8546,
+    "macro_f1": 0.8684,
     "confusion_matrix": [
       [
-        49,
+        380,
         0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        4,
+        432,
         0,
         0,
         0,
@@ -117,30 +130,20 @@
       ],
       [
         0,
-        50,
         0,
+        128,
         0,
-        0,
-        0,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        71,
-        0,
-        0,
+        2,
         0,
         0,
         0
       ],
       [
+        2,
         0,
         0,
-        0,
-        65,
-        0,
+        19,
+        4,
         0,
         0,
         0
@@ -150,40 +153,40 @@
         0,
         0,
         0,
-        55,
+        391,
+        4,
+        20,
+        60
+      ],
+      [
+        1,
         0,
+        0,
+        0,
+        1,
+        134,
         0,
         0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        28,
+        2,
+        102,
+        42
       ],
       [
         0,
         0,
         0,
         0,
+        100,
         0,
-        64,
-        0,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        54,
-        0
-      ],
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        72
+        28,
+        322
       ]
     ],
     "categories": [
@@ -197,14 +200,26 @@
       "wrong_variable"
     ]
   },
+  "accuracy_on_errors": 0.9909,
+  "accuracy_on_wrong_results": 0.7665,
+  "most_common_category_only": 0.215,
+  "accuracy_by_language": {
+    "python": 0.8636,
+    "java": 0.88,
+    "cpp": 0.873
+  },
+  "when_confident": {
+    "share_of_cases": 0.8271,
+    "accuracy": 0.9327
+  },
   "heldout": {
     "sample_count": 24,
     "pytorch_nn": {
-      "model_name": "PyTorch NN (Held-Out)",
-      "accuracy": 1.0,
-      "macro_precision": 1.0,
-      "macro_recall": 1.0,
-      "macro_f1": 1.0,
+      "model_name": "PyTorch network (held-out)",
+      "accuracy": 0.7083,
+      "macro_precision": 0.65,
+      "macro_recall": 0.7083,
+      "macro_f1": 0.6625,
       "confusion_matrix": [
         [
           3,
@@ -237,109 +252,10 @@
           0
         ],
         [
+          1,
           0,
           0,
-          0,
-          3,
-          0,
-          0,
-          0,
-          0
-        ],
-        [
-          0,
-          0,
-          0,
-          0,
-          3,
-          0,
-          0,
-          0
-        ],
-        [
-          0,
-          0,
-          0,
-          0,
-          0,
-          3,
-          0,
-          0
-        ],
-        [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          3,
-          0
-        ],
-        [
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          3
-        ]
-      ],
-      "categories": [
-        "syntax_error",
-        "undefined_name",
-        "type_error",
-        "index_out_of_range",
-        "wrong_operator",
-        "missing_return",
-        "loop_boundary",
-        "wrong_variable"
-      ]
-    },
-    "baseline_rf": {
-      "model_name": "Baseline RF (Held-Out)",
-      "accuracy": 1.0,
-      "macro_precision": 1.0,
-      "macro_recall": 1.0,
-      "macro_f1": 1.0,
-      "confusion_matrix": [
-        [
-          3,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0
-        ],
-        [
-          0,
-          3,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0
-        ],
-        [
-          0,
-          0,
-          3,
-          0,
-          0,
-          0,
-          0,
-          0
-        ],
-        [
-          0,
-          0,
-          0,
-          3,
+          2,
           0,
           0,
           0,
@@ -350,18 +266,18 @@
           0,
           0,
           0,
-          3,
           0,
+          1,
           0,
-          0
+          2
         ],
         [
+          1,
           0,
           0,
           0,
           0,
-          0,
-          3,
+          2,
           0,
           0
         ],
@@ -382,8 +298,8 @@
           0,
           0,
           0,
-          0,
-          3
+          2,
+          1
         ]
       ],
       "categories": [

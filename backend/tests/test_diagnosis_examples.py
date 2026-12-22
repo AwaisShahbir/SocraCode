@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from app.diagnosis import MISTAKES, WRONG_OUTPUT, Failure, diagnose, normalise
+from app.diagnosis import MISTAKES, WRONG_OUTPUT, Failure, diagnose, normalise, tracing
 from app.diagnosis.examples import EXAMPLES
 from app.runner.docker_runner import DockerRunner
 from app.runner.local_runner import LocalSubprocessRunner
@@ -13,8 +13,8 @@ RUNNER = LocalSubprocessRunner(timeout_seconds=10)
 
 
 def _cpp_runner():
-    """The local runner, or Docker when this computer may not start freshly compiled programs."""
-    for runner in (RUNNER, DockerRunner()):
+    """Docker first: Windows may allow one freshly compiled program and block the next."""
+    for runner in (DockerRunner(), RUNNER):
         if runner.run_cpp("int main() { return 0; }", timeout_seconds=20).exit_code == 0:
             return runner
     return None
@@ -50,13 +50,14 @@ def _check(example):
 
 
 @pytest.mark.parametrize("language", ["python", "java", "cpp"])
-def test_examples_show_their_mistake_and_the_correction_works(language):
+def test_examples_show_their_mistake_and_the_correction_works(language, monkeypatch):
     if language == "java" and not LocalSubprocessRunner._find_java_binaries()[0]:
         pytest.skip("javac not installed")
     if language == "cpp":
         CPP["runner"] = _cpp_runner()
         if CPP["runner"] is None:
             pytest.skip("C++ programs cannot run here (no compiler, or blocked, and no Docker)")
+        monkeypatch.setattr(tracing, "get_runner", lambda: CPP["runner"])
     chosen = [e for e in EXAMPLES if e.language == language]
     with ThreadPoolExecutor(max_workers=4) as pool:
         problems = [p for p in pool.map(_check, chosen) if p]
@@ -64,7 +65,8 @@ def test_examples_show_their_mistake_and_the_correction_works(language):
 
 
 def test_every_python_mistake_has_an_example():
-    not_python = {"missing_semicolon", "stream_gap", "unmatched_brace", "name_in_other_block", "missing_std", "missing_type", "wrong_value_type", "loses_decimals", "empty_loop_body"}
-    no_example_possible = {"too_slow", "wrong_output"}
+    not_python = {"missing_semicolon", "stream_gap", "unmatched_brace", "name_in_other_block", "missing_std", "missing_type", "wrong_value_type", "loses_decimals", "empty_loop_body",
+                  "needs_static", "changes_constant", "declared_twice", "quote_kind", "integer_division", "compare_text"}
+    no_example_possible = {"too_slow", "wrong_output", "other_error"}
     have = {e.mistake for e in EXAMPLES if e.language == "python"}
     assert set(MISTAKES) - have == not_python | no_example_possible

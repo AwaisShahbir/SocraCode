@@ -3,6 +3,7 @@
 import re
 from typing import Optional
 
+from app.categories import BugCategory
 from app.diagnosis.catalogue import CONCEPT_TITLES, MISTAKES, all_filled, fill, first_filled
 from app.diagnosis.examples import find_example
 from app.diagnosis.models import Diagnosis, Repair
@@ -36,7 +37,7 @@ def reveals_fix(hint: str, d: Diagnosis, code: str, language: str) -> bool:
     return any(len(squash(row)) > 5 and squash(row) in squash(hint) for row in edit.code.splitlines() if squash(row) not in old)
 
 
-def write_level(level: int, d: Diagnosis, language: str) -> str:
+def write_level(level: int, d: Diagnosis, language: str, topic: Optional[BugCategory] = None) -> str:
     """Wording of levels 1 (nudge), 2 (concept) and 3 (location)."""
     entry, facts = MISTAKES[d.mistake], _facts(d, language)
     lang = facts["lang"]
@@ -45,7 +46,7 @@ def write_level(level: int, d: Diagnosis, language: str) -> str:
         return f"{first_filled(entry.nudge, facts, 'Your program did not do what you expected.')}\n\nSelf-check questions:\n" + "\n".join(f"- {q}" for q in questions)
     if level == 2:
         evidence = first_filled(entry.evidence, facts)
-        text = f"Concept: {CONCEPT_TITLES[entry.category]} ({lang}).\n{_sentence(entry.concept, facts)}"
+        text = f"Concept: {CONCEPT_TITLES[topic or entry.category]} ({lang}).\n{_sentence(entry.concept, facts)}"
         return text + (f"\n\nIn your program:\n{evidence}" if evidence else "")
     return f"Location: Look closely at line {d.line}.\n{first_filled(entry.where, facts, 'Check every value and symbol on this line.')}"
 
@@ -78,16 +79,24 @@ def write_solution(d: Diagnosis, r: Repair, language: str) -> str:
         parts.append(f"{title} (line {found.line}): {evidence}\nWhat changed: {summary}\nWhy it works: {_sentence(entry.why, facts)}")
     if r.assumptions:
         parts.append("Please check this choice:\n" + "\n".join(f"- {a}" for a in r.assumptions))
-    if r.checked == "ran":
+    if r.noticed:
+        parts.append("Also corrected, although it causes no error: these calculations did not match your own labels.\n" + "\n".join(f"- {n}" for n in r.noticed))
+    if r.checked == "ran" and r.needs_input:
+        parts.append("How it was checked: SocraCode ran the corrected program with 1 as the answer to every question, and it finished without an error.")
+    elif r.checked == "ran":
         shown = r.output.strip()
         parts.append("How it was checked: SocraCode ran the corrected program and it finished without an error." + (f"\nIt printed:\n{shown[:400]}" if shown else ""))
     elif r.checked == "output":
-        parts.append("How it was checked: SocraCode ran the corrected program and it printed exactly the output you expected.")
+        parts.append("How it was checked: SocraCode ran the corrected program and with this input it printed exactly the output you expected. Other input was not tested, so check that the change also fits what your program is meant to do.")
     elif r.checked == "compiled":
         parts.append("How it was checked: only the structure of the program was checked. It was not run here, so run it yourself.")
     elif r.checked == "partly":
         parts.append(f"Still open: this fixes the problem above, but the program then stops with another one ({r.remaining_error}). SocraCode can't fix that one with certainty. Apply this fix, run the program and ask for a new hint.")
-    parts.append(f"Try next: {MISTAKES[d.mistake].test}")
+    if r.needs_input:
+        asked = "\n".join(f"- {q}" for q in r.questions)
+        parts.append("Before you click Run: this program asks for input. Open the Input tab and type one answer per line." + (f" It asks for:\n{asked}" if asked else ""))
+    advice = _sentence(MISTAKES[d.mistake].test, _facts(d, language))
+    parts.append(f"Try next: {advice or 'Run it with a few other values.'}")
     return "\n\n".join(parts)
 
 

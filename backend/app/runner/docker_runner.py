@@ -9,6 +9,7 @@ from typing import List, Optional
 
 from app.config import settings
 from app.runner.base import CodeRunner, RunResult
+from app.text import unix_lines
 
 
 def find_docker_executable() -> Optional[str]:
@@ -187,8 +188,8 @@ class DockerRunner(CodeRunner):
     ) -> RunResult:
         with tempfile.TemporaryDirectory(prefix="socra_docker_py_") as tmpdir:
             file_path = os.path.join(tmpdir, "solution.py")
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(code)
+            with open(file_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(unix_lines(code))
             return self._run_in_container(
                 tmpdir=tmpdir,
                 container_cmd=["python3", "-u", "-I", "/sandbox/work/solution.py"],
@@ -207,8 +208,8 @@ class DockerRunner(CodeRunner):
 
         with tempfile.TemporaryDirectory(prefix="socra_docker_java_") as tmpdir:
             file_path = os.path.join(tmpdir, f"{class_name}.java")
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(code)
+            with open(file_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(unix_lines(code))
             shell_cmd = f"javac -encoding UTF-8 {class_name}.java && java -Xmx128m {class_name}"
             return self._run_in_container(
                 tmpdir=tmpdir,
@@ -225,8 +226,8 @@ class DockerRunner(CodeRunner):
     ) -> RunResult:
         with tempfile.TemporaryDirectory(prefix="socra_docker_cpp_") as tmpdir:
             file_path = os.path.join(tmpdir, "solution.cpp")
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(code)
+            with open(file_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(unix_lines(code))
             shell_cmd = "g++ -std=c++17 -O2 solution.cpp -o solution && ./solution"
             return self._run_in_container(
                 tmpdir=tmpdir,

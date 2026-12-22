@@ -12,6 +12,13 @@ IDENT = r"[A-Za-z_]\w*"
 SIZE_CALL = r"\.(?:length\(\)|length|size\(\))"
 TYPES = r"(?:int|double|float|long|short|char|boolean|bool|String|string|std::string|auto|size_t|var)"
 DECLARED = re.compile(rf"\b(?:{TYPES}|[A-Z]\w*(?:<[^>]*>)?|(?:std::)?vector<[^>]*>)(?:\s*\[\s*\])?[\s&*]+({IDENT})")
+# Names beginners bring from another language, or type with the wrong capital letters
+OTHER_NAMES = {
+    "java": {"string": "String", "system": "System", "bool": "boolean", "Int": "int", "Double": "double", "integer": "int", "scanner": "Scanner", "math": "Math", "println": "System.out.println", "print": "System.out.print", "len": "length"},
+    "cpp": {"String": "string", "boolean": "bool", "Cout": "cout", "Cin": "cin", "Endl": "endl", "integer": "int", "null": "nullptr", "println": "printf"},
+}
+JAVA_UTIL = {"Scanner", "ArrayList", "List", "HashMap", "Map", "HashSet", "Set", "Arrays", "Random", "Collections", "LinkedList", "Queue", "Stack"}
+JAVA_METHODS = ["println", "print", "printf", "length", "charAt", "equals", "substring", "toUpperCase", "toLowerCase", "size", "add", "get", "remove", "contains", "indexOf", "nextInt", "nextLine", "parseInt", "valueOf", "sqrt", "pow", "abs", "max", "min"]
 STD_NAMES = {"cout", "cin", "endl", "string", "vector", "sort", "max", "min", "getline", "map"}
 
 
@@ -144,6 +151,10 @@ def _detect_name(f: Failure, lines: List[str], line: int) -> Diagnosis:
     m = re.search(r"symbol:\s*(variable|method|class)\s+(\w+)", f.error_text) or re.search(r"['‘](?P<n>[\w:]+)['’]\s+(?:was\s+)?not\s+declared", f.error_text)
     name = "" if not m else (m.group("n") if "n" in m.groupdict() else m.group(2))
     facts: Dict[str, Any] = {"name": name}
+    if f.language == "java" and name in JAVA_UTIL:
+        return Diagnosis("missing_import", line, facts)
+    if name in OTHER_NAMES[f.language]:
+        return Diagnosis("misspelled_name", line, {**facts, "suggested": OTHER_NAMES[f.language][name]})
     if f.language == "cpp" and name in STD_NAMES:
         return Diagnosis("missing_std", line, facts)
     declared: Dict[str, int] = {}
@@ -153,7 +164,16 @@ def _detect_name(f: Failure, lines: List[str], line: int) -> Diagnosis:
         for extra in re.finditer(rf",\s*({IDENT})\s*(?=[,;=])", row):
             if re.match(rf"\s*(?:final\s+)?{TYPES}\b", row):
                 declared.setdefault(extra.group(1), n)
-    if name in declared:
+    functions = {m.group(1): n for n, row in enumerate(lines, 1) for m in [re.match(rf"^\s*(?:(?:public|private|protected|static)\s+)*[\w:<>\[\]]+\s+({IDENT})\s*\([^;]*$", row)] if m and m.group(1) not in ("if", "for", "while", "switch", "main")}
+    if f.language == "cpp" and functions.get(name, 0) > line:
+        return Diagnosis("used_before_assigned", line, {**facts, "assigned_line": functions[name]})
+    if m and m.groupdict().get("n") is None and m.group(1) == "method":
+        near = difflib.get_close_matches(name, sorted(functions) + JAVA_METHODS, n=1, cutoff=0.7)
+        if near:
+            return Diagnosis("misspelled_name", line, {**facts, "suggested": near[0]})
+    for known, at in functions.items():
+        declared.setdefault(known, at)
+    if name in declared and name not in functions:
         mistake = "used_before_assigned" if declared[name] > line else "name_in_other_block"
         return Diagnosis(mistake, line, {**facts, "assigned_line": declared[name]})
     close = difflib.get_close_matches(name, sorted(declared), n=1, cutoff=0.6)
@@ -187,6 +207,17 @@ def detect_c_family(f: Failure, err: ParsedError) -> Optional[Diagnosis]:
         return analyse_loops(lines) or Diagnosis("loop_never_ends", line, {}, confidence=0.7)
     if f.language == "cpp" and re.search(r">>\s*>>|<<\s*<<", lines[line - 1]):
         return Diagnosis("stream_gap", line)
+    static = re.search(r"non-static (?:method|variable) (\w+)", message)
+    if static:
+        return Diagnosis("needs_static", line, {"name": static.group(1)})
+    fixed = re.search(r"(?:final variable|assignment of read-only (?:variable|parameter)) ['‘]?(\w+)", message)
+    if fixed:
+        return Diagnosis("changes_constant", line, {"name": fixed.group(1)})
+    again = re.search(r"variable (\w+) is already defined|redeclaration of ['‘].*?(\w+)['’]|redefinition of ['‘].*?(\w+)['’]", message)
+    if again:
+        return Diagnosis("declared_twice", line, {"name": next(g for g in again.groups() if g)})
+    if "unclosed character literal" in low or re.search(r"'[^'\\]{2,}'", lines[line - 1]) and ("character" in low or "char" in low or "invalid conversion from 'int'" in low):
+        return Diagnosis("quote_kind", line)
     if "unclosed string" in low or "missing terminating" in low:
         return Diagnosis("unclosed_text", line)
     if "reached end of file" in low or "at end of input" in low:
@@ -221,7 +252,21 @@ def detect_c_family(f: Failure, err: ParsedError) -> Optional[Diagnosis]:
         return Diagnosis("missing_return", start, {"func": name})
     counts = re.search(r"method (\w+) in class .* cannot be applied|too (?:few|many) arguments to function", raw)
     if counts:
-        return Diagnosis("wrong_argument_count", line, {"func": counts.group(1)} if counts.group(1) else {})
+        facts: Dict[str, Any] = {"func": counts.group(1)} if counts.group(1) else {}
+        wanted = re.search(r"required:\s*(.+)", raw)
+        given = re.search(r"found:\s*(.+)", raw)
+        signature = re.search(r"arguments to function ['‘][\w:<> ]*?(\w+)\((.*?)\)['’]", raw)
+        if signature:
+            facts.update(func=signature.group(1), types=[t.strip() for t in signature.group(2).split(",") if t.strip()])
+        elif wanted and given:
+            split = lambda m: [] if "no arguments" in m.group(1) else [t.strip() for t in m.group(1).split(",")]
+            facts.update(types=split(wanted), given=len(split(given)))
+        if "types" in facts:
+            call = re.search(rf"\b{facts['func']}\s*\(([^()]*)\)", lines[line - 1]) if facts.get("func") else None
+            if call and "given" not in facts:
+                facts["given"] = len([a for a in call.group(1).split(",") if a.strip()])
+            facts.update(wanted=len(facts["types"]), params=", ".join(facts["types"]) or "none")
+        return Diagnosis("wrong_argument_count", line, facts)
     if "OutOfBounds" in err.error_type or err.error_type in ("IndexError", "SegmentationFault"):
         return _detect_index(f, lines, line if f.language == "java" else None)
     if "by zero" in low:
@@ -232,7 +277,12 @@ def detect_c_family(f: Failure, err: ParsedError) -> Optional[Diagnosis]:
         return Diagnosis("bad_number_text", line, {"value": f'"{m.group(1)}"'} if m else {})
     if err.error_type == "NullPointerException":
         m = re.search(r'because "(?:<local\d+>|([\w.]+))" is null', raw)
-        return Diagnosis("none_value", line, {"var": m.group(1)} if m and m.group(1) else {})
+        name = m.group(1) if m else None
+        used = re.search(r'Cannot (?:invoke|read field|load from|store to)[^"]*"(?:[\w.$]+\.)?(\w+)', raw)
+        if not name and used:  # the compiler did not keep the variable's name, but the line shows it
+            owner = re.search(rf"\b(\w+)\s*\.\s*{used.group(1)}\b", lines[line - 1])
+            name = owner.group(1) if owner else None
+        return Diagnosis("none_value", line, {"var": name})
     if err.error_type == "StackOverflowError":
         name, start = _enclosing_function(lines, line)
         return Diagnosis("endless_recursion", start, {"func": name})

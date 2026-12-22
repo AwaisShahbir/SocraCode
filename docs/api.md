@@ -79,7 +79,7 @@ Creates an attempt session tracking a student's struggle with failing code. Limi
 
 Optional fields:
 - `stdin`: the program input used for the failing run.
-- `expected_output` (Python only): what a clean run should have printed. `error_text` then holds what it did print. Returns `400` if the two already match, or for Java and C++.
+- `expected_output`: what a clean run should have printed. `error_text` then holds what it did print. Returns `400` if the two already match.
 
 ### `POST /attempts/{id}/code`
 Same body as `POST /attempts`. Call it when the student edited the program and it still fails.

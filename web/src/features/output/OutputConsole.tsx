@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CircleAlert, Check, CircleCheck, Copy, Keyboard, LoaderCircle, SquareTerminal, Trash2 } from 'lucide-react';
+import { needsMoreInput } from '../../lib/runChecks';
 import { useCopy } from '../../lib/useCopy';
 import type { RunResult } from '../../types/runner';
 
@@ -11,7 +12,9 @@ interface OutputConsoleProps {
   onClear: () => void;
   stdinValue: string;
   onStdinChange: (value: string) => void;
-  /** Undefined hides the field (checking the output is available for Python). */
+  /** What the program asks for, shown next to the input field. */
+  questions?: string[];
+  /** Undefined hides the field. */
   expectedValue?: string;
   onExpectedChange?: (value: string) => void;
 }
@@ -22,13 +25,15 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   onClear,
   stdinValue,
   onStdinChange,
+  questions = [],
   expectedValue,
   onExpectedChange,
 }) => {
   // The student's choice of tab holds until the next run, which shows the most useful tab again.
   const [chosen, setChosen] = useState<{ forResult: RunResult | null; tab: Tab } | null>(null);
   const failed = Boolean(result && (result.exit_code !== 0 || result.timed_out));
-  const usual: Tab = failed && result?.stderr ? 'errors' : 'output';
+  const waiting = needsMoreInput(result);
+  const usual: Tab = waiting ? 'input' : failed && result?.stderr ? 'errors' : 'output';
   const tab = chosen && chosen.forResult === result ? chosen.tab : usual;
 
   const { copied, copy } = useCopy();
@@ -64,7 +69,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
               onClick={() => setChosen({ forResult: result, tab: t.id })}
             >
               {t.icon} {t.label}
-              {t.id === 'errors' && result?.stderr && <span className="tab-dot" role="img" aria-label="has messages" />}
+              {t.id === 'errors' && result?.stderr && !waiting && <span className="tab-dot" role="img" aria-label="has messages" />}
               {t.id === 'input' && (stdinValue || expectedValue) && <span className="tab-dot" data-tone="accent" role="img" aria-label="filled in" />}
             </button>
           ))}
@@ -74,9 +79,9 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
             <span className="result"><LoaderCircle size={16} className="spin" /> Running</span>
           ) : (
             result && (
-              <span className="result" data-ok={!failed}>
-                {failed ? <CircleAlert size={16} /> : <CircleCheck size={16} />}
-                {result.timed_out ? 'Stopped: took too long' : failed ? 'Ended with an error' : `Finished in ${(result.duration_ms / 1000).toFixed(2)} s`}
+              <span className="result" data-ok={waiting ? undefined : !failed}>
+                {waiting ? <Keyboard size={16} /> : failed ? <CircleAlert size={16} /> : <CircleCheck size={16} />}
+                {waiting ? 'Waiting for input' : result.timed_out ? 'Stopped: took too long' : failed ? 'Ended with an error' : `Finished in ${(result.duration_ms / 1000).toFixed(2)} s`}
               </span>
             )
           )}
@@ -119,7 +124,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
                 onChange={(e) => onStdinChange(e.target.value)}
                 aria-describedby="program-stdin-note"
               />
-              <span className="field-note" id="program-stdin-note">What a user would type, one answer per line.</span>
+              <span className="field-note" id="program-stdin-note">{questions.length ? `One answer per line, in this order: ${questions.join(', ')}.` : 'What a user would type, one answer per line.'}</span>
             </div>
             {expectedValue !== undefined && onExpectedChange && (
               <div className="field">

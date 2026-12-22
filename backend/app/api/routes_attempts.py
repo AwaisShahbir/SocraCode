@@ -11,8 +11,9 @@ from app.rules import match_rules
 from app.ml.classifier import classify_bug
 from app.hints import LevelGate, LevelGateError, UnlockedHint
 from app.db.repository import AssignmentRepository, AttemptRepository
-from app.diagnosis import MISTAKES, WRONG_OUTPUT, Diagnosis, diagnose, make_failure, normalise
+from app.diagnosis import MISTAKES, OPEN_ENDED, WRONG_OUTPUT, Diagnosis, diagnose, make_failure, normalise
 from app.student_model import StudentModelTracker
+from app.text import ProgramText
 
 router = APIRouter(tags=["Attempts & Hints"])
 repo = AttemptRepository()
@@ -24,12 +25,12 @@ gate = LevelGate(repository=repo, tracker=tracker)
 class CreateAttemptRequest(BaseModel):
     language: str = Field(default="python", description="Language of snippet")
     source: str = Field(default="web", description="Origin client ('web' or 'extension')")
-    code: str = Field(..., description="Student code snippet")
-    error_text: str = Field(..., description="Captured error traceback or stderr")
+    code: ProgramText = Field(..., description="Student code snippet")
+    error_text: ProgramText = Field(..., description="Captured error traceback or stderr")
     timed_out: bool = Field(default=False, description="Whether execution timed out")
     assignment_id: Optional[str] = Field(default=None, description="Optional assignment ID")
-    stdin: Optional[str] = Field(default=None, description="Program input used for the failing run")
-    expected_output: Optional[str] = Field(
+    stdin: Optional[ProgramText] = Field(default=None, description="Program input used for the failing run")
+    expected_output: Optional[ProgramText] = Field(
         default=None,
         description="What the student expected a clean run to print; error_text then holds what it printed",
     )
@@ -102,12 +103,6 @@ def create_attempt(
     # Always the signed-in account, never an ID sent by the client.
     effective_user_id = current_user["id"]
 
-    if req.expected_output is not None and norm_lang != "python":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Checking against an expected output is available for Python only.",
-        )
-
     error_text = req.error_text
     if req.expected_output is not None and not req.timed_out:
         if normalise(req.expected_output) == normalise(req.error_text):
@@ -136,12 +131,21 @@ def create_attempt(
     rule_match = match_rules(norm_lang, req.code, parsed)
 
     # 3. Custom ML Classifier inference
-    ml_category, ml_conf, is_low_conf = classify_bug(req.code, parsed.error_type, parsed.message)
+    wrong_output = error_text.startswith(WRONG_OUTPUT)
+    ml_category, ml_conf, is_low_conf = classify_bug(
+        req.code, WRONG_OUTPUT if wrong_output else parsed.error_type, "" if wrong_output else parsed.message
+    )
 
     # Combine: deterministic high-certainty rules take priority; when rules are uncertain (< 0.85),
     # defer to our custom-trained ML model unless its confidence is below threshold (Constraint 8).
     buggy_line = rule_match.line_number
-    if exact:
+    if exact and exact.mistake in OPEN_ENDED:
+        # No exact mistake can be proved, so our trained classifier names the most likely topic.
+        topic = MISTAKES[exact.mistake].category if is_low_conf else ml_category
+        topic_meta = get_category_metadata(topic)
+        final_category, final_confidence, buggy_line = topic.value, min(exact.confidence, ml_conf), exact.line
+        final_concept = topic_meta.concept if topic_meta else rule_match.concept
+    elif exact:
         final_category = MISTAKES[exact.mistake].category.value
         exact_meta = get_category_metadata(MISTAKES[exact.mistake].category)
         final_concept = exact_meta.concept if exact_meta else rule_match.concept

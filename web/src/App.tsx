@@ -5,7 +5,7 @@ import { useLadderWidth } from './lib/ladderWidth';
 import { useTheme } from './lib/theme';
 import { useCopy } from './lib/useCopy';
 import { detectLanguageMismatch } from './lib/languageDetect';
-import { describeEnvironmentProblem, sameOutput } from './lib/runChecks';
+import { describeEnvironmentProblem, inputQuestions, needsMoreInput, sameOutput } from './lib/runChecks';
 import { Dialog } from './components/Dialog';
 import { PanelDivider } from './components/PanelDivider';
 import { Header, type AppView } from './components/Header';
@@ -305,15 +305,27 @@ export const App: React.FC = () => {
       const result = await executeRun({ language: runLanguage, code, stdin: stdinText || null });
       setRunResult(result);
 
-      const environmentProblem = describeEnvironmentProblem(result, stdinText);
+      const environmentProblem = describeEnvironmentProblem(result);
       if (environmentProblem) {
         setFailedProgram(null);
         setStatus({ text: environmentProblem, kind: 'error' });
         return null;
       }
 
+      if (needsMoreInput(result)) {
+        const given = stdinText.trim() ? stdinText.trim().split('\n').length : 0;
+        setFailedProgram(null);
+        setStatus({
+          text: given
+            ? `Your code is fine so far, but it asks for more answers than the ${given} you typed. Add the rest in the Input tab, one per line.`
+            : 'No mistake here: your program asks for input. Type one answer per line in the Input tab, then run again.',
+          kind: 'info',
+        });
+        return null;
+      }
+
       const ranCleanly = result.exit_code === 0 && !result.timed_out;
-      const wantsCheck = runLanguage === 'python' && Boolean(expectedText.trim());
+      const wantsCheck = Boolean(expectedText.trim());
       const wrongOutput = ranCleanly && wantsCheck && !sameOutput(result.stdout, expectedText);
       if (ranCleanly && !wrongOutput) {
         setFailedProgram(null);
@@ -604,7 +616,8 @@ export const App: React.FC = () => {
               isRunning={isRunning}
               stdinValue={stdinText}
               onStdinChange={setStdinText}
-              expectedValue={language === 'python' ? expectedText : undefined}
+              questions={language === 'python' ? inputQuestions(code) : []}
+              expectedValue={expectedText}
               onExpectedChange={setExpectedText}
             />
           </section>

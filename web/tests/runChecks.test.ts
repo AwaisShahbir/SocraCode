@@ -1,6 +1,7 @@
+import type { RunResult } from '../src/types/runner';
 import { describe, expect, it, vi } from 'vitest';
 import { updateAttemptCode } from '../src/lib/api';
-import { describeEnvironmentProblem, sameOutput } from '../src/lib/runChecks';
+import { describeEnvironmentProblem, inputQuestions, needsMoreInput, sameOutput } from '../src/lib/runChecks';
 
 const failed = (stderr: string) => ({ stdout: '', stderr, exit_code: 1, duration_ms: 1, timed_out: false });
 
@@ -11,10 +12,9 @@ describe('run checks', () => {
   });
 
   it('separates setup problems from mistakes in the code', () => {
-    expect(describeEnvironmentProblem(failed('Internal runner error: blocked'), '')).toMatch(/could not be started/);
-    expect(describeEnvironmentProblem(failed('EOFError: EOF when reading a line'), '')).toMatch(/waiting for input/);
-    expect(describeEnvironmentProblem(failed('EOFError: EOF when reading a line'), '5')).toBeNull();
-    expect(describeEnvironmentProblem(failed("NameError: name 'x' is not defined"), '')).toBeNull();
+    expect(describeEnvironmentProblem(failed('Internal runner error: blocked'))).toMatch(/could not be started/);
+    expect(describeEnvironmentProblem(failed('EOFError: EOF when reading a line'))).toBeNull();
+    expect(describeEnvironmentProblem(failed("NameError: name 'x' is not defined"))).toBeNull();
   });
 
   it('sends edited code to the existing attempt', async () => {
@@ -25,5 +25,21 @@ describe('run checks', () => {
     expect(attempt?.current_level).toBe(2);
     expect(String(fetchSpy.mock.calls[0][0])).toMatch(/\/attempts\/att-1\/code$/);
     fetchSpy.mockRestore();
+  });
+});
+
+const run = (stderr: string, exit_code = 1) => ({ stdout: '', stderr, exit_code, duration_ms: 5, timed_out: false }) as RunResult;
+
+describe('a program that asks for input', () => {
+  it('is not reported as a mistake or a broken computer', () => {
+    const result = run('EOFError: EOF when reading a line');
+    expect(needsMoreInput(result)).toBe(true);
+    expect(describeEnvironmentProblem(result)).toBeNull();
+    expect(needsMoreInput(run("SyntaxError: expected ':'"))).toBe(false);
+    expect(needsMoreInput(run('', 0))).toBe(false);
+  });
+
+  it('lists the questions in order', () => {
+    expect(inputQuestions('a = int(input("First number: "))\nb = input(\'Name? \')\nc = input()')).toEqual(['First number', 'Name']);
   });
 });

@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.api.routes_auth import require_current_user, require_instructor
 from app.db.repository import AssignmentRepository, ClassRepository
+from app.text import ProgramText
 
 router = APIRouter(tags=["Assignments"])
 assignment_repo = AssignmentRepository()
@@ -15,8 +16,8 @@ class CreateAssignmentRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=120)
     language: str = Field(default="python")
     description: str = Field(..., min_length=1, max_length=4000)
-    starter_code: str = Field(default="")
-    reference_solution: Optional[str] = Field(
+    starter_code: ProgramText = Field(default="")
+    reference_solution: Optional[ProgramText] = Field(
         default=None,
         description="Server-only hidden reference solution; never sent to clients",
     )

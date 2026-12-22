@@ -39,4 +39,8 @@ def test_classifier_all_eight_categories_and_heldout_metrics():
     assert all(sum(row) > 0 for row in cm)
     assert "heldout" in metrics
     assert metrics["heldout"]["sample_count"] >= 24
-    assert metrics["heldout"]["pytorch_nn"]["accuracy"] >= 0.90
+    # Real scores on programs the model never saw. Not 1.0: that would mean the test leaks its answers.
+    assert "grouped by program" in metrics["method"]
+    assert 0.80 <= metrics["pytorch_nn"]["accuracy"] < 1.0
+    assert metrics["pytorch_nn"]["accuracy"] > 3 * metrics["most_common_category_only"]
+    assert metrics["heldout"]["pytorch_nn"]["accuracy"] >= 0.65

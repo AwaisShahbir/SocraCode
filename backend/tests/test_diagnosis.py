@@ -112,11 +112,11 @@ def test_several_mistakes_are_all_repaired():
     assert fixed.output.split("\n")[0].strip() == "Value: 0"
 
 
-def test_no_fix_is_invented_when_only_the_student_can_decide():
+def test_a_value_only_the_student_can_choose_is_marked_as_a_choice():
     attempt, _ = post_attempt("def area(w, h):\n    return w * h\n\nprint(area(5))\n")
     hints = [client.post(f"/attempts/{attempt['id']}/hint").json() for _ in range(5)]
-    assert hints[4]["solution_code"] is None
-    assert "can't verify" in hints[4]["explanation"] and "w, h" in hints[4]["explanation"]
+    assert RUNNER.run_python(hints[4]["solution_code"]).exit_code == 0
+    assert "Please check this choice" in hints[4]["explanation"] and "`h`" in hints[4]["explanation"]
 
 
 def test_typed_input_is_used_for_values_and_for_checking_the_fix():
@@ -135,7 +135,17 @@ def test_wrong_output_is_diagnosed_and_repaired():
     assert "`2`" in hints[0]["text"] and "`9`" in hints[0]["text"]
     assert RUNNER.run_python(hints[4]["solution_code"]).stdout.strip() == "9"
     assert client.post("/attempts", json={**body, "expected_output": "2"}).status_code == 400
-    assert client.post("/attempts", json={**body, "language": "java"}).status_code == 400
+
+
+def test_wrong_output_in_java_is_diagnosed_and_repaired():
+    if not LocalSubprocessRunner._find_java_binaries()[0]:
+        pytest.skip("javac not installed")
+    code = "public class Main {\n    public static void main(String[] args) {\n        int s = 0;\n        for (int i = 1; i < 5; i++) {\n            s += i;\n        }\n        System.out.println(s);\n    }\n}\n"
+    body = {"language": "java", "source": "web", "code": code, "error_text": "10\n", "expected_output": "15"}
+    attempt = client.post("/attempts", json=body).json()
+    hints = [client.post(f"/attempts/{attempt['id']}/hint").json() for _ in range(5)]
+    assert attempt["buggy_line"] == 4 and "i <= 5" in hints[4]["solution_code"]
+    assert all("i <= 5" not in hint["text"] for hint in hints[:3])
 
 
 def test_editing_keeps_the_level_for_the_same_mistake_and_restarts_for_a_new_one():

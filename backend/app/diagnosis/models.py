@@ -48,3 +48,6 @@ class Repair:
     checked: str = "none"  # "ran", "output", "compiled" or "none"
     output: str = ""
     remaining_error: Optional[str] = None
+    noticed: List[str] = field(default_factory=list)  # changes for lines that contradict the program's own labels
+    needs_input: bool = False  # the program works, but reads more lines than the student typed in
+    questions: List[str] = field(default_factory=list)
