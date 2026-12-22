@@ -15,6 +15,7 @@ interface CodeEditorProps {
   language: string;
   onRunShortcut: () => void;
   highlight: LineHighlight | null;
+  fontSize: number;
 }
 
 /** Monaco themes that use the same surface colours as the rest of the app. */
@@ -33,7 +34,7 @@ const defineThemes: BeforeMount = (monaco) => {
   });
 };
 
-export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolvedTheme, language, onRunShortcut, highlight }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolvedTheme, language, onRunShortcut, highlight, fontSize }) => {
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const marksRef = useRef<ReturnType<Parameters<OnMount>[0]['createDecorationsCollection']> | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -89,9 +90,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolved
       loading={<p className="muted">Loading the editor...</p>}
       options={{
         ariaLabel: 'Code editor. Press Escape to leave the editor.',
-        fontSize: 14,
+        fontSize,
         fontFamily: "'JetBrains Mono', Consolas, monospace",
-        lineHeight: 20,
+        lineHeight: 1.45,
+        // At the end of the code, the wheel scrolls the page instead of stopping.
+        scrollbar: { alwaysConsumeMouseWheel: false },
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
         tabSize: 4,

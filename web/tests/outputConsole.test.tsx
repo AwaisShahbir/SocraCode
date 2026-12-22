@@ -16,6 +16,7 @@ describe('OutputConsole', () => {
           timed_out: false,
         }}
         isRunning={false}
+        onClear={vi.fn()}
         stdinValue=""
         onStdinChange={vi.fn()}
       />
@@ -36,6 +37,7 @@ describe('OutputConsole', () => {
           timed_out: false,
         }}
         isRunning={false}
+        onClear={vi.fn()}
         stdinValue=""
         onStdinChange={onStdinChange}
       />
@@ -46,5 +48,20 @@ describe('OutputConsole', () => {
       target: { value: '42\n' },
     });
     expect(onStdinChange).toHaveBeenCalledWith('42\n');
+  });
+
+  it('can clear the last result', () => {
+    const onClear = vi.fn();
+    render(
+      <OutputConsole
+        result={{ stdout: 'hello', stderr: '', exit_code: 0, duration_ms: 42, timed_out: false }}
+        isRunning={false}
+        onClear={onClear}
+        stdinValue=""
+        onStdinChange={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the output' }));
+    expect(onClear).toHaveBeenCalledTimes(1);
   });
 });

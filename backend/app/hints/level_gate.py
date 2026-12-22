@@ -183,7 +183,7 @@ class LevelGate:
                 f"How to compare with your {code_ctx.statement_role} on line {code_ctx.focus_line}:\n"
                 f"- Sub-bug pattern: {code_ctx.sub_bug.replace('_', ' ')}.\n"
                 "- Identify the matching structure shown in the worked example.\n"
-                "- Apply the same rule using your own variable names, then click Run Code."
+                "- Apply the same rule using your own variable names, then click Run."
             )
             hydrated_text = (
                 f"Worked Parallel Example: {example.title}\n\n"

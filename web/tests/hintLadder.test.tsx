@@ -15,7 +15,7 @@ const makeHint = (level: number, levelName: string, text: string): UnlockedHint 
   is_last_available_level: level >= 5,
 });
 
-const signedIn = { isSignedIn: true, hasProblem: true, onOpenAuth: vi.fn() };
+const signedIn = { isExpanded: false, onToggleExpanded: vi.fn(), isSignedIn: true, hasProblem: true, onOpenAuth: vi.fn() };
 
 describe('HintLadderPanel', () => {
   it('displays all five ladder levels with locked states when no attempt is active', () => {
@@ -131,6 +131,8 @@ describe('HintLadderPanel', () => {
     const onOpenAuth = vi.fn();
     render(
       <HintLadderPanel
+        isExpanded={false}
+        onToggleExpanded={vi.fn()}
         isSignedIn={false}
         hasProblem
         onOpenAuth={onOpenAuth}

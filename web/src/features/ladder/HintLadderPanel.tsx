@@ -1,9 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Copy, LoaderCircle, Lock, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, LoaderCircle, Lock, Maximize2, Minimize2, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
+import { useCopy } from '../../lib/useCopy';
 import type { UnlockedHint } from '../../types/runner';
 
 interface HintLadderPanelProps {
+  isExpanded: boolean;
+  onToggleExpanded: () => void;
   /** Hints need an account. */
   isSignedIn: boolean;
   /** The last run went wrong, so there is something to help with. */
@@ -21,24 +24,15 @@ interface HintLadderPanelProps {
 }
 
 const LEVELS = [
-  { level: 1, title: 'Guiding question' },
-  { level: 2, title: 'Concept' },
-  { level: 3, title: 'Location' },
-  { level: 4, title: 'Similar example' },
-  { level: 5, title: 'Full solution' },
+  { level: 1, title: 'Guiding question', about: 'A question that points your attention to the right part of the program.' },
+  { level: 2, title: 'Concept', about: 'The idea behind the mistake, explained in a few sentences.' },
+  { level: 3, title: 'Location', about: 'The line to look at, marked in your code.' },
+  { level: 4, title: 'Similar example', about: 'A small program with the same kind of mistake, and how it was corrected.' },
+  { level: 5, title: 'Full solution', about: 'Your program corrected, with what changed and why it works.' },
 ];
 
 const CodeBlock: React.FC<{ code: string; onApply?: (code: string) => void }> = ({ code, onApply }) => {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const { copied, copy } = useCopy();
   return (
     <div>
       <pre className="code-block" tabIndex={0}><code>{code}</code></pre>
@@ -46,7 +40,7 @@ const CodeBlock: React.FC<{ code: string; onApply?: (code: string) => void }> = 
         {onApply && (
           <button type="button" className="btn btn-small" onClick={() => onApply(code)}>Use this code in the editor</button>
         )}
-        <button type="button" className="btn btn-quiet btn-small" onClick={copy}>
+        <button type="button" className="btn btn-quiet btn-small" onClick={() => void copy(code)}>
           {copied ? <Check size={16} /> : <Copy size={16} />}
           {copied ? 'Copied' : 'Copy'}
         </button>
@@ -97,6 +91,8 @@ const HintBody: React.FC<{
 };
 
 export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
+  isExpanded,
+  onToggleExpanded,
   isSignedIn,
   hasProblem,
   unlockedHints,
@@ -135,9 +131,15 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
     <section className="panel panel-ladder" aria-label="Hint ladder">
       <div className="toolbar">
         <h2 className="ladder-title">Hint ladder</h2>
-        {isSignedIn && hasActiveAttempt && (
-          <span className="toolbar-end step-note">Level {currentLevel} of {maxLevelAllowed}</span>
-        )}
+        <div className="toolbar-end">
+          {isSignedIn && hasActiveAttempt && (
+            <span className="step-note">Level {currentLevel} of {maxLevelAllowed}</span>
+          )}
+          <button type="button" className="btn btn-small ladder-expand" aria-pressed={isExpanded} onClick={onToggleExpanded}>
+            {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            {isExpanded ? 'Shrink' : 'Expand'}
+          </button>
+        </div>
       </div>
 
       <div className="visually-hidden" aria-live="polite">
@@ -171,7 +173,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
         )}
 
         <ol className="ladder-list">
-          {LEVELS.map(({ level, title }) => {
+          {LEVELS.map(({ level, title, about }) => {
             const hint = unlockedHints.find((h) => h.level === level);
             const state = !hint ? 'locked' : level === currentLevel ? 'current' : 'done';
             const isOpen = Boolean(hint) && (toggled[hint!.hint_id] ?? state === 'current');
@@ -224,10 +226,13 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                     )}
                   </>
                 ) : (
-                  <div className="step-head">
-                    <span>{title}</span>
-                    <span className="step-note"><Lock size={14} aria-hidden="true" /> {lockReason(level)}</span>
-                  </div>
+                  <>
+                    <div className="step-head">
+                      <span>{title}</span>
+                      <span className="step-note"><Lock size={14} aria-hidden="true" /> {lockReason(level)}</span>
+                    </div>
+                    <p className="step-about">{about}</p>
+                  </>
                 )}
               </li>
             );

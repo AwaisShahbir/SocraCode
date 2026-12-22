@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
+import { CircleAlert, Check, CircleCheck, Copy, LoaderCircle, Trash2 } from 'lucide-react';
+import { useCopy } from '../../lib/useCopy';
 import type { RunResult } from '../../types/runner';
 
 type Tab = 'output' | 'errors' | 'input';
@@ -7,6 +8,7 @@ type Tab = 'output' | 'errors' | 'input';
 interface OutputConsoleProps {
   result: RunResult | null;
   isRunning: boolean;
+  onClear: () => void;
   stdinValue: string;
   onStdinChange: (value: string) => void;
   /** Undefined hides the field (checking the output is available for Python). */
@@ -17,6 +19,7 @@ interface OutputConsoleProps {
 export const OutputConsole: React.FC<OutputConsoleProps> = ({
   result,
   isRunning,
+  onClear,
   stdinValue,
   onStdinChange,
   expectedValue,
@@ -27,6 +30,9 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   const failed = Boolean(result && (result.exit_code !== 0 || result.timed_out));
   const usual: Tab = failed && result?.stderr ? 'errors' : 'output';
   const tab = chosen && chosen.forResult === result ? chosen.tab : usual;
+
+  const { copied, copy } = useCopy();
+  const shownText = tab === 'output' ? result?.stdout : tab === 'errors' ? result?.stderr : '';
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'output', label: 'Output' },
@@ -72,6 +78,16 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
                 {result.timed_out ? 'Stopped: took too long' : failed ? 'Ended with an error' : `Finished in ${(result.duration_ms / 1000).toFixed(2)} s`}
               </span>
             )
+          )}
+          {shownText && !isRunning && (
+            <button type="button" className="btn btn-quiet btn-small" aria-label="Copy this text" title="Copy this text" onClick={() => void copy(shownText)}>
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+            </button>
+          )}
+          {result && !isRunning && (
+            <button type="button" className="btn btn-quiet btn-small" aria-label="Clear the output" title="Clear the output" onClick={onClear}>
+              <Trash2 size={16} />
+            </button>
           )}
         </div>
       </div>

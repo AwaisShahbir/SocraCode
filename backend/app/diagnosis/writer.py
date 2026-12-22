@@ -63,7 +63,7 @@ def write_example(d: Diagnosis, code: str, language: str) -> Optional[dict]:
             f"{example.note}\n\nNow compare it with your program:\n"
             f"- Find the line that differs between the two versions.\n"
             f"- Find the line in your code that plays the same role (start at line {d.line}).\n"
-            f"- Make the matching change with your own names, then click Run Code."
+            f"- Make the matching change with your own names, then click Run."
         ),
     }
 

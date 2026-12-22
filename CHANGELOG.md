@@ -7,7 +7,9 @@ The format is based on Keep a Changelog.
 
 ### Changed
 - Hints, attempts and progress need an account, in the web app and the extension. Writing and running code does not. Students can only reach their own attempts.
-- New practice screen: the hint ladder is visible next to the code instead of below the fold. After signing in, help continues with the last failed run.
+- New practice screen: the hint ladder has its own full-height column next to the code, can be expanded or resized by dragging, and remembers its width. The output sits below the code. After signing in, help continues with the last failed run.
+- The practice page scrolls. Below the workspace: example programs with one mistake each, common questions and keyboard shortcuts. "Practise this" in My progress opens a matching example.
+- Editor: save a copy, copy the code, change the text size. Output: copy and clear. Each locked hint level says what it will give.
 - Plain wording, larger text and buttons, one accent colour, undo for replaced code, a draft per language, and accessible dialogs, tabs and forms.
 
 ### Fixed

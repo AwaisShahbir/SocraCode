@@ -1,11 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CircleAlert, CircleCheck, FolderOpen, LoaderCircle, Play, RotateCcw } from 'lucide-react';
+import { AArrowDown, AArrowUp, BookOpen, Check, CircleAlert, CircleCheck, Copy, Download, FolderOpen, LoaderCircle, Play, RotateCcw } from 'lucide-react';
+import { useLadderWidth } from './lib/ladderWidth';
 import { useTheme } from './lib/theme';
+import { useCopy } from './lib/useCopy';
 import { detectLanguageMismatch } from './lib/languageDetect';
 import { describeEnvironmentProblem, sameOutput } from './lib/runChecks';
 import { Dialog } from './components/Dialog';
+import { PanelDivider } from './components/PanelDivider';
 import { Header, type AppView } from './components/Header';
 import { CodeEditor, type LineHighlight } from './features/editor/CodeEditor';
+import { EXAMPLES, type PracticeExample } from './features/practice/examples';
+import { PracticeGuide } from './features/practice/PracticeGuide';
 import { OutputConsole } from './features/output/OutputConsole';
 import { HintLadderPanel } from './features/ladder/HintLadderPanel';
 import { AuthModal } from './features/auth/AuthModal';
@@ -42,6 +47,8 @@ interface EditorContent {
   language: SupportedLanguage;
   code: string;
   fileName: string | null;
+  /** Correct output that belongs to this program. */
+  expected?: string;
 }
 
 /** A run that went wrong, kept so it can be analysed (also later, once the student signs in). */
@@ -49,6 +56,8 @@ interface FailedProgram {
   request: Parameters<typeof createAttempt>[0];
   key: string;
 }
+
+const FONT_SIZES = [12, 14, 16, 18, 20, 24];
 
 const START: Status = { text: 'Write, paste or open a program, then run it.', kind: 'info' };
 
@@ -89,6 +98,16 @@ export const App: React.FC = () => {
   const [highlight, setHighlight] = useState<LineHighlight | null>(null);
   const [showReflection, setShowReflection] = useState(false);
   const [reflection, setReflection] = useState('');
+  const ladder = useLadderWidth();
+  const { copied, copy } = useCopy();
+  const [fontSize, setFontSize] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem('socracode_font_size'));
+      return FONT_SIZES.includes(saved) ? saved : 14;
+    } catch {
+      return 14;
+    }
+  });
 
   const clearAttempt = useCallback(() => {
     setActiveAttempt(null);
@@ -114,6 +133,12 @@ export const App: React.FC = () => {
     return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
   }, [clearAttempt]);
 
+  // Every page starts at its top.
+  useEffect(() => {
+    // In braces: newer browsers return a promise here, which React would take for a clean-up function.
+    window.scrollTo(0, 0);
+  }, [activeView]);
+
   const openAuth = (authMode: 'login' | 'register', reason: string | null = null) => setAuth({ mode: authMode, reason });
 
   const closeTour = () => {
@@ -125,10 +150,25 @@ export const App: React.FC = () => {
     }
   };
 
+  const changeFontSize = (step: 1 | -1) => {
+    const next = FONT_SIZES[FONT_SIZES.indexOf(fontSize) + step];
+    if (!next) return;
+    setFontSize(next);
+    try {
+      localStorage.setItem('socracode_font_size', String(next));
+    } catch {
+      // Private browsing: the size is not remembered.
+    }
+  };
+
+  const current = (): EditorContent => ({ language, code, fileName, expected: expectedText });
+
   const showProgram = (next: EditorContent, message: string) => {
     setLanguage(next.language);
     setCode(next.code);
     setFileName(next.fileName);
+    // An expected output belongs to one program, so it never carries over to the next.
+    setExpectedText(next.expected ?? '');
     setRunResult(null);
     setFailedProgram(null);
     clearAttempt();
@@ -137,13 +177,13 @@ export const App: React.FC = () => {
 
   /** Replace the editor content, but let the student take it back. */
   const replaceProgram = (next: EditorContent, message: string) => {
-    setUndo(code.trim() && code !== next.code ? { language, code, fileName } : null);
+    setUndo(code.trim() && code !== next.code ? current() : null);
     showProgram(next, message);
   };
 
   const handleLanguageChange = (next: SupportedLanguage) => {
     // Each language keeps its own draft, so switching never loses work.
-    if (!activeAssignment) drafts.current[language] = { language, code, fileName };
+    if (!activeAssignment) drafts.current[language] = current();
     setActiveAssignment(null);
     setUndo(null);
     showProgram(drafts.current[next] ?? { language: next, code: '', fileName: null }, `Language set to ${LANGUAGES[next].label}.`);
@@ -170,9 +210,38 @@ export const App: React.FC = () => {
     );
   };
 
+  const handleOpenExample = (example: PracticeExample) => {
+    setActiveAssignment(null);
+    replaceProgram(
+      { language: example.language, code: example.code, fileName: null, expected: example.expected },
+      `Opened "${example.title}". Run it to see what happens.`
+    );
+    window.scrollTo({ top: 0 });
+    document.getElementById('run-code-button')?.focus({ preventScroll: true });
+  };
+
+  const showExamples = () => {
+    const section = document.getElementById('examples');
+    section?.scrollIntoView();
+    section?.focus({ preventScroll: true });
+  };
+
+  const handleSaveFile = () => {
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = shownFile;
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus({ text: `Saved a copy as ${shownFile}.`, kind: 'info' });
+  };
+
   const handlePracticeCategory = (category: string) => {
     setActiveView('practice');
-    setStatus({ text: `Write or open a program to practise: ${category.replace(/_/g, ' ')}.`, kind: 'info' });
+    const example =
+      EXAMPLES.find((e) => e.category === category && e.language === language) ?? EXAMPLES.find((e) => e.category === category);
+    if (example) handleOpenExample(example);
+    else setStatus({ text: `Write or open a program to practise: ${category.replace(/_/g, ' ')}.`, kind: 'info' });
   };
 
   const handleClear = () => {
@@ -407,115 +476,155 @@ export const App: React.FC = () => {
       )}
 
       {/* Hidden instead of removed, so the program is still there when the student comes back. */}
-      <main id={activeView === 'practice' ? 'main-content' : undefined} className="workspace" hidden={activeView !== 'practice'}>
+      <main id={activeView === 'practice' ? 'main-content' : undefined} hidden={activeView !== 'practice'}>
         <h1 className="visually-hidden">Practice</h1>
-        <section className="workspace-editor" aria-label="Code">
-          {activeAssignment && (
-            <div className="brief">
-              <div className="brief-head">
-                <strong>{activeAssignment.title}</strong>
-                <button type="button" className="btn btn-small" onClick={() => handleLanguageChange(language)}>
-                  Close assignment
-                </button>
+        <div className="workspace" style={{ '--ladder-width': `${ladder.width}%` } as React.CSSProperties}>
+          <section className="workspace-editor" aria-label="Code">
+            {activeAssignment && (
+              <div className="brief">
+                <div className="brief-head">
+                  <strong>{activeAssignment.title}</strong>
+                  <button type="button" className="btn btn-small" onClick={() => handleLanguageChange(language)}>
+                    Close assignment
+                  </button>
+                </div>
+                <p>{activeAssignment.description}</p>
+                {activeAssignment.constraints && <p>Rules: {activeAssignment.constraints}</p>}
               </div>
-              <p>{activeAssignment.description}</p>
-              {activeAssignment.constraints && <p>Rules: {activeAssignment.constraints}</p>}
+            )}
+            <div className="toolbar">
+              <label>
+                <span className="visually-hidden">Programming language</span>
+                <select
+                  className="select"
+                  value={language}
+                  disabled={Boolean(activeAssignment)}
+                  onChange={(e) => handleLanguageChange(e.target.value as SupportedLanguage)}
+                >
+                  {Object.entries(LANGUAGES).map(([id, item]) => (
+                    <option key={id} value={id}>{item.label}</option>
+                  ))}
+                </select>
+              </label>
+              <span className="file-name">{shownFile}</span>
+              <div className="toolbar-end">
+                <button type="button" className="btn btn-quiet btn-small" title="Examples" onClick={showExamples}>
+                  <BookOpen size={16} /> <span className="tool-label">Examples</span>
+                </button>
+                <button type="button" className="btn btn-quiet btn-small" title="Open file" onClick={() => fileInputRef.current?.click()}>
+                  <FolderOpen size={16} /> <span className="tool-label">Open file</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".py,.java,.cpp,.cc,.cxx,.txt"
+                  onChange={handleOpenFile}
+                  hidden
+                  aria-label="Open a program file"
+                />
+                <button type="button" className="btn btn-quiet btn-small" title="Save a copy" onClick={handleSaveFile} disabled={!code}>
+                  <Download size={16} /> <span className="tool-label">Save</span>
+                </button>
+                <button type="button" className="btn btn-quiet btn-small" title="Copy the code" onClick={() => void copy(code)} disabled={!code}>
+                  {copied ? <Check size={16} /> : <Copy size={16} />} <span className="tool-label">{copied ? 'Copied' : 'Copy'}</span>
+                </button>
+                <button type="button" className="btn btn-quiet btn-small" title={activeAssignment ? 'Reset' : 'Clear'} onClick={handleClear}>
+                  <RotateCcw size={16} /> <span className="tool-label">{activeAssignment ? 'Reset' : 'Clear'}</span>
+                </button>
+                <div className="text-size" role="group" aria-label="Text size in the editor">
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-small"
+                    aria-label="Smaller text"
+                    title="Smaller text"
+                    disabled={fontSize === FONT_SIZES[0]}
+                    onClick={() => changeFontSize(-1)}
+                  >
+                    <AArrowDown size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-small"
+                    aria-label="Larger text"
+                    title="Larger text"
+                    disabled={fontSize === FONT_SIZES[FONT_SIZES.length - 1]}
+                    onClick={() => changeFontSize(1)}
+                  >
+                    <AArrowUp size={18} />
+                  </button>
+                </div>
+              </div>
             </div>
-          )}
-          <div className="toolbar">
-            <label>
-              <span className="visually-hidden">Programming language</span>
-              <select
-                className="select"
-                value={language}
-                disabled={Boolean(activeAssignment)}
-                onChange={(e) => handleLanguageChange(e.target.value as SupportedLanguage)}
-              >
-                {Object.entries(LANGUAGES).map(([id, item]) => (
-                  <option key={id} value={id}>{item.label}</option>
-                ))}
-              </select>
-            </label>
-            <span className="file-name">{shownFile}</span>
-            <div className="toolbar-end">
-              <button type="button" className="btn btn-quiet btn-small" onClick={() => fileInputRef.current?.click()}>
-                <FolderOpen size={16} /> Open file
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".py,.java,.cpp,.cc,.cxx,.txt"
-                onChange={handleOpenFile}
-                hidden
-                aria-label="Open a program file"
-              />
-              <button type="button" className="btn btn-quiet btn-small" onClick={handleClear}>
-                <RotateCcw size={16} /> {activeAssignment ? 'Reset' : 'Clear'}
-              </button>
-            </div>
-          </div>
 
-          <div className="editor-area">
-            <CodeEditor
-              code={code}
-              onChange={setCode}
-              resolvedTheme={resolvedTheme}
-              language={language}
-              onRunShortcut={() => void handleRun()}
-              highlight={highlight}
+            <div className="editor-area">
+              <CodeEditor
+                code={code}
+                onChange={setCode}
+                resolvedTheme={resolvedTheme}
+                language={language}
+                onRunShortcut={() => void handleRun()}
+                highlight={highlight}
+                fontSize={fontSize}
+              />
+            </div>
+
+            <div className="action-bar">
+              <button
+                id="run-code-button"
+                type="button"
+                className="btn btn-primary btn-large"
+                onClick={() => void handleRun()}
+                disabled={isRunning}
+                title="Ctrl + Enter"
+              >
+                <Play size={16} fill="currentColor" /> {isRunning ? 'Running' : 'Run'}
+              </button>
+              <div className="status" data-kind={status.kind} role="status">
+                {status.kind === 'busy' && <LoaderCircle size={16} className="spin" />}
+                {status.kind === 'success' && <CircleCheck size={16} />}
+                {status.kind === 'error' && <CircleAlert size={16} />}
+                <span>{status.text}</span>
+                {undo && <button type="button" className="link-btn" onClick={handleUndo}>Undo</button>}
+              </div>
+            </div>
+            <OutputConsole
+              result={runResult}
+              onClear={() => setRunResult(null)}
+              isRunning={isRunning}
+              stdinValue={stdinText}
+              onStdinChange={setStdinText}
+              expectedValue={language === 'python' ? expectedText : undefined}
+              onExpectedChange={setExpectedText}
+            />
+          </section>
+
+          <PanelDivider width={ladder.width} onResize={ladder.resize} />
+
+          <div className="workspace-side">
+            <HintLadderPanel
+              isExpanded={ladder.isExpanded}
+              onToggleExpanded={ladder.toggleExpanded}
+              isSignedIn={Boolean(user) || isCheckingUser}
+              hasProblem={Boolean(failedProgram)}
+              unlockedHints={hints}
+              currentLevel={activeAttempt?.current_level ?? 0}
+              maxLevelAllowed={activeAttempt?.max_level_allowed ?? activeAssignment?.max_level_allowed ?? 5}
+              hasActiveAttempt={Boolean(activeAttempt)}
+              isLoadingHint={isLoadingHint}
+              onGetNextHint={() => void handleGetNextHint()}
+              onOpenAuth={(authMode) => openAuth(authMode, failedProgram ? 'Your code stays in the editor while you sign in.' : null)}
+              onSelectLine={(line) => setHighlight({ line, focus: true })}
+              onApplySolution={(fixed) => {
+                setUndo(current());
+                setCode(fixed);
+                setHighlight(null);
+                setStatus({ text: 'The solution is in the editor. Run it to check.', kind: 'info' });
+              }}
+              onFeedback={(hintId, helpful) => void sendHintFeedback(hintId, helpful)}
             />
           </div>
-
-          <div className="action-bar">
-            <button
-              id="run-code-button"
-              type="button"
-              className="btn btn-primary btn-large"
-              onClick={() => void handleRun()}
-              disabled={isRunning}
-              title="Ctrl + Enter"
-            >
-              <Play size={16} fill="currentColor" /> {isRunning ? 'Running' : 'Run'}
-            </button>
-            <div className="status" data-kind={status.kind} role="status">
-              {status.kind === 'busy' && <LoaderCircle size={16} className="spin" />}
-              {status.kind === 'success' && <CircleCheck size={16} />}
-              {status.kind === 'error' && <CircleAlert size={16} />}
-              <span>{status.text}</span>
-              {undo && <button type="button" className="link-btn" onClick={handleUndo}>Undo</button>}
-            </div>
-          </div>
-        </section>
-
-        <div className="workspace-side">
-          <OutputConsole
-            result={runResult}
-            isRunning={isRunning}
-            stdinValue={stdinText}
-            onStdinChange={setStdinText}
-            expectedValue={language === 'python' ? expectedText : undefined}
-            onExpectedChange={setExpectedText}
-          />
-          <HintLadderPanel
-            isSignedIn={Boolean(user) || isCheckingUser}
-            hasProblem={Boolean(failedProgram)}
-            unlockedHints={hints}
-            currentLevel={activeAttempt?.current_level ?? 0}
-            maxLevelAllowed={activeAttempt?.max_level_allowed ?? activeAssignment?.max_level_allowed ?? 5}
-            hasActiveAttempt={Boolean(activeAttempt)}
-            isLoadingHint={isLoadingHint}
-            onGetNextHint={() => void handleGetNextHint()}
-            onOpenAuth={(authMode) => openAuth(authMode, failedProgram ? 'Your code stays in the editor while you sign in.' : null)}
-            onSelectLine={(line) => setHighlight({ line, focus: true })}
-            onApplySolution={(fixed) => {
-              setUndo({ language, code, fileName });
-              setCode(fixed);
-              setHighlight(null);
-              setStatus({ text: 'The solution is in the editor. Run it to check.', kind: 'info' });
-            }}
-            onFeedback={(hintId, helpful) => void sendHintFeedback(hintId, helpful)}
-          />
         </div>
+        <PracticeGuide language={language} onOpenExample={handleOpenExample} onOpenTour={() => setTourOpen(true)} />
       </main>
 
       {auth && (

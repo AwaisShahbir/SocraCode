@@ -1,7 +1,7 @@
 """
 Collects real values from a failing Python program.
 
-The student's program is re-run inside the SAME runner used by "Run Code" (local or Docker),
+The student's program is re-run inside the SAME runner used by "Run" (local or Docker),
 wrapped in a small harness. When it crashes, the harness reports the values of the variables
 and of the simple expressions on the failing line, so a hint can say "`i` was 3".
 """
