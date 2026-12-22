@@ -109,3 +109,15 @@ def retrieve_worked_example(
     language: str = "python",
 ) -> WorkedExample:
     return _default_retriever.retrieve(category, student_code, error_text, language=language)
+
+
+def most_similar(query: str, documents: List[str]) -> int:
+    """Index of the document closest to the query (own TF-IDF, no ML library needed)."""
+    doc_freq = Counter(tok for doc in documents for tok in set(_tokenize(doc)))
+    idf = {tok: math.log((1 + len(documents)) / (1 + df)) + 1.0 for tok, df in doc_freq.items()}
+    wanted = _compute_tfidf_vector(query, idf)
+    scores = [
+        sum(v * wanted.get(tok, 0.0) for tok, v in _compute_tfidf_vector(doc, idf).items())
+        for doc in documents
+    ]
+    return scores.index(max(scores))

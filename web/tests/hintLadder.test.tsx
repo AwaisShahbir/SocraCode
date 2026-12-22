@@ -116,7 +116,7 @@ describe('HintLadderPanel', () => {
       />
     );
 
-    expect(screen.getByText(/Option 1: Automated Verified Fix/i)).toBeTruthy();
+    expect(screen.getByText(/Option 1: Corrected program/i)).toBeTruthy();
     expect(screen.getByText(/Option 2: Teacher Provided Solution/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Apply Teacher Solution/i })).toBeTruthy();
   });

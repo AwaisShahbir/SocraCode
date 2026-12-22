@@ -62,6 +62,8 @@ export function activate(context: vscode.ExtensionContext): void {
     getGuestId: () => getOrCreateGuestId(context),
   });
 
+  // Which program the current attempt was analysed for, so an edited file is analysed again.
+  let analysed: { attemptId: string; file: string; code: string } | undefined;
   let lastSupportedEditor: vscode.TextEditor | undefined = vscode.window.activeTextEditor;
   const pickTargetEditor = (): { editor: vscode.TextEditor; language: SupportedLanguage } | null => {
     const candidates = [vscode.window.activeTextEditor, lastSupportedEditor];
@@ -188,12 +190,37 @@ export function activate(context: vscode.ExtensionContext): void {
     );
 
     try {
+      const file = editor.document.uri.toString();
+      const before = sidebar?.getState();
+      const previous =
+        before?.attempt && before.status !== 'resolved' && analysed?.file === file && analysed.attemptId === before.attempt.id
+          ? before.attempt
+          : undefined;
       const attempt = await apiClient.createAttempt({
         language,
         code,
         errorText,
         timedOut: runResult.timed_out,
+        previousAttemptId: previous?.id,
       });
+      analysed = { attemptId: attempt.id, file, code };
+      if (previous && attempt.id === previous.id) {
+        // Same mistake after an edit: keep the hints. Level 5 still needs its own confirmation.
+        const mayAdvance = attempt.current_level < Math.min(4, attempt.max_level_allowed);
+        const next = mayAdvance ? await apiClient.requestNextHint(attempt.id) : undefined;
+        sidebar?.setState(
+          buildBaseState({
+            status: 'active',
+            statusMessage: next
+              ? `Same mistake, analysed again with your current code. Unlocked Level ${next.level}: ${next.level_name}.`
+              : 'Same mistake, analysed again with your current code.',
+            lastRun: runResult,
+            attempt: next ? { ...attempt, current_level: next.level } : attempt,
+            hints: next ? [...(before?.hints ?? []), next] : before?.hints ?? [],
+          })
+        );
+        return;
+      }
       const firstHint = await apiClient.requestNextHint(attempt.id);
       attempt.current_level = firstHint.level;
       sidebar?.setState(
@@ -227,6 +254,17 @@ export function activate(context: vscode.ExtensionContext): void {
     const current = sidebar?.getState();
     const attempt = current?.attempt;
     if (!attempt || current?.status === 'resolved') {
+      await handleHelpMe();
+      return;
+    }
+
+    const target = pickTargetEditor();
+    if (
+      target &&
+      analysed?.attemptId === attempt.id &&
+      analysed.file === target.editor.document.uri.toString() &&
+      analysed.code !== target.editor.document.getText()
+    ) {
       await handleHelpMe();
       return;
     }

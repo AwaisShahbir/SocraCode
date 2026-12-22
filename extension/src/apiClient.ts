@@ -138,6 +138,7 @@ export class SocraCodeApiClient {
     errorText: string;
     timedOut: boolean;
     assignmentId?: string;
+    previousAttemptId?: string;
   }): Promise<Attempt> {
     const token = await this.tokenStore.getToken();
     const payload = buildPrivacySafeAttemptPayload({
@@ -148,7 +149,11 @@ export class SocraCodeApiClient {
       guestOrUserId: token ? undefined : this.getGuestId(),
       assignmentId: params.assignmentId,
     });
-    return this.requestJson<Attempt>('/attempts', {
+    // An edited program with the same mistake keeps its hint level; the backend decides.
+    const path = params.previousAttemptId
+      ? `/attempts/${encodeURIComponent(params.previousAttemptId)}/code`
+      : '/attempts';
+    return this.requestJson<Attempt>(path, {
       method: 'POST',
       body: payload,
     });

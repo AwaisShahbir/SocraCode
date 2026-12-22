@@ -35,4 +35,22 @@ Synthetic buggy programs are synthesized across **Python, Java, and C++** coveri
 3. **Data Splitting & Held-Out Evaluation**:
    - **Training / Validation Set**: 2,400 balanced synthetic samples (80/20 split in `ml/scripts/train.py`).
    - **Held-out Test Set (`ml/data/heldout/heldout_cases.json`)**: 24 hand-crafted course-style snippets (8 categories x 3 languages) never used in training.
+   - **Known limit**: only 372 of the 2,400 samples are unique, and 446 of the 480 test samples also appear in the training part. The reported 100% synthetic accuracy therefore does not show how the classifier does on new programs. The exact diagnosis in `backend/app/diagnosis/` is used first.
    - **Metrics (`ml/data/generated/model_metrics.json`)**: Reports synthetic test accuracy, macro precision/recall/F1, 8x8 confusion matrix, and held-out accuracy for both the scratch PyTorch NN and Scikit-learn Random Forest baseline.
+
+---
+
+## Repair ranker (`ml/scripts/train_ranker.py`)
+
+Our own small network (one hidden layer of 32, trained from scratch) that orders possible one-line repairs for Python programs that print the wrong result.
+
+- **Data**: 60 correct beginner programs in `ml/data/programs/python_programs.py`, broken in 552 ways. Each broken version has about 18 possible edits, one of which is right.
+- **Evaluation**: 5-fold cross-validation grouped by program, so test programs are never seen in training.
+
+| Right edit ranked | Our network | Logistic regression | Random order |
+|---|---|---|---|
+| First | 50% | 44% | 8% |
+| In the first 3 | 73% | 69% | 22% |
+| In the first 5 | 82% | 80% | 35% |
+
+The ranking only decides which edits are tried first. An edit is used only if running it prints the expected output. The programs and mistakes are synthetic, so real student programs may score lower.

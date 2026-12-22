@@ -6,6 +6,8 @@ from app.categories import BugCategory
 from app.hints.context_analyzer import analyze_code_context, format_code_aware_addon
 from app.hints.templates import get_template
 from app.db.repository import AssignmentRepository, AttemptRepository
+from app.diagnosis import MISTAKES, diagnose, make_failure, repair
+from app.diagnosis.writer import reveals_fix, write_example, write_level, write_no_solution, write_solution
 from app.parser import parse_error
 from app.retrieval.tfidf_matcher import retrieve_worked_example
 from app.rules import match_rules
@@ -109,6 +111,11 @@ class LevelGate:
         teacher_solution_note = None
 
         language = attempt.get("language", "python")
+        # The exact mistake in the student's own code. None means there is no clear evidence,
+        # and the general templates below are used instead.
+        diagnosis = diagnose(make_failure(attempt))
+        if diagnosis:
+            category = MISTAKES[diagnosis.mistake].category
         error_text = attempt.get("error_text", "")
         parsed = parse_error(language, attempt["code"], error_text)
         rule_match = match_rules(language, attempt["code"], parsed)
@@ -129,7 +136,20 @@ class LevelGate:
 
         template_id = f"{language}_{category.value}_lvl{target_level}"
 
-        if target_level <= 3:
+        specific = write_level(target_level, diagnosis, language) if diagnosis and target_level <= 3 else None
+        if specific and diagnosis and reveals_fix(specific, diagnosis, attempt["code"], language):
+            specific = None  # leak check: never show a level 1-3 hint that contains the correction
+        own_example = write_example(diagnosis, attempt["code"], language) if diagnosis and target_level == 4 else None
+
+        if specific and diagnosis:
+            hydrated_text = specific
+            template_id = f"{language}_{diagnosis.mistake}_lvl{target_level}"
+        elif own_example and diagnosis:
+            example_code = own_example["code"]
+            explanation = own_example["explanation"]
+            hydrated_text = own_example["text"]
+            template_id = f"{language}_{diagnosis.mistake}_lvl4"
+        elif target_level <= 3:
             if target_level == 1 and float(attempt.get("confidence", 1.0)) < LOW_CONFIDENCE_THRESHOLD:
                 # Constraint 8: Low-confidence fallback returns a generic guiding question instead of guessing
                 hydrated_text = GENERIC_LOW_CONFIDENCE_NUDGE
@@ -172,44 +192,47 @@ class LevelGate:
                 f"Pattern Note: {example.explanation}"
             )
         elif target_level == 5:
-            # Level 5: Option A (Automated AST/compiler-verified fix) + Option B (Teacher reference solution)
-            context = dict(rule_match.context)
-            context["undefined_name"] = extracted_undefined
-            context.setdefault("suggested_name", None)
-            context["error_text"] = error_text
-
-            fix_result = self.fixer.generate_fix(
-                code=attempt["code"],
-                category=category,
-                buggy_line=attempt["buggy_line"],
-                context=context,
-                language=language,
-            )
-
-            if fix_result.can_fix and fix_result.fixed_code:
-                solution_code = fix_result.fixed_code
-                explanation = (
-                    f"{fix_result.explanation}\n\n"
-                    "Verification step: Apply the fix, click Run Code, and test with at least one edge case "
-                    "(such as 0, negative input, or an empty collection) before saving your reflection."
-                )
-                diff_summary = fix_result.diff_summary
-                hydrated_text = (
-                    f"Full Solution & Explanation:\n\n"
-                    f"{fix_result.diff_summary}\n\n"
-                    f"{fix_result.fixed_code}\n\n"
-                    f"Why this fix works:\n{explanation}"
-                )
+            # Level 5: Option A (corrected program that was run or compiled) + Option B (Teacher reference solution)
+            repaired = repair(make_failure(attempt)) if diagnosis else None
+            if diagnosis and repaired and repaired.code:
+                solution_code = repaired.code
+                diff_summary = "\n".join(repaired.summaries)
+                explanation = write_solution(diagnosis, repaired, language)
+                hydrated_text = f"Full Solution:\n{diff_summary}"
+                template_id = f"{language}_{diagnosis.mistake}_lvl5"
             else:
-                hydrated_text = (
-                    "SocraCode can't verify a full fix for this bug with certainty. "
-                    "Review the worked example in Level 4 or consult your instructor.\n\n"
-                    "Manual Debugging Checklist:\n"
-                    f"- Re-read line {attempt['buggy_line']} and the line right above it.\n"
-                    f"- Compare your code structure against the Level 4 {category.value.replace('_', ' ')} example.\n"
-                    "- Test with a minimal input and inspect stdout/stderr step by step."
-                )
-                explanation = hydrated_text
+                fix_result = None
+                if diagnosis is None:
+                    context = dict(rule_match.context)
+                    context["undefined_name"] = extracted_undefined
+                    context.setdefault("suggested_name", None)
+                    context["error_text"] = error_text
+                    fix_result = self.fixer.generate_fix(
+                        code=attempt["code"],
+                        category=category,
+                        buggy_line=attempt["buggy_line"],
+                        context=context,
+                        language=language,
+                    )
+                if fix_result and fix_result.can_fix and fix_result.fixed_code:
+                    solution_code = fix_result.fixed_code
+                    diff_summary = fix_result.diff_summary
+                    explanation = (
+                        f"{fix_result.explanation}\n\n"
+                        "How it was checked: only the structure of the program was checked. It was not run, so run it yourself."
+                    )
+                    hydrated_text = f"Full Solution:\n{fix_result.diff_summary}"
+                elif diagnosis:
+                    explanation = hydrated_text = write_no_solution(diagnosis, language)
+                else:
+                    explanation = hydrated_text = (
+                        "SocraCode can't verify a full fix for this bug with certainty. "
+                        "Review the worked example in Level 4 or consult your instructor.\n\n"
+                        "Manual Debugging Checklist:\n"
+                        f"- Re-read line {attempt['buggy_line']} and the line right above it.\n"
+                        f"- Compare your code structure against the Level 4 {category.value.replace('_', ' ')} example.\n"
+                        "- Test with a minimal input and inspect stdout/stderr step by step."
+                    )
 
             # Option B: Teacher-provided reference solution (only when assignment explicitly allows Level 5)
             assignment_id = attempt.get("assignment_id")

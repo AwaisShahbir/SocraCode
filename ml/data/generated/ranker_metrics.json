@@ -1,0 +1,33 @@
+{
+  "network": {
+    "top1": 0.499,
+    "top3": 0.728,
+    "top5": 0.823
+  },
+  "logistic_regression": {
+    "top1": 0.441,
+    "top3": 0.693,
+    "top5": 0.798
+  },
+  "random_order": {
+    "top1": 0.081,
+    "top3": 0.221,
+    "top5": 0.353
+  },
+  "network_by_mistake_top3": {
+    "boundary_comparison": 0.759,
+    "flipped_comparison": 0.81,
+    "flipped_logic": 1.0,
+    "overwrites_total": 0.857,
+    "range_limits": 0.75,
+    "reset_in_loop": 1.0,
+    "return_in_loop": 1.0,
+    "wrong_arithmetic": 0.517,
+    "wrong_start_value": 0.826,
+    "wrong_variable": 0.691
+  },
+  "method": "5-fold cross-validation grouped by program; test programs are never used for training",
+  "programs": 60,
+  "broken_versions": 552,
+  "average_number_of_possible_edits": 18.4
+}

@@ -133,3 +133,25 @@ test('requestNextHint throws helpful ApiClientError on unreachable server', asyn
     (err: unknown) => err instanceof ApiClientError && /Your code stays on your machine/i.test(err.message)
   );
 });
+
+test('createAttempt sends an edited program to the existing attempt', async () => {
+  const urls: string[] = [];
+  const client = new SocraCodeApiClient({
+    getBaseUrl: () => 'http://127.0.0.1:8000',
+    tokenStore: createMemoryTokenStore(),
+    getGuestId: () => 'guest-ext-abc',
+    fetchImpl: (async (input: string | URL | Request) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify({ id: 'att-1', current_level: 2 }), { status: 200 });
+    }) as typeof fetch,
+  });
+  const attempt = await client.createAttempt({
+    language: 'python',
+    code: 'print(totl)',
+    errorText: "NameError: name 'totl' is not defined",
+    timedOut: false,
+    previousAttemptId: 'att-1',
+  });
+  assert.equal(attempt.current_level, 2);
+  assert.deepEqual(urls, ['http://127.0.0.1:8000/attempts/att-1/code']);
+});

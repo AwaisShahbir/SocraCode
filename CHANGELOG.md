@@ -3,6 +3,19 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Unreleased] - Hints from the student's current code - 2026-12-22
+
+### Added
+- `backend/app/diagnosis/`: finds the exact mistake (70 kinds) and builds levels 1-5 from the student's own names, lines and values.
+- Level 4 shows a similar program with the mistake and corrected. Level 5 shows the full corrected program and how it was checked, or says that no certain fix exists.
+- Hints for Python programs that run but print the wrong result, using the optional expected output.
+- `POST /attempts/{id}/code`, used by the web app and extension, so hints follow edits without losing the hint level.
+- Repair ranker trained from scratch (`ml/scripts/train_ranker.py`), measured on unseen programs.
+
+### Changed
+- `attempts` table: new `stdin` and `expected_output` columns, added to existing databases on start.
+- Problems that are not the student's mistake (no input given, blocked or missing compiler, server down) no longer start the hint ladder.
+
 ## [Step 6] - Weeks 12-13: VS Code Extension Thin Client - 2026-12-03
 
 ### Added

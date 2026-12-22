@@ -349,9 +349,15 @@ class LocalSubprocessRunner(CodeRunner):
             )
         except Exception as exc:
             duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            reason = str(exc)
+            if getattr(exc, "winerror", None) == 4551:
+                reason = (
+                    "Windows Application Control blocked the compiled program, so it could not run on this computer. "
+                    "This is not a mistake in your code. Start the backend with RUNNER_TYPE=docker to run C++ in the sandbox."
+                )
             return RunResult(
                 stdout="",
-                stderr=f"Internal runner error: {str(exc)}",
+                stderr=f"Internal runner error: {reason}",
                 exit_code=-1,
                 duration_ms=duration_ms,
                 timed_out=False,

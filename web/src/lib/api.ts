@@ -138,14 +138,38 @@ export async function createAttempt(params: {
   timed_out?: boolean;
   assignment_id?: string | null;
   user_id?: string | null;
+  stdin?: string | null;
+  expected_output?: string | null;
 }): Promise<Attempt | null> {
+  return sendProgram('/attempts', params);
+}
+
+/**
+ * The student edited the program and it still fails. The backend keeps the hint level when the
+ * mistake is the same, and starts a new attempt when it is a different one.
+ */
+export async function updateAttemptCode(
+  attemptId: string,
+  params: Parameters<typeof createAttempt>[0]
+): Promise<Attempt | null> {
+  try {
+    return await sendProgram(`/attempts/${safePathSegment(attemptId, 'attemptId')}/code`, params);
+  } catch {
+    return null;
+  }
+}
+
+async function sendProgram(
+  path: string,
+  params: Parameters<typeof createAttempt>[0]
+): Promise<Attempt | null> {
   try {
     const token = getStoredToken();
     const payload = {
       ...params,
       user_id: token ? undefined : params.user_id || getOrCreateGuestId(),
     };
-    const response = await fetch(`${API_BASE_URL}/attempts`, {
+    const response = await fetch(buildApiUrl(path), {
       method: 'POST',
       credentials: 'include',
       headers: authHeaders(),

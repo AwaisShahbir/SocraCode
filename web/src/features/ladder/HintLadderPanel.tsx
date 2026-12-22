@@ -54,7 +54,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
     { level: 2, title: 'Concept', subtitle: 'Underlying CS theory', icon: Sparkles, color: '#818CF8' },
     { level: 3, title: 'Location', subtitle: 'Target problem line', icon: MapPin, color: '#FBBF24' },
     { level: 4, title: 'Parallel Example', subtitle: 'Worked problem', icon: Code2, color: '#C084FC' },
-    { level: 5, title: 'Full Solution', subtitle: 'Rule-verified fix', icon: CheckSquare, color: '#34D399' },
+    { level: 5, title: 'Full Solution', subtitle: 'Corrected program', icon: CheckSquare, color: '#34D399' },
   ];
 
   const toggleExpand = (level: number) => {
@@ -336,8 +336,8 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                   {/* Level 4: Worked Example Code Block */}
                   {step.level === 4 && (
                     <div>
-                      <p style={{ fontSize: '12px', color: 'var(--color-text)', marginBottom: '8px' }}>
-                        Here is a parallel worked example demonstrating the correct pattern on different data:
+                      <p style={{ fontSize: '12.5px', lineHeight: '1.55', color: 'var(--color-text)', marginBottom: '8px', whiteSpace: 'pre-wrap' }}>
+                        {hint.text}
                       </p>
                       {hint.example_code && (
                         <div style={{ position: 'relative' }}>
@@ -384,8 +384,8 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                         </div>
                       )}
                       {hint.explanation && (
-                        <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '8px' }}>
-                          <strong>Pattern Note:</strong> {hint.explanation}
+                        <p style={{ fontSize: '12.5px', lineHeight: '1.55', color: 'var(--color-text-muted)', marginTop: '8px', whiteSpace: 'pre-wrap' }}>
+                          <strong>What changed:</strong> {hint.explanation}
                         </p>
                       )}
                     </div>
@@ -396,7 +396,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       <div>
                         <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)', marginBottom: '6px' }}>
-                          Option 1: Automated Verified Fix (Rule &amp; Compiler Verified)
+                          Option 1: Corrected program (see below for how it was checked)
                         </div>
                         {hint.solution_code ? (
                           <div>
@@ -417,7 +417,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                                 }}
                               >
                                 <Check size={12} />
-                                <span>{hint.diff_summary}</span>
+                                <span style={{ whiteSpace: 'pre-wrap' }}>{hint.diff_summary}</span>
                               </div>
                             )}
 
@@ -497,7 +497,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
                                   whiteSpace: 'pre-wrap',
                                 }}
                               >
-                                <strong>Why this fix works:</strong> {hint.explanation}
+                                {hint.explanation}
                               </p>
                             )}
                           </div>

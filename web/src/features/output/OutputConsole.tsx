@@ -7,6 +7,9 @@ interface OutputConsoleProps {
   isRunning: boolean;
   stdinValue: string;
   onStdinChange: (value: string) => void;
+  /** Undefined hides the field (checking the output is available for Python). */
+  expectedValue?: string;
+  onExpectedChange?: (value: string) => void;
   onClear: () => void;
 }
 
@@ -15,6 +18,8 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   isRunning,
   stdinValue,
   onStdinChange,
+  expectedValue,
+  onExpectedChange,
   onClear,
 }) => {
   const [tabOverride, setTabOverride] = useState<{
@@ -139,7 +144,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
             }}
           >
             <Keyboard size={14} />
-            <span>Stdin</span>
+            <span>{expectedValue === undefined ? 'Stdin' : 'Stdin & expected output'}</span>
           </button>
         </div>
 
@@ -301,6 +306,31 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
                 resize: 'none',
               }}
             />
+            {expectedValue !== undefined && onExpectedChange && (
+              <>
+                <label htmlFor="expected-output" style={{ fontSize: '12px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}>
+                  Expected output (optional). Fill this in to get hints when your program runs but prints the wrong result:
+                </label>
+                <textarea
+                  id="expected-output"
+                  value={expectedValue}
+                  onChange={(e) => onExpectedChange(e.target.value)}
+                  placeholder="What should your program print?"
+                  style={{
+                    flex: 1,
+                    minHeight: '60px',
+                    padding: '10px',
+                    borderRadius: 'var(--radius-control)',
+                    border: '1px solid var(--color-border)',
+                    backgroundColor: 'var(--color-surface)',
+                    color: 'var(--color-text)',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '12.5px',
+                    resize: 'none',
+                  }}
+                />
+              </>
+            )}
           </div>
         ) : activeTab === 'output' ? (
           result?.stdout ? (

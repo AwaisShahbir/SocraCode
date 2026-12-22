@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Play, RotateCcw, AlertTriangle, CheckCircle2, Send, Upload, Terminal, BookOpen, ShieldCheck, X } from 'lucide-react';
 import { useTheme } from './lib/theme';
 import { detectLanguageMismatch } from './lib/languageDetect';
+import { describeEnvironmentProblem, sameOutput } from './lib/runChecks';
 import { Header, type AppView } from './components/Header';
 import { CodeEditor } from './features/editor/CodeEditor';
 import { OutputConsole } from './features/output/OutputConsole';
@@ -13,6 +14,7 @@ import { InstructorDashboard } from './features/instructor/InstructorDashboard';
 import {
   executeRun,
   createAttempt,
+  updateAttemptCode,
   requestNextHint,
   resolveAttempt,
   sendHintFeedback,
@@ -62,6 +64,7 @@ export const App: React.FC = () => {
   const [openedFileName, setOpenedFileName] = useState<string | null>(null);
   const [code, setCode] = useState<string>('');
   const [stdinText, setStdinText] = useState<string>('');
+  const [expectedText, setExpectedText] = useState<string>('');
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('Write, paste, or open a file, then click Run.');
@@ -70,6 +73,8 @@ export const App: React.FC = () => {
 
   // Attempt & Hint State
   const [activeAttempt, setActiveAttempt] = useState<Attempt | null>(null);
+  // The exact program (code, input, expected output) that the current attempt was analysed for.
+  const [analysedProgram, setAnalysedProgram] = useState<string>('');
   const [unlockedHints, setUnlockedHints] = useState<UnlockedHint[]>([]);
   const [isLoadingHint, setIsLoadingHint] = useState<boolean>(false);
   const [highlightedLine, setHighlightedLine] = useState<number | null>(null);
@@ -99,6 +104,7 @@ export const App: React.FC = () => {
   const resetAttemptState = () => {
     setRunResult(null);
     setActiveAttempt(null);
+    setAnalysedProgram('');
     setUnlockedHints([]);
     setHighlightedLine(null);
     setShowReflectionBox(false);
@@ -157,11 +163,15 @@ export const App: React.FC = () => {
     ? `${activeAssignment.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.${language === 'cpp' ? 'cpp' : language === 'java' ? 'java' : 'py'}`
     : openedFileName || DEFAULT_FILENAMES[language];
 
-  const handleRun = useCallback(async () => {
-    if (isRunning) return;
+  /**
+   * Run the program that is in the editor right now and analyse it when it fails.
+   * Returns the attempt to give hints for, or null when there is nothing to hint at.
+   */
+  const handleRun = useCallback(async (): Promise<Attempt | null> => {
+    if (isRunning) return null;
     if (!code.trim()) {
       setStatusMessage('Write, paste, or open a file before running.');
-      return;
+      return null;
     }
 
     const detectedMismatch = !activeAssignment ? detectLanguageMismatch(code, language) : null;
@@ -192,19 +202,37 @@ export const App: React.FC = () => {
       });
       setRunResult(result);
 
-      const hasError = result.exit_code !== 0 || result.timed_out || Boolean(result.stderr);
+      const environmentProblem = describeEnvironmentProblem(result, stdinText);
+      if (environmentProblem) {
+        setStatusMessage(environmentProblem);
+        return null;
+      }
+
+      const ranCleanly = result.exit_code === 0 && !result.timed_out;
+      const wantsCheck = effectiveLanguage === 'python' && Boolean(expectedText.trim());
+      const wrongOutput = ranCleanly && wantsCheck && !sameOutput(result.stdout, expectedText);
+      const hasError = !ranCleanly || wrongOutput;
       const timeLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
       if (hasError) {
-        setStatusMessage('Bug encountered. Diagnostic model active.');
-        const attempt = await createAttempt({
+        setStatusMessage(
+          wrongOutput ? 'The output is not what you expected. Analysing your code...' : 'Bug encountered. Analysing your code...'
+        );
+        const program = {
           language: effectiveLanguage,
           source: 'web',
           code,
-          error_text: result.stderr || 'Execution failed',
+          error_text: wrongOutput ? result.stdout : result.stderr || 'Execution failed',
           timed_out: result.timed_out,
           assignment_id: activeAssignment?.id ?? null,
-        });
+          stdin: stdinText || null,
+          expected_output: wrongOutput ? expectedText : null,
+        };
+        // Editing the code keeps the hint level as long as it is still the same mistake.
+        const previous = activeAttempt && !isResolved && !detectedMismatch ? activeAttempt : null;
+        const attempt = previous
+          ? (await updateAttemptCode(previous.id, program)) ?? (await createAttempt(program))
+          : await createAttempt(program);
 
         setSessionHistory((prev) => [
           {
@@ -219,16 +247,22 @@ export const App: React.FC = () => {
         ]);
 
         if (attempt) {
+          const sameMistake = attempt.id === previous?.id;
           setActiveAttempt(attempt);
-          setUnlockedHints([]);
+          setAnalysedProgram(JSON.stringify([code, stdinText, expectedText]));
+          setIsResolved(false);
+          setShowReflectionBox(false);
+          if (!sameMistake) setUnlockedHints([]);
           setStatusMessage(
-            detectedMismatch
+            sameMistake
+              ? 'Same mistake as before. Your next hint uses your current code.'
+              : detectedMismatch
               ? `Switched to ${effectiveLanguage.toUpperCase()}. Diagnostic complete — Hint Ladder unlocked (Click "Get Hint").`
               : 'Diagnostic complete. Hint Ladder unlocked (Click "Get Hint")'
           );
-        } else {
-          setStatusMessage('Run completed with error.');
+          return attempt;
         }
+        setStatusMessage('Run completed with error.');
       } else {
         setSessionHistory((prev) => [
           {
@@ -254,14 +288,25 @@ export const App: React.FC = () => {
     } finally {
       setIsRunning(false);
     }
-  }, [code, stdinText, isRunning, activeAttempt, isResolved, language, activeAssignment, currentFileName]);
+    return null;
+  }, [code, stdinText, expectedText, isRunning, activeAttempt, isResolved, language, activeAssignment, currentFileName]);
 
   const handleGetNextHint = useCallback(async () => {
-    if (!activeAttempt || isLoadingHint) return;
+    if (!activeAttempt || isLoadingHint || isRunning) return;
 
     setIsLoadingHint(true);
     try {
-      const hint = await requestNextHint(activeAttempt.id);
+      let attempt = activeAttempt;
+      if (JSON.stringify([code, stdinText, expectedText]) !== analysedProgram) {
+        // The editor changed since the last analysis: look at the current code before hinting.
+        const refreshed = await handleRun();
+        if (!refreshed) return;
+        attempt = refreshed;
+        // After an edit, never open the full solution without the student confirming it again.
+        if (attempt.id !== activeAttempt.id && activeAttempt.current_level >= 4) return;
+      }
+      if (attempt.current_level >= attempt.max_level_allowed) return;
+      const hint = await requestNextHint(attempt.id);
       if (hint) {
         setUnlockedHints((prev) => [...prev, hint]);
         setActiveAttempt((prev) => (prev ? { ...prev, current_level: hint.level } : null));
@@ -278,7 +323,7 @@ export const App: React.FC = () => {
     } finally {
       setIsLoadingHint(false);
     }
-  }, [activeAttempt, isLoadingHint]);
+  }, [activeAttempt, isLoadingHint, isRunning, code, stdinText, expectedText, analysedProgram, handleRun]);
 
   const handleFeedback = async (hintId: string, helpful: boolean) => {
     await sendHintFeedback(hintId, helpful);
@@ -607,6 +652,8 @@ export const App: React.FC = () => {
             isRunning={isRunning}
             stdinValue={stdinText}
             onStdinChange={setStdinText}
+            expectedValue={language === 'python' ? expectedText : undefined}
+            onExpectedChange={setExpectedText}
             onClear={() => setRunResult(null)}
           />
         </section>
