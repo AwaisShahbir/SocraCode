@@ -349,7 +349,7 @@
         ? 'Marked as fixed'
         : state.user
         ? 'Signed in as ' + state.user.name
-        : 'Free practice (Local)';
+        : 'Signed out';
 
     const banner = el('div', bannerClass);
     banner.appendChild(el('div', 'status-title', bannerTitle));

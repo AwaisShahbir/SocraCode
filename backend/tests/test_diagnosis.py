@@ -4,7 +4,6 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.api import rate_limit
 from app.db.database import init_db
@@ -12,9 +11,10 @@ from app.diagnosis import WRONG_OUTPUT, Failure, diagnose, engine, repair, traci
 from app.diagnosis.examples import EXAMPLES
 from app.diagnosis.writer import reveals_fix, write_example, write_level
 from app.main import app
+from helpers import signed_in_client
 from app.runner.local_runner import LocalSubprocessRunner
 
-client = TestClient(app)
+client = signed_in_client(app)
 RUNNER = LocalSubprocessRunner(timeout_seconds=10)
 
 OFF_BY_ONE = "def average(marks):\n    total = 0\n    for i in range(len(marks) + 1):\n        total += marks[i]\n    return total / len(marks)\n\nprint(average([70, 80, 90]))\n"

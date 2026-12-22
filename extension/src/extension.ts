@@ -1,4 +1,3 @@
-import * as crypto from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ApiClientError, SocraCodeApiClient, type TokenStore } from './apiClient';
@@ -8,7 +7,6 @@ import { SocraCodeSidebarProvider } from './sidebarProvider';
 import type { ExtensionConfigSnapshot, SupportedLanguage, WebviewState } from './types';
 
 const TOKEN_SECRET_KEY = 'socracode.authToken';
-const GUEST_ID_STATE_KEY = 'socracode.guestId';
 
 function readConfig(): ExtensionConfigSnapshot {
   const cfg = vscode.workspace.getConfiguration('socracode');
@@ -20,16 +18,6 @@ function readConfig(): ExtensionConfigSnapshot {
     javaPath: cfg.get<string>('javaPath', 'java'),
     gppPath: cfg.get<string>('gppPath', 'g++'),
   };
-}
-
-function getOrCreateGuestId(context: vscode.ExtensionContext): string {
-  const existing = context.globalState.get<string>(GUEST_ID_STATE_KEY);
-  if (existing) {
-    return existing;
-  }
-  const created = `guest-ext-${crypto.randomUUID()}`;
-  void context.globalState.update(GUEST_ID_STATE_KEY, created);
-  return created;
 }
 
 function collectEditorDiagnosticsText(document: vscode.TextDocument): string {
@@ -59,7 +47,6 @@ export function activate(context: vscode.ExtensionContext): void {
   const apiClient = new SocraCodeApiClient({
     getBaseUrl: () => readConfig().backendUrl,
     tokenStore,
-    getGuestId: () => getOrCreateGuestId(context),
   });
 
   // Which program the current attempt was analysed for, so an edited file is analysed again.
@@ -109,6 +96,40 @@ export function activate(context: vscode.ExtensionContext): void {
     sidebar?.reveal();
   };
 
+  /** Hints need an account. Offers sign in and returns true once the student is signed in. */
+  const ensureSignedIn = async (): Promise<boolean> => {
+    if (await apiClient.isSignedIn()) {
+      return true;
+    }
+    await revealSidebarView();
+    sidebar?.setState(
+      buildBaseState({
+        user: null,
+        status: 'idle',
+        attempt: null,
+        hints: [],
+        statusMessage: 'Sign in to get hints. Your code still runs without an account.',
+      })
+    );
+    const choice = await vscode.window.showInformationMessage('Sign in to SocraCode to get hints.', 'Sign in');
+    if (choice === 'Sign in') {
+      await handleSignIn();
+    }
+    return apiClient.isSignedIn();
+  };
+
+  /** The saved session ended: forget the student and explain what to do. */
+  const describeApiError = (err: unknown, fallback: string): string => {
+    if (!(err instanceof ApiClientError)) {
+      return fallback;
+    }
+    if (err.statusCode === 401) {
+      sidebar?.setState(buildBaseState({ user: null }));
+      return 'Your session has ended. Sign in again to get hints.';
+    }
+    return err.message;
+  };
+
   const handleHelpMe = async (): Promise<void> => {
     const target = pickTargetEditor();
     if (!target) {
@@ -119,6 +140,10 @@ export function activate(context: vscode.ExtensionContext): void {
           errorMessage: 'Open a Python (.py), Java (.java), or C++ (.cpp) file before asking for a hint.',
         })
       );
+      return;
+    }
+
+    if (!(await ensureSignedIn())) {
       return;
     }
 
@@ -236,10 +261,10 @@ export function activate(context: vscode.ExtensionContext): void {
         })
       );
     } catch (err) {
-      const message =
-        err instanceof ApiClientError
-          ? err.message
-          : 'The server did not respond. Your code stays on your machine. Try again.';
+      const message = describeApiError(
+        err,
+        'The server did not respond. Your code stays on your machine. Try again.'
+      );
       sidebar?.setState(
         buildBaseState({
           status: 'error',
@@ -315,8 +340,7 @@ export function activate(context: vscode.ExtensionContext): void {
         })
       );
     } catch (err) {
-      const message =
-        err instanceof ApiClientError ? err.message : 'Could not fetch the next hint. Try again.';
+      const message = describeApiError(err, 'Could not fetch the next hint. Try again.');
       sidebar?.setState(
         buildBaseState({
           status: 'error',
@@ -373,7 +397,10 @@ export function activate(context: vscode.ExtensionContext): void {
       buildBaseState({
         user: null,
         status: 'idle',
-        statusMessage: 'Signed out. Free practice continues locally as guest.',
+        attempt: null,
+        hints: [],
+        feedbackSent: {},
+        statusMessage: 'Signed out. Sign in to get hints.',
         errorMessage: undefined,
       })
     );

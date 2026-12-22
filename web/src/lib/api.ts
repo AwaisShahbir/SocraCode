@@ -15,7 +15,6 @@ import type {
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 const TOKEN_KEY = 'socracode_token';
-const GUEST_ID_KEY = 'socracode_guest_id';
 
 export function getStoredToken(): string | null {
   try {
@@ -53,34 +52,20 @@ function buildApiUrl(path: string, queryParams?: Record<string, string>): string
   if (resolved.origin !== base.origin) {
     throw new Error('Blocked cross-origin API request');
   }
-  if (queryParams) {
-    for (const [k, v] of Object.entries(queryParams)) {
-      resolved.searchParams.set(k, v);
-    }
+  for (const [name, value] of Object.entries(queryParams ?? {})) {
+    resolved.searchParams.set(name, value);
   }
   return resolved.toString();
 }
 
-function generateCryptoHex(byteLength: number): string {
-  const bytes = new Uint8Array(byteLength);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
+/** Fired when the server says the saved session is no longer valid. */
+export const SESSION_ENDED_EVENT = 'socracode:session-ended';
 
-export function getOrCreateGuestId(): string {
-  try {
-    let existing = localStorage.getItem(GUEST_ID_KEY);
-    if (!existing) {
-      const rand =
-        typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : generateCryptoHex(16);
-      existing = `guest-${rand}`;
-      localStorage.setItem(GUEST_ID_KEY, existing);
-    }
-    return existing;
-  } catch {
-    return 'guest-local';
+/** Forget an ended session, so the interface can ask the student to sign in again. */
+function noticeEndedSession(response: Response): void {
+  if (response.status === 401) {
+    setStoredToken(null);
+    window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
   }
 }
 
@@ -137,7 +122,6 @@ export async function createAttempt(params: {
   error_text: string;
   timed_out?: boolean;
   assignment_id?: string | null;
-  user_id?: string | null;
   stdin?: string | null;
   expected_output?: string | null;
 }): Promise<Attempt | null> {
@@ -164,19 +148,15 @@ async function sendProgram(
   params: Parameters<typeof createAttempt>[0]
 ): Promise<Attempt | null> {
   try {
-    const token = getStoredToken();
-    const payload = {
-      ...params,
-      user_id: token ? undefined : params.user_id || getOrCreateGuestId(),
-    };
     const response = await fetch(buildApiUrl(path), {
       method: 'POST',
       credentials: 'include',
       headers: authHeaders(),
-      body: JSON.stringify(payload),
+      body: JSON.stringify(params),
     });
 
     if (!response.ok) {
+      noticeEndedSession(response);
       return null;
     }
     return await response.json();
@@ -195,6 +175,7 @@ export async function requestNextHint(attemptId: string): Promise<UnlockedHint |
     });
 
     if (!response.ok) {
+      noticeEndedSession(response);
       return null;
     }
     return await response.json();
@@ -318,16 +299,11 @@ export async function fetchCurrentUser(): Promise<User | null> {
 
 export async function fetchMyProgress(): Promise<ProgressDashboard | null> {
   try {
-    const token = getStoredToken();
-    const url = token
-      ? buildApiUrl('/me/progress')
-      : buildApiUrl('/me/progress', {
-          guest_id: safePathSegment(getOrCreateGuestId(), 'guestId'),
-        });
-    const response = await fetch(url, {
+    const response = await fetch(buildApiUrl('/me/progress'), {
       credentials: 'include',
       headers: authHeaders(),
     });
+    noticeEndedSession(response);
     if (!response.ok) return null;
     return await response.json();
   } catch {

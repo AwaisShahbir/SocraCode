@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.api.rate_limit import enforce_attempt_rate_limit, enforce_hint_rate_limit
-from app.api.routes_auth import get_optional_current_user
+from app.api.routes_auth import require_current_user
 from app.categories import get_category_metadata
 from app.parser import parse_error
 from app.rules import match_rules
@@ -27,7 +27,6 @@ class CreateAttemptRequest(BaseModel):
     code: str = Field(..., description="Student code snippet")
     error_text: str = Field(..., description="Captured error traceback or stderr")
     timed_out: bool = Field(default=False, description="Whether execution timed out")
-    user_id: Optional[str] = Field(default=None, description="Optional student ID")
     assignment_id: Optional[str] = Field(default=None, description="Optional assignment ID")
     stdin: Optional[str] = Field(default=None, description="Program input used for the failing run")
     expected_output: Optional[str] = Field(
@@ -60,6 +59,14 @@ class FeedbackRequest(BaseModel):
     helpful: bool = Field(..., description="True if hint was helpful, False otherwise")
 
 
+def _own_attempt(attempt_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
+    """The attempt, if it belongs to this student. Other students' attempts look like missing ones."""
+    attempt = repo.get_attempt(attempt_id)
+    if not attempt or attempt.get("user_id") != user["id"]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Attempt '{attempt_id}' not found.")
+    return attempt
+
+
 @router.post(
     "/attempts",
     response_model=AttemptResponse,
@@ -68,7 +75,7 @@ class FeedbackRequest(BaseModel):
 )
 def create_attempt(
     req: CreateAttemptRequest,
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+    current_user: Dict[str, Any] = Depends(require_current_user),
 ) -> AttemptResponse:
     """Analyze code failure using rules and ML classifier, and initialize a student attempt."""
     norm_lang = req.language.lower().strip()
@@ -92,7 +99,8 @@ def create_attempt(
             )
         max_level_allowed = int(assignment["max_level_allowed"])
 
-    effective_user_id = current_user["id"] if current_user else req.user_id
+    # Always the signed-in account, never an ID sent by the client.
+    effective_user_id = current_user["id"]
 
     if req.expected_output is not None and norm_lang != "python":
         raise HTTPException(
@@ -194,16 +202,14 @@ def _same_problem(old: Optional[Diagnosis], old_code: str, new: Optional[Diagnos
 def update_attempt_code(
     attempt_id: str,
     req: CreateAttemptRequest,
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+    current_user: Dict[str, Any] = Depends(require_current_user),
 ) -> AttemptResponse:
     """
     The student changed the program and it still fails.
     Same mistake: the attempt keeps its hint level and later hints use the new code.
     Different mistake: a new attempt starts at level 0, so no level is ever skipped.
     """
-    attempt = repo.get_attempt(attempt_id)
-    if not attempt:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Attempt '{attempt_id}' not found.")
+    attempt = _own_attempt(attempt_id, current_user)
 
     changed = dict(attempt)
     changed.update(code=req.code, stdin=req.stdin, expected_output=req.expected_output, error_text=req.error_text)
@@ -232,8 +238,11 @@ def update_attempt_code(
     response_model=UnlockedHint,
     dependencies=[Depends(enforce_hint_rate_limit)],
 )
-def get_next_hint(attempt_id: str) -> UnlockedHint:
+def get_next_hint(
+    attempt_id: str, current_user: Dict[str, Any] = Depends(require_current_user)
+) -> UnlockedHint:
     """Unlock the next sequential hint level. Level gate enforces strict progression."""
+    _own_attempt(attempt_id, current_user)
     try:
         return gate.unlock_next_hint(attempt_id)
     except LevelGateError as err:
@@ -244,14 +253,13 @@ def get_next_hint(attempt_id: str) -> UnlockedHint:
 
 
 @router.post("/attempts/{attempt_id}/resolve")
-def resolve_attempt(attempt_id: str, req: Optional[ResolveAttemptRequest] = None) -> Dict[str, Any]:
+def resolve_attempt(
+    attempt_id: str,
+    req: Optional[ResolveAttemptRequest] = None,
+    current_user: Dict[str, Any] = Depends(require_current_user),
+) -> Dict[str, Any]:
     """Mark an attempt resolved after the student successfully fixes the bug."""
-    attempt = repo.get_attempt(attempt_id)
-    if not attempt:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Attempt '{attempt_id}' not found.",
-        )
+    attempt = _own_attempt(attempt_id, current_user)
     reflection = req.reflection if req else None
     repo.resolve_attempt(attempt_id, reflection=reflection)
     if not attempt.get("resolved_at"):
@@ -260,9 +268,11 @@ def resolve_attempt(attempt_id: str, req: Optional[ResolveAttemptRequest] = None
 
 
 @router.post("/hints/{hint_id}/feedback")
-def submit_hint_feedback(hint_id: str, req: FeedbackRequest) -> Dict[str, Any]:
-    """Record helpfulness rating for a displayed hint."""
-    success = repo.record_hint_feedback(hint_id, helpful=req.helpful)
+def submit_hint_feedback(
+    hint_id: str, req: FeedbackRequest, current_user: Dict[str, Any] = Depends(require_current_user)
+) -> Dict[str, Any]:
+    """Record helpfulness rating for a hint shown to this student."""
+    success = repo.record_hint_feedback(hint_id, helpful=req.helpful, user_id=current_user["id"])
     if not success:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

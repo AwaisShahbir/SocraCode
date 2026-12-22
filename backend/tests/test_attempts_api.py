@@ -1,8 +1,8 @@
 import pytest
-from fastapi.testclient import TestClient
 from app.main import app
+from helpers import signed_in_client
 
-client = TestClient(app)
+client = signed_in_client(app)
 
 
 def test_attempt_and_hint_lifecycle():
@@ -80,7 +80,6 @@ def test_extension_source_attempt_lifecycle():
         "code": "total = 10\nprint(totl)\n",
         "error_text": "NameError: name 'totl' is not defined",
         "timed_out": False,
-        "user_id": "guest-ext-verify",
     }
     res = client.post("/attempts", json=payload)
     assert res.status_code == 201

@@ -1,10 +1,10 @@
-from fastapi.testclient import TestClient
 
 from app.api import rate_limit
 from app.main import app
+from helpers import signed_in_client
 
 
-client = TestClient(app)
+client = signed_in_client(app)
 
 
 def test_sliding_window_rate_limiter_blocks_over_limit():

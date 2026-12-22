@@ -15,10 +15,13 @@ const makeHint = (level: number, levelName: string, text: string): UnlockedHint 
   is_last_available_level: level >= 5,
 });
 
+const signedIn = { isSignedIn: true, hasProblem: true, onOpenAuth: vi.fn() };
+
 describe('HintLadderPanel', () => {
   it('displays all five ladder levels with locked states when no attempt is active', () => {
     render(
       <HintLadderPanel
+        {...signedIn}
         unlockedHints={[]}
         currentLevel={0}
         maxLevelAllowed={5}
@@ -29,18 +32,19 @@ describe('HintLadderPanel', () => {
       />
     );
 
-    expect(screen.getByText(/L1: Nudge/i)).toBeTruthy();
-    expect(screen.getByText(/L2: Concept/i)).toBeTruthy();
-    expect(screen.getByText(/L3: Location/i)).toBeTruthy();
-    expect(screen.getByText(/L4: Parallel Example/i)).toBeTruthy();
-    expect(screen.getByText(/L5: Full Solution/i)).toBeTruthy();
-    expect(screen.getByText(/Level 0 of 5/i)).toBeTruthy();
+    expect(screen.getByText('Guiding question')).toBeTruthy();
+    expect(screen.getByText('Concept')).toBeTruthy();
+    expect(screen.getByText('Location')).toBeTruthy();
+    expect(screen.getByText('Similar example')).toBeTruthy();
+    expect(screen.getByText('Full solution')).toBeTruthy();
+    expect(screen.getByText(/Unlocks after level 4/)).toBeTruthy();
   });
 
   it('calls onGetNextHint when advancing from Level 1 to Level 2', () => {
     const onGetNextHint = vi.fn();
     render(
       <HintLadderPanel
+        {...signedIn}
         unlockedHints={[makeHint(1, 'Nudge', 'Check the punctuation on your header line.')]}
         currentLevel={1}
         maxLevelAllowed={5}
@@ -51,7 +55,7 @@ describe('HintLadderPanel', () => {
       />
     );
 
-    expect(screen.getByText(/Check the punctuation on your header line\./i)).toBeTruthy();
+    expect(screen.getAllByText(/Check the punctuation on your header line\./i).length).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Get Next Hint/i }));
     expect(onGetNextHint).toHaveBeenCalledTimes(1);
   });
@@ -60,6 +64,7 @@ describe('HintLadderPanel', () => {
     const onGetNextHint = vi.fn();
     render(
       <HintLadderPanel
+        {...signedIn}
         unlockedHints={[
           makeHint(1, 'Nudge', 'Hint 1'),
           makeHint(2, 'Concept', 'Hint 2'),
@@ -92,6 +97,7 @@ describe('HintLadderPanel', () => {
   it('renders both automated verified fix and teacher provided solution sections at Level 5', () => {
     render(
       <HintLadderPanel
+        {...signedIn}
         unlockedHints={[
           makeHint(1, 'Nudge', 'Hint 1'),
           makeHint(2, 'Concept', 'Hint 2'),
@@ -116,8 +122,51 @@ describe('HintLadderPanel', () => {
       />
     );
 
-    expect(screen.getByText(/Option 1: Corrected program/i)).toBeTruthy();
-    expect(screen.getByText(/Option 2: Teacher Provided Solution/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Apply Teacher Solution/i })).toBeTruthy();
+    expect(screen.getByText('Corrected program')).toBeTruthy();
+    expect(screen.getByText(/instructor.s solution/i)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Use this code in the editor/i })).toHaveLength(2);
+  });
+
+  it('asks a signed-out visitor to sign in and offers no hint button', () => {
+    const onOpenAuth = vi.fn();
+    render(
+      <HintLadderPanel
+        isSignedIn={false}
+        hasProblem
+        onOpenAuth={onOpenAuth}
+        unlockedHints={[]}
+        currentLevel={0}
+        maxLevelAllowed={5}
+        hasActiveAttempt={false}
+        isLoadingHint={false}
+        onGetNextHint={vi.fn()}
+        onFeedback={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /hint/i })).toBeNull();
+    expect(screen.getAllByText('Sign in to unlock')).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(onOpenAuth).toHaveBeenCalledWith('login');
+  });
+
+  it('closes the level 5 dialog with Escape without opening the solution', () => {
+    const onGetNextHint = vi.fn();
+    render(
+      <HintLadderPanel
+        {...signedIn}
+        unlockedHints={[makeHint(4, 'Similar Example', 'Example')]}
+        currentLevel={4}
+        maxLevelAllowed={5}
+        hasActiveAttempt
+        isLoadingHint={false}
+        onGetNextHint={onGetNextHint}
+        onFeedback={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show full solution' }));
+    expect(document.activeElement?.textContent).toBe('Keep trying');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onGetNextHint).not.toHaveBeenCalled();
   });
 });

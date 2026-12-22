@@ -5,7 +5,7 @@ import { OutputConsole } from '../src/features/output/OutputConsole';
 afterEach(cleanup);
 
 describe('OutputConsole', () => {
-  it('shows stderr tab automatically when a run fails with no stdout', () => {
+  it('opens the errors tab when a run fails', () => {
     render(
       <OutputConsole
         result={{
@@ -18,16 +18,14 @@ describe('OutputConsole', () => {
         isRunning={false}
         stdinValue=""
         onStdinChange={vi.fn()}
-        onClear={vi.fn()}
       />
     );
 
     expect(screen.getByText(/SyntaxError: expected ':'/i)).toBeTruthy();
   });
 
-  it('forwards stdin changes and invokes onClear', () => {
+  it('passes on program input', () => {
     const onStdinChange = vi.fn();
-    const onClear = vi.fn();
     render(
       <OutputConsole
         result={{
@@ -40,17 +38,13 @@ describe('OutputConsole', () => {
         isRunning={false}
         stdinValue=""
         onStdinChange={onStdinChange}
-        onClear={onClear}
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Stdin/i }));
-    fireEvent.change(screen.getByLabelText(/Standard input/i), {
+    fireEvent.click(screen.getByRole('tab', { name: 'Input' }));
+    fireEvent.change(screen.getByLabelText(/Program input/i), {
       target: { value: '42\n' },
     });
     expect(onStdinChange).toHaveBeenCalledWith('42\n');
-
-    fireEvent.click(screen.getByTitle(/Clear Console Output/i));
-    expect(onClear).toHaveBeenCalledTimes(1);
   });
 });

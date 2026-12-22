@@ -27,7 +27,7 @@ export function describeEnvironmentProblem(result: RunResult, stdin: string): st
     return 'The compiler for this language is not installed on the server.';
   }
   if (!stdin && /EOFError|java\.util\.NoSuchElementException/.test(stderr)) {
-    return 'Your program is waiting for input. Open the Stdin tab, type the input, then run again.';
+    return 'Your program is waiting for input. Open the Input tab, type the input, then run again.';
   }
   return null;
 }

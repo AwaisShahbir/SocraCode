@@ -173,11 +173,15 @@ class AttemptRepository(BaseRepository):
             )
             return [dict(row) for row in cursor.fetchall()]
 
-    def record_hint_feedback(self, hint_id: str, helpful: bool) -> bool:
+    def record_hint_feedback(self, hint_id: str, helpful: bool, user_id: str) -> bool:
+        """Save the rating if the hint belongs to one of this student's attempts."""
         with self._get_connection() as conn:
             cursor = conn.execute(
-                "UPDATE hint_events SET helpful = ? WHERE id = ?",
-                (1 if helpful else 0, hint_id),
+                """
+                UPDATE hint_events SET helpful = ?
+                WHERE id = ? AND attempt_id IN (SELECT id FROM attempts WHERE user_id = ?)
+                """,
+                (1 if helpful else 0, hint_id, user_id),
             )
             return cursor.rowcount > 0
 

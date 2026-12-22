@@ -72,6 +72,8 @@ Compiles/interprets student code in an isolated environment with resource and ex
 
 ## 3. Hint Ladder & Attempts (Weeks 3+)
 
+Every endpoint in this section needs a signed-in account (`401` otherwise). An attempt that belongs to someone else returns `404`. Running code (`POST /runs`) needs no account.
+
 ### `POST /attempts`
 Creates an attempt session tracking a student's struggle with failing code. Limited to 60 requests a minute (`SOCRA_RATE_LIMIT_ATTEMPTS`), because web code may be run again to read its values.
 
@@ -91,7 +93,7 @@ Unlocks and returns the next permissible hint level (Level 1 -> 5). Enforces tha
 Marks an attempt resolved once the student has fixed their code.
 
 ### `GET /me/progress`
-Retrieves student weekly summary figures, ranked concepts to practise, and recent attempts (supports authenticated session or `guest_id` for free practice).
+Retrieves student weekly summary figures, ranked concepts to practise, and recent attempts (needs a signed-in account).
 
 ---
 
