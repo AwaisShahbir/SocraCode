@@ -1,7 +1,7 @@
 import type { RunResult } from '../src/types/runner';
 import { describe, expect, it, vi } from 'vitest';
 import { updateAttemptCode } from '../src/lib/api';
-import { describeEnvironmentProblem, inputQuestions, needsMoreInput, sameOutput } from '../src/lib/runChecks';
+import { describeEnvironmentProblem, needsMoreInput, readsInput, sameOutput } from '../src/lib/runChecks';
 
 const failed = (stderr: string) => ({ stdout: '', stderr, exit_code: 1, duration_ms: 1, timed_out: false });
 
@@ -39,7 +39,11 @@ describe('a program that asks for input', () => {
     expect(needsMoreInput(run('', 0))).toBe(false);
   });
 
-  it('lists the questions in order', () => {
-    expect(inputQuestions('a = int(input("First number: "))\nb = input(\'Name? \')\nc = input()')).toEqual(['First number', 'Name']);
+  it('is recognised in every language, but not from a comment', () => {
+    expect(readsInput('n = int(input("N: "))', 'python')).toBe(true);
+    expect(readsInput('# ask with input()\nprint(1)', 'python')).toBe(false);
+    expect(readsInput('Scanner s = new Scanner(System.in);', 'java')).toBe(true);
+    expect(readsInput('std::cin >> n;', 'cpp')).toBe(true);
+    expect(readsInput('// cin\ncout << 1;', 'cpp')).toBe(false);
   });
 });

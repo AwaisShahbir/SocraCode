@@ -27,4 +27,13 @@ describe('detectLanguageMismatch', () => {
     expect(detectLanguageMismatch('', 'python')).toBeNull();
     expect(detectLanguageMismatch('x = 1', 'python')).toBeNull();
   });
+
+  it('recognises short Python programs without functions', () => {
+    for (const code of ['print("hi")', 'n = int(input("N: "))\nx = n', 'while True:\n    x = 1']) {
+      expect(detectLanguageMismatch(code, 'cpp')).toBe('python');
+    }
+    // Broken Java or C++ keeps its language
+    expect(detectLanguageMismatch('int x = 5\nif (x > 3) {\n}\n', 'java')).toBeNull();
+    expect(detectLanguageMismatch('switch (x) {\n  case 1:\n    break;\n}', 'cpp')).toBeNull();
+  });
 });

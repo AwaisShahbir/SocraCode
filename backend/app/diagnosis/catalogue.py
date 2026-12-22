@@ -759,6 +759,15 @@ MISTAKES: Dict[str, Mistake] = {
         "Test the condition on this line with two equal values. Is the answer right?",
         "The edge value is now treated correctly.", "Test the value just below, exactly at and just above the edge.",
     ),
+    "label_mismatch": _m(
+        "a calculation does not do what its label says", C.WRONG_OPERATOR,
+        "Your program finishes, but one of its results does not mean what the text beside it says.",
+        ["Choose two easy numbers and work out each result by hand. Which one differs?", "Does every label describe the calculation above it?"],
+        "The computer never checks whether words and calculations agree. A program can run without any error and still give a wrong answer.",
+        ["The value labelled '{label}' comes from a different calculation. The same happens in {others} other place(s).", "The value labelled '{label}' comes from a different calculation."],
+        "This line makes the value that your program calls '{label}'. Is this the calculation that belongs to that word?",
+        "The calculation now matches the word that your program prints beside it.", "Run every choice once with two different numbers, such as 8 and 2.",
+    ),
     "wrong_arithmetic": _m(
         "a calculation uses the wrong operator", C.WRONG_OPERATOR,
         "Your program runs, but it prints {actual} instead of {expected}.",

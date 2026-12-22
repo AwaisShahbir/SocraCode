@@ -10,8 +10,12 @@ The format is based on Keep a Changelog.
 - Wrong results in Java and C++, using the expected output. For Python, also programs with two mistakes.
 - The full solution corrects calculations that contradict the program's own labels, such as `print("Addition =", a - b)`.
 
+- Programs that ask for input run like in a terminal: the question appears in the Output tab, the student types the answer there, and the program continues. With Stop and "No more input".
+- Hints for programs that run without an error but whose calculation contradicts its own label.
+
 ### Changed
-- A program that waits for input is no longer shown as an error. The Input tab opens and lists the questions.
+- C++ runs in the Docker sandbox by itself when Windows blocks compiled programs and the sandbox is available.
+- Short Python programs are recognised when another language is selected.
 - Errors outside the catalogue get a neutral hint instead of a misleading one.
 - Classifier and repair ranker retrained on 122 programs in three languages and measured on unseen programs. The earlier 100% score was wrong and is gone (see `docs/datasets.md`).
 - A full solution says that only the given input was tested.

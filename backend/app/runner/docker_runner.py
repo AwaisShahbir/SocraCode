@@ -1,14 +1,13 @@
 import os
-import re
 import shutil
 import subprocess
 import tempfile
 import time
 import uuid
-from typing import List, Optional
+from typing import Any, List, Optional, Union
 
 from app.config import settings
-from app.runner.base import CodeRunner, RunResult
+from app.runner.base import UNBUFFERED_CPP, CodeRunner, LiveCommand, RunResult, java_class_name
 from app.text import unix_lines
 
 
@@ -86,26 +85,18 @@ class DockerRunner(CodeRunner):
             return f"{truncated}\n... [output truncated at {self.max_output_bytes} bytes]"
         return text
 
-    def _run_in_container(
-        self,
-        tmpdir: str,
-        container_cmd: List[str],
-        stdin: Optional[str] = None,
-        timeout_seconds: Optional[float] = None,
-    ) -> RunResult:
+    def is_ready(self) -> bool:
+        """Is Docker running, and is the sandbox image there?"""
         docker_bin = find_docker_executable()
         if not docker_bin:
-            return RunResult(
-                stdout="",
-                stderr="Docker CLI was not found. Ensure Docker Desktop is installed and running.",
-                exit_code=-1,
-                duration_ms=0.0,
-                timed_out=False,
-            )
+            return False
+        try:
+            return subprocess.run([docker_bin, "image", "inspect", self.image], capture_output=True, timeout=5, check=False).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
 
-        timeout = timeout_seconds or self.timeout_seconds
-        container_name = f"socracode-run-{uuid.uuid4().hex[:12]}"
-        cmd = [
+    def _container_command(self, docker_bin: str, container_name: str, tmpdir: str, container_cmd: List[str]) -> List[str]:
+        return [
             docker_bin,
             "run",
             "--rm",
@@ -130,6 +121,27 @@ class DockerRunner(CodeRunner):
             self.image,
             *container_cmd,
         ]
+
+    def _run_in_container(
+        self,
+        tmpdir: str,
+        container_cmd: List[str],
+        stdin: Optional[str] = None,
+        timeout_seconds: Optional[float] = None,
+    ) -> RunResult:
+        docker_bin = find_docker_executable()
+        if not docker_bin:
+            return RunResult(
+                stdout="",
+                stderr="Docker CLI was not found. Ensure Docker Desktop is installed and running.",
+                exit_code=-1,
+                duration_ms=0.0,
+                timed_out=False,
+            )
+
+        timeout = timeout_seconds or self.timeout_seconds
+        container_name = f"socracode-run-{uuid.uuid4().hex[:12]}"
+        cmd = self._container_command(docker_bin, container_name, tmpdir, container_cmd)
 
         start_time = time.perf_counter()
         timed_out = False
@@ -180,6 +192,31 @@ class DockerRunner(CodeRunner):
             timed_out=timed_out,
         )
 
+    def prepare_live(self, language: str, code: str, folder: str) -> Union[LiveCommand, RunResult]:
+        docker_bin = find_docker_executable()
+        if not docker_bin:
+            return RunResult(stderr="Docker CLI was not found. Ensure Docker Desktop is installed and running.", exit_code=-1)
+        name = f"{java_class_name(code)}.java" if language == "java" else "solution.cpp" if language == "cpp" else "solution.py"
+        with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(unix_lines(code))
+        # The limit counts processor time, so waiting for an answer is free. It starts after compiling.
+        limit = "ulimit -S -t 5; ulimit -H -t 8; exec "
+        if language == "java":
+            shell = f"javac -encoding UTF-8 {name} && {{ {limit} java -Xmx128m {name[:-5]}; }}"
+        elif language == "cpp":
+            with open(os.path.join(folder, "unbuffered.cpp"), "w", encoding="utf-8", newline="\n") as f:
+                f.write(UNBUFFERED_CPP)
+            shell = f"g++ -std=c++17 -O2 solution.cpp unbuffered.cpp -o solution && {{ {limit} ./solution; }}"
+        else:
+            shell = f"{limit} python3 -u -I solution.py"
+        container = f"socracode-live-{uuid.uuid4().hex[:12]}"
+
+        def kill(proc: Any) -> None:
+            subprocess.run([docker_bin, "rm", "-f", container], capture_output=True, timeout=15, check=False)
+            proc.kill()
+
+        return LiveCommand(self._container_command(docker_bin, container, folder, ["sh", "-c", shell]), None, kill, measured=False, too_long_codes=(152, 137))
+
     def run_python(
         self,
         code: str,
@@ -203,8 +240,7 @@ class DockerRunner(CodeRunner):
         stdin: Optional[str] = None,
         timeout_seconds: Optional[float] = None,
     ) -> RunResult:
-        class_match = re.search(r"public\s+class\s+([A-Za-z_][A-Za-z0-9_]*)", code)
-        class_name = class_match.group(1) if class_match else "Solution"
+        class_name = java_class_name(code)
 
         with tempfile.TemporaryDirectory(prefix="socra_docker_java_") as tmpdir:
             file_path = os.path.join(tmpdir, f"{class_name}.java")

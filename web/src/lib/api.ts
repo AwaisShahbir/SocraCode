@@ -6,6 +6,7 @@ import type {
   ClassDashboard,
   ClassSummary,
   ProgressDashboard,
+  LiveState,
   RunRequest,
   RunResult,
   UnlockedHint,
@@ -111,6 +112,30 @@ export async function executeRun(request: RunRequest): Promise<RunResult> {
   }
 }
 
+// Programs that ask for input keep running on the server while the student answers.
+
+export const startLiveRun = (request: RunRequest) => submit<LiveState>('/runs/live', request, 'The program could not be started.');
+
+export async function followLiveRun(id: string, after: number, waiting: boolean): Promise<Result<LiveState>> {
+  try {
+    const response = await send(`/runs/live/${idSegment(id)}?after=${after}&waiting=${waiting}`);
+    return response.ok ? { data: await response.json() } : { error: 'No news from the program.' };
+  } catch {
+    return { error: NO_SERVER };
+  }
+}
+
+const tellLiveRun = async (id: string, path: string, body?: object, method = 'POST'): Promise<boolean> => {
+  try {
+    return (await send(`/runs/live/${idSegment(id)}${path}`, body, method)).ok;
+  } catch {
+    return false;
+  }
+};
+export const typeIntoLiveRun = (id: string, text: string) => tellLiveRun(id, '/input', { text });
+export const endLiveInput = (id: string) => tellLiveRun(id, '/end-input');
+export const stopLiveRun = (id: string) => tellLiveRun(id, '', undefined, 'DELETE');
+
 // --- Attempts and hints ---
 
 export interface FailedRun {
@@ -122,6 +147,7 @@ export interface FailedRun {
   assignment_id?: string | null;
   stdin?: string | null;
   expected_output?: string | null;
+  contradicts_label?: boolean;
 }
 
 export const createAttempt = (run: FailedRun) => authed<Attempt>(() => send('/attempts', run), asJson);

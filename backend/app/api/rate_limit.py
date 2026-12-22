@@ -39,7 +39,7 @@ class SlidingWindowRateLimiter:
             self._buckets.clear()
 
 
-def _client_key(request: Request) -> str:
+def client_key(request: Request) -> str:
     forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
     if forwarded:
         return forwarded
@@ -62,7 +62,7 @@ attempt_rate_limiter = SlidingWindowRateLimiter(
 
 
 def enforce_attempt_rate_limit(request: Request) -> None:
-    allowed, retry_after = attempt_rate_limiter.check(f"attempt:{_client_key(request)}")
+    allowed, retry_after = attempt_rate_limiter.check(f"attempt:{client_key(request)}")
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -72,7 +72,7 @@ def enforce_attempt_rate_limit(request: Request) -> None:
 
 
 def enforce_run_rate_limit(request: Request) -> None:
-    allowed, retry_after = run_rate_limiter.check(f"run:{_client_key(request)}")
+    allowed, retry_after = run_rate_limiter.check(f"run:{client_key(request)}")
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -82,7 +82,7 @@ def enforce_run_rate_limit(request: Request) -> None:
 
 
 def enforce_hint_rate_limit(request: Request) -> None:
-    allowed, retry_after = hint_rate_limiter.check(f"hint:{_client_key(request)}")
+    allowed, retry_after = hint_rate_limiter.check(f"hint:{client_key(request)}")
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

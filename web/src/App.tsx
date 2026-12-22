@@ -4,8 +4,9 @@ import { LANGUAGE_IDS, LANGUAGES } from './lib/languages';
 import { useLadderWidth } from './lib/ladderWidth';
 import { useTheme } from './lib/theme';
 import { useCopy } from './lib/useCopy';
+import { useLiveRun } from './lib/useLiveRun';
 import { detectLanguageMismatch } from './lib/languageDetect';
-import { describeEnvironmentProblem, inputQuestions, needsMoreInput, sameOutput } from './lib/runChecks';
+import { describeEnvironmentProblem, needsMoreInput, readsInput, sameOutput } from './lib/runChecks';
 import { Dialog } from './components/Dialog';
 import { PanelDivider } from './components/PanelDivider';
 import { Header, type AppView } from './components/Header';
@@ -95,6 +96,9 @@ export const App: React.FC = () => {
   const [highlight, setHighlight] = useState<LineHighlight | null>(null);
   const [showReflection, setShowReflection] = useState(false);
   const [reflection, setReflection] = useState('');
+  const { screen: liveScreen, run: runLive, answer: answerLive, endInput: endLiveInput, stop: stopLive } = useLiveRun();
+  // The answers of the last run, so that a hint for edited code does not ask for all of them again.
+  const lastAnswers = useRef('');
   const ladder = useLadderWidth();
   const { copied, copy } = useCopy();
   const [fontSize, setFontSize] = useState(() => {
@@ -161,6 +165,8 @@ export const App: React.FC = () => {
   const current = (): EditorContent => ({ language, code, fileName, expected: expectedText });
 
   const showProgram = (next: EditorContent, message: string) => {
+    stopLive();
+    lastAnswers.current = '';
     setLanguage(next.language);
     setCode(next.code);
     setFileName(next.fileName);
@@ -267,7 +273,11 @@ export const App: React.FC = () => {
       setAnalysedKey(failed.key);
       if (!isSame) setHints([]);
       setStatus({
-        text: isSame ? 'Same problem as before. The next hint uses your new code.' : 'Your program has a problem. A hint is ready.',
+        text: isSame
+          ? 'Same problem as before. The next hint uses your new code.'
+          : failed.request.contradicts_label
+            ? 'Your program runs, but a result does not match its label. A hint is ready.'
+            : 'Your program has a problem. A hint is ready.',
         kind: 'error',
       });
       return attempt;
@@ -279,7 +289,7 @@ export const App: React.FC = () => {
    * Run the program that is in the editor right now, and analyse it when it goes wrong.
    * Returns the attempt to give hints for, or null when there is nothing to hint at.
    */
-  const handleRun = useCallback(async (): Promise<Attempt | null> => {
+  const handleRun = useCallback(async (repeatAnswers = false): Promise<Attempt | null> => {
     if (isRunning) return null;
     if (!code.trim()) {
       setStatus({ text: 'The editor is empty. Write or open a program first.', kind: 'info' });
@@ -302,8 +312,30 @@ export const App: React.FC = () => {
     });
 
     try {
-      const result = await executeRun({ language: runLanguage, code, stdin: stdinText || null });
+      let typed = stdinText;
+      let result: RunResult;
+      const talk = async (stdin: string) => {
+        setRunResult(null);
+        setStatus({ text: 'Your program is running. Answer its questions in the Output tab.', kind: 'busy' });
+        const live = await runLive({ language: runLanguage, code, stdin: stdin || null });
+        typed = live.typed;
+        lastAnswers.current = typed;
+        return live.result;
+      };
+      const answers = repeatAnswers ? lastAnswers.current : '';
+      if (readsInput(code, runLanguage) && !stdinText.trim()) {
+        result = await talk(answers);
+      } else {
+        result = await executeRun({ language: runLanguage, code, stdin: stdinText || null });
+        // The Input tab holds too few answers: type those, and let the student give the rest.
+        if (needsMoreInput(result)) result = await talk(stdinText);
+      }
       setRunResult(result);
+      if (result.stopped) {
+        setFailedProgram(null);
+        setStatus({ text: 'The program was stopped before it finished.', kind: 'info' });
+        return null;
+      }
 
       const environmentProblem = describeEnvironmentProblem(result);
       if (environmentProblem) {
@@ -313,21 +345,16 @@ export const App: React.FC = () => {
       }
 
       if (needsMoreInput(result)) {
-        const given = stdinText.trim() ? stdinText.trim().split('\n').length : 0;
         setFailedProgram(null);
-        setStatus({
-          text: given
-            ? `Your code is fine so far, but it asks for more answers than the ${given} you typed. Add the rest in the Input tab, one per line.`
-            : 'No mistake here: your program asks for input. Type one answer per line in the Input tab, then run again.',
-          kind: 'info',
-        });
+        setStatus({ text: 'The program asked for another answer after the input ended. Run it again to answer.', kind: 'info' });
         return null;
       }
 
       const ranCleanly = result.exit_code === 0 && !result.timed_out;
       const wantsCheck = Boolean(expectedText.trim());
       const wrongOutput = ranCleanly && wantsCheck && !sameOutput(result.stdout, expectedText);
-      if (ranCleanly && !wrongOutput) {
+      const wrongLabel = ranCleanly && !wantsCheck && Boolean(result.contradicts_label);
+      if (ranCleanly && !wrongOutput && !wrongLabel) {
         setFailedProgram(null);
         setStatus({ text: wantsCheck ? 'Run finished. The output is what you expected.' : 'Run finished without errors.', kind: 'success' });
         if (activeAttempt && !detected) setShowReflection(true);
@@ -340,17 +367,18 @@ export const App: React.FC = () => {
           language: runLanguage,
           source: 'web',
           code,
-          error_text: wrongOutput ? result.stdout : result.stderr || 'Execution failed',
+          error_text: wrongOutput || wrongLabel ? result.stdout : result.stderr || 'Execution failed',
           timed_out: result.timed_out,
           assignment_id: activeAssignment?.id ?? null,
-          stdin: stdinText || null,
+          stdin: typed || null,
           expected_output: wrongOutput ? expectedText : null,
+          contradicts_label: wrongLabel,
         },
       };
       setFailedProgram(failed);
       if (!user) {
         setStatus({
-          text: `${wrongOutput ? 'The output is not what you expected.' : 'Run finished with an error.'} Sign in to get hints.`,
+          text: `${wrongOutput ? 'The output is not what you expected.' : wrongLabel ? 'Your program runs, but a result does not match its label.' : 'Run finished with an error.'} Sign in to get hints.`,
           kind: 'error',
         });
         return null;
@@ -359,7 +387,7 @@ export const App: React.FC = () => {
     } finally {
       setIsRunning(false);
     }
-  }, [isRunning, code, language, stdinText, expectedText, activeAssignment, activeAttempt, user, analyse, clearAttempt]);
+  }, [isRunning, code, language, stdinText, expectedText, activeAssignment, activeAttempt, user, analyse, clearAttempt, runLive]);
 
   const handleGetNextHint = useCallback(async () => {
     if (!user || !activeAttempt || isLoadingHint || isRunning) return;
@@ -368,7 +396,7 @@ export const App: React.FC = () => {
       let attempt = activeAttempt;
       if (JSON.stringify([code, stdinText, expectedText]) !== analysedKey) {
         // The editor changed since the last analysis: look at the current code before hinting.
-        const refreshed = await handleRun();
+        const refreshed = await handleRun(true);
         if (!refreshed) return;
         // After an edit, never open the full solution without the student confirming it again.
         if (refreshed.id !== attempt.id && attempt.current_level >= 4) return;
@@ -616,7 +644,7 @@ export const App: React.FC = () => {
               isRunning={isRunning}
               stdinValue={stdinText}
               onStdinChange={setStdinText}
-              questions={language === 'python' ? inputQuestions(code) : []}
+              live={liveScreen && { ...liveScreen, onAnswer: answerLive, onEndInput: endLiveInput, onStop: stopLive }}
               expectedValue={expectedText}
               onExpectedChange={setExpectedText}
             />

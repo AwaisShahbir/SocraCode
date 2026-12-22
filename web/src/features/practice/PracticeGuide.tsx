@@ -27,7 +27,7 @@ const QUESTIONS = [
   },
   {
     question: 'How does my program read what a user types?',
-    answer: 'Open the Input tab and write the answers before you run, one per line.',
+    answer: 'Run it. When it asks something, type your answer in the Output tab and press Enter. To use the same answers every time, write them in the Input tab.',
   },
   {
     question: 'Is my code saved?',

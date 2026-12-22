@@ -27,6 +27,7 @@ from app.text import unix_lines
 MAX_REPAIR_STEPS = 6
 MAX_REPAIR_SECONDS = 8.0
 WRONG_OUTPUT = "WrongOutput"
+WRONG_LABEL = "WrongLabel"  # the program finished, but a calculation contradicts its own label
 _fixer = RuleBasedFixer()
 
 
@@ -105,6 +106,9 @@ def _diagnose_output(f: Failure) -> Optional[Diagnosis]:
     ranked = _ranked(f.language, f.code)
     if not f.may_run and ranked and ranker.is_loaded and ranked[0][0] >= 0.65:
         return Diagnosis(ranked[0][1].mistake, ranked[0][1].line, {**facts, **ranked[0][1].facts}, confidence=round(ranked[0][0], 2))
+    by_label = _diagnose_label(f.code)
+    if by_label:
+        return by_label
     # No small edit explains the result, so only state what is known.
     return Diagnosis("wrong_output", ranked[0][1].line if ranked else 1, facts, confidence=0.7)
 
@@ -116,6 +120,8 @@ def _diagnose(language: str, code: str, error_text: str, timed_out: bool, stdin:
     f = Failure(language, code, error_text, timed_out, stdin, expected, may_run)
     if error_text.startswith(WRONG_OUTPUT) and expected is not None:
         return _diagnose_output(f)
+    if error_text.startswith(WRONG_LABEL):
+        return _diagnose_label(code)
     err = parse_error(language, code, error_text, timed_out=timed_out)
     if language != "python":
         return detect_c_family(f, err) or _open_ended(err)
@@ -123,6 +129,14 @@ def _diagnose(language: str, code: str, error_text: str, timed_out: bool, stdin:
     if may_run and err.error_type not in ("SyntaxError", "IndentationError", "TabError", ""):
         trace = tracing.trace_loops(code, stdin) if err.error_type == "TimeoutError" else tracing.trace_crash(code, stdin)
     return detect_python(f, err, trace) or _open_ended(err)
+
+
+def _diagnose_label(code: str) -> Optional[Diagnosis]:
+    found = find_label_mismatches(code)
+    if not found:
+        return None
+    first = found[0]
+    return Diagnosis("label_mismatch", first.line, {"label": first.label, "code": first.before, "others": len(found) - 1 or None}, confidence=0.95)
 
 
 def _open_ended(err: Any) -> Optional[Diagnosis]:
@@ -162,6 +176,8 @@ def _wants_input(error: str) -> bool:
 
 def repair(f: Failure) -> Repair:
     """Correct the program until it runs without an error, then compare its calculations with its own labels."""
+    if f.error_text.startswith(WRONG_LABEL):
+        return _repair_labels(f)
     result = _repair_errors(f)
     mismatches = find_label_mismatches(result.code) if result.code else []
     if mismatches and result.checked != "output":
@@ -173,6 +189,26 @@ def repair(f: Failure) -> Repair:
             result.output = run.stdout
         result.code = code
         result.noticed = [f"Line {m.line}: '{m.before}' -> '{m.after}', because your label says '{m.label}'" for m in mismatches]
+    return result
+
+
+def _repair_labels(f: Failure) -> Repair:
+    found = find_label_mismatches(f.code)
+    if not found:
+        return Repair()
+    result = Repair(
+        apply_labels(f.code, found), [f"Line {m.line}: '{m.before}' -> '{m.after}'" for m in found],
+        [Diagnosis("label_mismatch", m.line, {"label": m.label, "code": m.before}) for m in found],
+        ["If the calculation is what you want, keep it and change the label instead."],
+    )
+    if not f.may_run:
+        result.checked = _static_check(f, result.code or "")
+        return result
+    run = _run(f, result.code or "")
+    if _tool_missing(run.stderr):
+        result.checked = _static_check(f, result.code or "")
+    elif run.exit_code == 0 and not run.timed_out:
+        result.checked, result.output = "ran", run.stdout
     return result
 
 
@@ -241,7 +277,7 @@ def _repair_output(f: Failure) -> Repair:
         return Repair()
     hits: List[candidates.Candidate] = list(_matching_edits(f.language, f.code, f.expected_output or "", f.stdin))
     if not hits:
-        return Repair()
+        return _repair_labels(f)
     best = hits[0]
     steps = [best.first, best] if best.first else [best]
     summaries = []

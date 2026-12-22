@@ -411,6 +411,12 @@ button { cursor: pointer; }
 .output-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); font-size: 14px; }
 .output-text { font-family: var(--font-mono); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .muted { color: var(--color-text-muted); font-size: 14px; }
+.output-text [data-kind="in"] { color: var(--color-success); }
+.output-text [data-kind="err"] { color: var(--color-danger); }
+.output-text [data-kind="note"] { display: block; color: var(--color-text-muted); }
+.answer-field { width: min(100%, 32ch); padding: 0 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-success); font: inherit; }
+.answer-field[data-waiting="true"] { border-bottom-color: var(--color-accent); background: var(--color-surface-raised); }
+.answer-field::placeholder { color: var(--color-text-muted); }
 .result { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .result[data-ok="true"] { color: var(--color-success); }
 .result[data-ok="false"] { color: var(--color-danger); }

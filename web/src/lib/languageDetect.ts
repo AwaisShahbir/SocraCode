@@ -26,6 +26,9 @@ export function detectLanguageMismatch(
   const looksPython =
     /^\s*def\s+[A-Za-z_][A-Za-z0-9_]*\s*\([^)]*\)\s*:/m.test(src) ||
     /^\s*elif\s+.+:/m.test(src) ||
+    /^\s*(?:for|while|if|else|try|with|class)\b[^;{]*:\s*(?:#.*)?$/m.test(src) ||
+    /^\s*print\s*\(.*\)\s*(?:#.*)?$/m.test(src) ||
+    /=\s*(?:(?:int|float|str)\s*\(\s*)?input\s*\([^;]*$/m.test(src) ||
     (/^\s*import\s+[A-Za-z_]/m.test(src) && !looksJava && !looksCpp);
 
   let detected: SupportedLanguage | null = null;

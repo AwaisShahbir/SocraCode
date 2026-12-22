@@ -74,11 +74,22 @@ Compiles/interprets student code in an isolated environment with resource and ex
 
 Every endpoint in this section needs a signed-in account (`401` otherwise). An attempt that belongs to someone else returns `404`. Running code (`POST /runs`) needs no account.
 
+### Programs that ask for input
+A program that reads input keeps running on the server while the student answers.
+- `POST /runs/live`: same body as `POST /runs`. Returns `id`, `events`, `next`, `waiting` and `result`. Lines in `stdin` are typed one at a time whenever the program waits.
+- `GET /runs/live/{id}?after=<next>&waiting=<last value>`: answers as soon as there is news. `events` are pieces of text of kind `out`, `err`, `in` (typed) or `note`. `result` is set when the program has ended.
+- `POST /runs/live/{id}/input` with `{"text": "8\n"}`: types an answer.
+- `POST /runs/live/{id}/end-input`: no more answers, like Ctrl+D.
+- `DELETE /runs/live/{id}`: stops the program.
+
+Limits: 5 seconds of processor time (waiting is free), 5 minutes without an answer, 3 programs per client. A program stops when its page is closed. Running programs live in memory, so use one server process.
+
 ### `POST /attempts`
 Creates an attempt session tracking a student's struggle with failing code. Limited to 60 requests a minute (`SOCRA_RATE_LIMIT_ATTEMPTS`), because web code may be run again to read its values.
 
 Optional fields:
 - `stdin`: the program input used for the failing run.
+- `contradicts_label`: the run was clean, but a calculation does not match its own label (`contradicts_label` in the run result). `error_text` then holds what it printed.
 - `expected_output`: what a clean run should have printed. `error_text` then holds what it did print. Returns `400` if the two already match.
 
 ### `POST /attempts/{id}/code`

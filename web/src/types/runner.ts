@@ -6,12 +6,32 @@ export interface RunRequest {
   stdin?: string | null;
 }
 
+/** A piece of the conversation with a running program. */
+export interface RunEvent {
+  kind: 'out' | 'err' | 'in' | 'note';
+  text: string;
+}
+
+export interface LiveState {
+  id: string;
+  events: RunEvent[];
+  next: number;
+  waiting: boolean;
+  result: RunResult | null;
+}
+
 export interface RunResult {
   stdout: string;
   stderr: string;
   exit_code: number;
   duration_ms: number;
   timed_out: boolean;
+  /** Ended before it was finished, by the student or the server. */
+  stopped?: boolean;
+  /** Ran without an error, but a calculation does not match its own label. */
+  contradicts_label?: boolean;
+  /** Set for programs that asked for input. */
+  transcript?: RunEvent[];
 }
 
 export interface Attempt {
