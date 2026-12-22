@@ -2,7 +2,6 @@
 name = "socracode-backend"
 version = "0.1.0"
 description = "FastAPI backend and analysis engine for SocraCode tutor"
-readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.110.0",
@@ -11,6 +10,10 @@ dependencies = [
     "tree-sitter>=0.23.0",
     "tree-sitter-java>=0.23.0",
     "tree-sitter-cpp>=0.23.0",
+    "numpy>=2.0.0",
+    "scikit-learn>=1.5.0",
+    "joblib>=1.4.0",
+    "torch>=2.4.0",
 ]
 
 [project.optional-dependencies]

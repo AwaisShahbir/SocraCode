@@ -1,4 +1,3 @@
-import pytest
 from app.categories import BugCategory, CATEGORY_DEFINITIONS, get_category_metadata
 
 

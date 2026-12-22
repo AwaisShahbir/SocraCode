@@ -87,19 +87,6 @@ class AttemptRepository(BaseRepository):
             row = cursor.fetchone()
             return dict(row) if row else None
 
-    def list_attempts_by_user(self, user_id: str, limit: int = 50) -> List[Dict[str, Any]]:
-        with self._get_connection() as conn:
-            cursor = conn.execute(
-                """
-                SELECT * FROM attempts
-                WHERE user_id = ?
-                ORDER BY started_at DESC
-                LIMIT ?
-                """,
-                (user_id, limit),
-            )
-            return [dict(row) for row in cursor.fetchall()]
-
     def list_attempts_for_class(self, class_id: str) -> List[Dict[str, Any]]:
         """List attempts linked either via class assignments or enrolled students."""
         with self._get_connection() as conn:

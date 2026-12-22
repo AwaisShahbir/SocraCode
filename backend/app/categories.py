@@ -4,8 +4,8 @@ Defines the canonical 8 bug categories shared across the platform.
 """
 
 from enum import Enum
-from typing import Dict, List, Optional
-from pydantic import BaseModel, Field
+from typing import Dict, Optional
+from pydantic import BaseModel
 
 
 class BugCategory(str, Enum):

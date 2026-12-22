@@ -1,7 +1,7 @@
 import ast
 import re
 import difflib
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 from pydantic import BaseModel, Field
 
 from app.categories import BugCategory, get_category_metadata

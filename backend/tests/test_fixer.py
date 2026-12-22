@@ -1,5 +1,4 @@
 import ast
-import pytest
 from app.categories import BugCategory
 from app.rules.fixer import RuleBasedFixer
 

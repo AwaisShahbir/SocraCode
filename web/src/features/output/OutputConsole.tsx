@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CircleAlert, Check, CircleCheck, Copy, LoaderCircle, Trash2 } from 'lucide-react';
+import { CircleAlert, Check, CircleCheck, Copy, Keyboard, LoaderCircle, SquareTerminal, Trash2 } from 'lucide-react';
 import { useCopy } from '../../lib/useCopy';
 import type { RunResult } from '../../types/runner';
 
@@ -34,10 +34,10 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   const { copied, copy } = useCopy();
   const shownText = tab === 'output' ? result?.stdout : tab === 'errors' ? result?.stderr : '';
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: 'output', label: 'Output' },
-    { id: 'errors', label: 'Errors' },
-    { id: 'input', label: 'Input' },
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    { id: 'output', label: 'Output', icon: <SquareTerminal size={16} /> },
+    { id: 'errors', label: 'Errors', icon: <CircleAlert size={16} /> },
+    { id: 'input', label: 'Input', icon: <Keyboard size={16} /> },
   ];
 
   const moveTab = (e: React.KeyboardEvent) => {
@@ -63,8 +63,9 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
               tabIndex={tab === t.id ? 0 : -1}
               onClick={() => setChosen({ forResult: result, tab: t.id })}
             >
-              {t.label}
-              {t.id === 'errors' && result?.stderr && <CircleAlert size={14} role="img" aria-label="has messages" color="var(--color-danger)" />}
+              {t.icon} {t.label}
+              {t.id === 'errors' && result?.stderr && <span className="tab-dot" role="img" aria-label="has messages" />}
+              {t.id === 'input' && (stdinValue || expectedValue) && <span className="tab-dot" data-tone="accent" role="img" aria-label="filled in" />}
             </button>
           ))}
         </div>
@@ -97,39 +98,43 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
           (result?.stdout ? (
             <pre className="output-text">{result.stdout}</pre>
           ) : (
-            <p className="muted">{result ? 'Your program did not print anything.' : 'Run your code to see what it prints.'}</p>
+            <p className="console-empty"><SquareTerminal size={24} aria-hidden="true" /> {result ? 'Your program did not print anything.' : 'Run your code to see what it prints.'}</p>
           ))}
         {tab === 'errors' &&
           (result?.stderr ? (
             <pre className="output-text">{result.stderr}</pre>
           ) : (
-            <p className="muted">{result ? 'No errors in the last run.' : 'Error messages from your program appear here.'}</p>
+            <p className="console-empty">{result ? <CircleCheck size={24} aria-hidden="true" /> : <CircleAlert size={24} aria-hidden="true" />} {result ? 'No errors in the last run.' : 'Error messages from your program appear here.'}</p>
           ))}
         {tab === 'input' && (
-          <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+          <div className="input-grid">
             <div className="field">
               <label htmlFor="program-stdin">Program input</label>
               <textarea
                 id="program-stdin"
                 rows={3}
+                spellCheck={false}
+                placeholder={'For example:\nSara\n16'}
                 value={stdinValue}
                 onChange={(e) => onStdinChange(e.target.value)}
                 aria-describedby="program-stdin-note"
               />
-              <span className="field-note" id="program-stdin-note">What a user would type while the program runs, one answer per line.</span>
+              <span className="field-note" id="program-stdin-note">What a user would type, one answer per line.</span>
             </div>
             {expectedValue !== undefined && onExpectedChange && (
               <div className="field">
                 <label htmlFor="expected-output">Expected output (optional)</label>
                 <textarea
                   id="expected-output"
-                  rows={2}
+                  rows={3}
+                  spellCheck={false}
+                  placeholder="For example: 80.0"
                   value={expectedValue}
                   onChange={(e) => onExpectedChange(e.target.value)}
                   aria-describedby="expected-output-note"
                 />
                 <span className="field-note" id="expected-output-note">
-                  Fill this in to get hints when your program runs but prints the wrong result.
+                  Fill this in to get hints when the result is wrong.
                 </span>
               </div>
             )}

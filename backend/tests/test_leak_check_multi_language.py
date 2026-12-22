@@ -1,6 +1,4 @@
 import re
-import pytest
-from app.categories import BugCategory
 from app.hints.templates_java import HINT_TEMPLATES_JAVA
 from app.hints.templates_cpp import HINT_TEMPLATES_CPP
 

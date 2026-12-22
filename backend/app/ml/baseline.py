@@ -1,11 +1,10 @@
 import numpy as np
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Dict
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support, confusion_matrix
 from app.categories import BugCategory
 
 CATEGORY_INDEX_MAP = {cat: idx for idx, cat in enumerate(BugCategory)}
-INDEX_CATEGORY_MAP = {idx: cat for idx, cat in enumerate(BugCategory)}
 
 
 class ScikitLearnBaseline:

@@ -49,6 +49,10 @@ const CodeBlock: React.FC<{ code: string; onApply?: (code: string) => void }> = 
   );
 };
 
+/** Hint text marks code with `backticks`: show those parts as code. */
+const WithCode: React.FC<{ text: string }> = ({ text }) =>
+  text.split(/`([^`\n]+)`/).map((part, index) => (index % 2 ? <code key={index} className="inline-code">{part}</code> : part));
+
 /** The body of one opened hint. Shows only what this level has. */
 const HintBody: React.FC<{
   hint: UnlockedHint;
@@ -60,12 +64,12 @@ const HintBody: React.FC<{
   if (hint.level < 5) {
     return (
       <>
-        <p className="hint-text">{hint.text}</p>
+        <p className="hint-text"><WithCode text={hint.text} /></p>
         {line && onSelectLine && (
           <button type="button" className="btn btn-small" onClick={() => onSelectLine(Number(line))}>Show line {line} in the editor</button>
         )}
         {hint.example_code && <CodeBlock code={hint.example_code} />}
-        {hint.explanation && <p className="hint-detail" style={{ marginTop: 'var(--space-3)' }}>{hint.explanation}</p>}
+        {hint.explanation && <p className="hint-detail" style={{ marginTop: 'var(--space-3)' }}><WithCode text={hint.explanation} /></p>}
       </>
     );
   }
@@ -75,10 +79,10 @@ const HintBody: React.FC<{
         <>
           <h4 className="hint-heading">Corrected program</h4>
           <CodeBlock code={hint.solution_code} onApply={onApplySolution} />
-          {hint.explanation && <p className="hint-detail" style={{ marginTop: 'var(--space-3)' }}>{hint.explanation}</p>}
+          {hint.explanation && <p className="hint-detail" style={{ marginTop: 'var(--space-3)' }}><WithCode text={hint.explanation} /></p>}
         </>
       ) : (
-        <p className="hint-text">{hint.explanation || hint.text}</p>
+        <p className="hint-text"><WithCode text={hint.explanation || hint.text} /></p>
       )}
       {hint.teacher_solution_code && (
         <>
@@ -178,7 +182,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
             const state = !hint ? 'locked' : level === currentLevel ? 'current' : 'done';
             const isOpen = Boolean(hint) && (toggled[hint!.hint_id] ?? state === 'current');
             return (
-              <li key={level} ref={state === 'current' ? currentRef : undefined} className="step" data-state={state} aria-current={state === 'current' ? 'step' : undefined}>
+              <li key={level} ref={state === 'current' ? currentRef : undefined} className="step" data-level={level} data-state={state} aria-current={state === 'current' ? 'step' : undefined}>
                 <span className="step-marker" aria-hidden="true">{state === 'done' ? <Check size={16} /> : level}</span>
                 {hint ? (
                   <>

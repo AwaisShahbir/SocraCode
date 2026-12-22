@@ -20,17 +20,39 @@ interface CodeEditorProps {
 
 /** Monaco themes that use the same surface colours as the rest of the app. */
 const defineThemes: BeforeMount = (monaco) => {
+  const rules = (keyword: string, string: string, number: string, comment: string) => [
+    { token: 'keyword', foreground: keyword },
+    { token: 'string', foreground: string },
+    { token: 'number', foreground: number },
+    { token: 'comment', foreground: comment, fontStyle: 'italic' },
+  ];
   monaco.editor.defineTheme('socracode-light', {
     base: 'vs',
     inherit: true,
-    rules: [],
-    colors: { 'editor.background': '#FFFFFF', 'editorLineNumber.foreground': '#4A5260' },
+    rules: rules('6B35CF', '15703F', 'A84B08', '5B6B88'),
+    colors: {
+      'editor.background': '#FFFFFF',
+      'editorGutter.background': '#E3EBF8',
+      'editorLineNumber.foreground': '#526180',
+      'editorLineNumber.activeForeground': '#2B5FD9',
+      'editor.lineHighlightBackground': '#F1F5FC',
+      'editor.lineHighlightBorder': '#00000000',
+      'editorOverviewRuler.border': '#00000000',
+    },
   });
   monaco.editor.defineTheme('socracode-dark', {
     base: 'vs-dark',
     inherit: true,
-    rules: [],
-    colors: { 'editor.background': '#171C24', 'editorLineNumber.foreground': '#A3ACBB' },
+    rules: rules('BBA1FF', '7FDDA8', 'F6C667', '8E9DBC'),
+    colors: {
+      'editor.background': '#111B2E',
+      'editorGutter.background': '#1B2A47',
+      'editorLineNumber.foreground': '#94A6C9',
+      'editorLineNumber.activeForeground': '#8FB2FF',
+      'editor.lineHighlightBackground': '#182540',
+      'editor.lineHighlightBorder': '#00000000',
+      'editorOverviewRuler.border': '#00000000',
+    },
   });
 };
 
@@ -96,6 +118,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolved
         // At the end of the code, the wheel scrolls the page instead of stopping.
         scrollbar: { alwaysConsumeMouseWheel: false },
         minimap: { enabled: false },
+        overviewRulerLanes: 0,
+        hideCursorInOverviewRuler: true,
+        folding: false,
+        lineNumbersMinChars: 3,
+        lineDecorationsWidth: 30,
         scrollBeyondLastLine: false,
         tabSize: 4,
         wordWrap: 'on',

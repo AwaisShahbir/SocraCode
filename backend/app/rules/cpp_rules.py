@@ -1,6 +1,6 @@
 import re
 import difflib
-from typing import Any, Dict, List, Optional
+from typing import List
 
 from app.categories import BugCategory, get_category_metadata
 from app.parser.python_parser import ParsedError

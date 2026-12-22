@@ -1,6 +1,5 @@
 import ast
-import re
-from typing import Dict, List, Optional
+from typing import List
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 

@@ -3,6 +3,22 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Unreleased] - Logo and clean-up - 2026-12-22
+
+### Added
+- Logo: an S made of the code brackets `<` and `>`, in the header, footer, browser tab and VS Code sidebar.
+
+### Changed
+- New colour scheme for both themes: navy header, footer and output console, green Run button, and a colour for each hint level. Code inside hints is shown as code.
+- Redesigned code area: separate rounded panels, Run in the toolbar, a status bar, a helpful empty editor, matching editor colours, and program input beside expected output.
+- Both dashboards use the shared design system instead of inline styles. The web API client uses one request helper.
+- An ended session is now noticed on every signed-in request.
+- `requirements.txt` is UTF-8, and `pyproject.toml` lists the machine learning packages the backend needs.
+
+### Removed
+- Unused starter files and styles, the old ladder preview, unused imports and functions.
+- `docker-compose.yml`, which referred to Dockerfiles that do not exist. The code sandbox (`sandbox/Dockerfile`) is not affected.
+
 ## [Unreleased] - Sign-in for hints and new interface - 2026-12-22
 
 ### Changed

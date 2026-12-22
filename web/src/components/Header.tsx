@@ -1,5 +1,6 @@
 import React from 'react';
 import { CircleHelp, LogOut } from 'lucide-react';
+import { Logo } from './Logo';
 import type { ThemeMode, User } from '../types/runner';
 
 export type AppView = 'practice' | 'dashboard' | 'instructor';
@@ -34,10 +35,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="app-header">
-      <div className="brand">
-        <span className="brand-mark" aria-hidden="true">S</span>
-        <span>SocraCode</span>
-      </div>
+      <Logo />
 
       <nav className="main-nav" aria-label="Main">
         {views.map((view) => (

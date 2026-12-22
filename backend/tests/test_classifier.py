@@ -1,4 +1,3 @@
-import pytest
 from app.categories import BugCategory
 from app.ml.classifier import classify_bug, MLClassifierService
 

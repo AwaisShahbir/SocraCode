@@ -4,6 +4,8 @@ import { X } from 'lucide-react';
 interface DialogProps {
   title: string;
   onClose: () => void;
+  /** For code and other wide content. */
+  wide?: boolean;
   children: React.ReactNode;
 }
 
@@ -13,7 +15,7 @@ const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), textarea:not(:di
  * One dialog for the whole product: keeps keyboard focus inside, closes with Escape and gives
  * focus back to where the student was. Mark the first control to focus with data-autofocus.
  */
-export const Dialog: React.FC<DialogProps> = ({ title, onClose, children }) => {
+export const Dialog: React.FC<DialogProps> = ({ title, onClose, wide = false, children }) => {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -48,7 +50,7 @@ export const Dialog: React.FC<DialogProps> = ({ title, onClose, children }) => {
 
   return (
     <div className="dialog-backdrop">
-      <div ref={boxRef} className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <div ref={boxRef} className={wide ? 'dialog dialog-wide' : 'dialog'} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
         <div className="dialog-head">
           <h2 id="dialog-title">{title}</h2>
           <button type="button" className="btn btn-quiet btn-small" onClick={onClose} aria-label="Close" title="Close (Esc)">

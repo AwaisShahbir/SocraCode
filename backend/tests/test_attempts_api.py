@@ -1,4 +1,3 @@
-import pytest
 from app.main import app
 from helpers import signed_in_client
 
