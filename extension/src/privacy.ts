@@ -9,7 +9,6 @@ export interface AttemptRequestPayload {
   code: string;
   error_text: string;
   timed_out: boolean;
-  user_id?: string;
   assignment_id?: string;
 }
 
@@ -22,7 +21,6 @@ export function buildPrivacySafeAttemptPayload(params: {
   code: string;
   errorText: string;
   timedOut: boolean;
-  guestOrUserId?: string;
   assignmentId?: string;
 }): AttemptRequestPayload {
   const payload: AttemptRequestPayload = {
@@ -33,9 +31,6 @@ export function buildPrivacySafeAttemptPayload(params: {
     timed_out: Boolean(params.timedOut),
   };
 
-  if (params.guestOrUserId) {
-    payload.user_id = params.guestOrUserId;
-  }
   if (params.assignmentId) {
     payload.assignment_id = params.assignmentId;
   }

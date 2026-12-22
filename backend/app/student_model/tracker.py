@@ -42,7 +42,7 @@ def _format_fixed_delta(current: int, previous: int) -> str:
 
 def _format_hints_delta(current: float, previous: Optional[float]) -> str:
     if previous is None:
-        return "Baseline week" if current > 0 else "No hints recorded yet"
+        return "No earlier week to compare" if current > 0 else "No hints recorded yet"
     diff = round(current - previous, 1)
     if diff < 0:
         return f"{abs(diff):.1f} fewer hints than last week"
@@ -55,7 +55,7 @@ def _format_time_delta(current_sec: Optional[float], previous_sec: Optional[floa
     if current_sec is None:
         return "Resolve an attempt to measure"
     if previous_sec is None:
-        return "Baseline week"
+        return "No earlier week to compare"
     diff = round(current_sec - previous_sec)
     if diff < 0:
         return f"{abs(diff)}s faster than last week"

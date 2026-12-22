@@ -3,6 +3,36 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Unreleased] - Sign-in for hints and new interface - 2026-12-22
+
+### Changed
+- Hints, attempts and progress need an account, in the web app and the extension. Writing and running code does not. Students can only reach their own attempts.
+- New practice screen: the hint ladder has its own full-height column next to the code, can be expanded or resized by dragging, and remembers its width. The output sits below the code. After signing in, help continues with the last failed run.
+- The practice page scrolls. Below the workspace: example programs with one mistake each, common questions and keyboard shortcuts. "Practise this" in My progress opens a matching example.
+- Editor: save a copy, copy the code, change the text size. Output: copy and clear. Each locked hint level says what it will give.
+- Plain wording, larger text and buttons, one accent colour, undo for replaced code, a draft per language, and accessible dialogs, tabs and forms.
+
+### Fixed
+- `Ctrl + Enter` in the editor used the first version of the code instead of the current one.
+- Skipping the reflection now still records the bug as fixed.
+- A failed hint request now shows a message.
+
+### Removed
+- Anonymous hint sessions (`user_id` and `guest_id` parameters). Old anonymous attempts stay in the database but belong to no account.
+
+## [Unreleased] - Hints from the student's current code - 2026-12-22
+
+### Added
+- `backend/app/diagnosis/`: finds the exact mistake (70 kinds) and builds levels 1-5 from the student's own names, lines and values.
+- Level 4 shows a similar program with the mistake and corrected. Level 5 shows the full corrected program and how it was checked, or says that no certain fix exists.
+- Hints for Python programs that run but print the wrong result, using the optional expected output.
+- `POST /attempts/{id}/code`, used by the web app and extension, so hints follow edits without losing the hint level.
+- Repair ranker trained from scratch (`ml/scripts/train_ranker.py`), measured on unseen programs.
+
+### Changed
+- `attempts` table: new `stdin` and `expected_output` columns, added to existing databases on start.
+- Problems that are not the student's mistake (no input given, blocked or missing compiler, server down) no longer start the hint ladder.
+
 ## [Step 6] - Weeks 12-13: VS Code Extension Thin Client - 2026-12-03
 
 ### Added

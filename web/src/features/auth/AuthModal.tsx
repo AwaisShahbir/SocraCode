@@ -1,394 +1,152 @@
-import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, GraduationCap, Sparkles, UserCheck, Users, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { CircleAlert, Eye, EyeOff } from 'lucide-react';
+import { Dialog } from '../../components/Dialog';
 import { loginUser, registerUser } from '../../lib/api';
-import type { User, UserRole } from '../../types/runner';
+import type { User } from '../../types/runner';
 
 interface AuthModalProps {
-  isOpen: boolean;
   initialMode?: 'login' | 'register';
+  /** Why the student is asked to sign in, for example "to get hints". */
+  reason?: string | null;
   onClose: () => void;
-  onAuthenticated: (user: User, joinedClassId?: string | null) => void;
+  onAuthenticated: (user: User) => void;
 }
 
-type OnboardingPath = 'solo' | 'join_class' | 'instructor';
+type Path = 'solo' | 'join_class' | 'instructor';
+type FieldName = 'name' | 'joinCode' | 'email' | 'password';
 
-export const AuthModal: React.FC<AuthModalProps> = ({
-  isOpen,
-  initialMode = 'login',
-  onClose,
-  onAuthenticated,
-}) => {
+const PATHS: { id: Path; label: string; note: string }[] = [
+  { id: 'solo', label: 'Practise on my own', note: 'Hints and a personal progress page' },
+  { id: 'join_class', label: 'Join a class', note: 'You need the code from your instructor' },
+  { id: 'instructor', label: 'I am an instructor', note: 'Create classes and assignments' },
+];
+
+export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', reason, onClose, onAuthenticated }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
-  const [path, setPath] = useState<OnboardingPath>('solo');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [joinCode, setJoinCode] = useState('');
+  const [path, setPath] = useState<Path>('solo');
+  const [values, setValues] = useState<Record<FieldName, string>>({ name: '', joinCode: '', email: '', password: '' });
+  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isLogin = mode === 'login';
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  const findErrors = (): Partial<Record<FieldName, string>> => {
+    const found: Partial<Record<FieldName, string>> = {};
+    if (!isLogin && !values.name.trim()) found.name = 'Enter your name.';
+    if (!isLogin && path === 'join_class' && !values.joinCode.trim()) found.joinCode = 'Enter the class code from your instructor.';
+    if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) found.email = 'Enter an email address like name@example.com.';
+    if (!values.password) found.password = 'Enter your password.';
+    else if (!isLogin && values.password.length < 6) found.password = 'Use at least 6 characters.';
+    return found;
+  };
 
-  if (!isOpen) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setError(null);
-
-    if (!email.trim() || !email.includes('@')) {
-      setError('Enter a valid email address.');
-      return;
-    }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    setServerError(null);
+    const found = findErrors();
+    setErrors(found);
+    const first = Object.keys(found)[0];
+    if (first) {
+      document.getElementById(`auth-${first}`)?.focus();
       return;
     }
 
     setIsSubmitting(true);
-    try {
-      if (mode === 'login') {
-        const res = await loginUser({ email: email.trim(), password });
-        if (res.error || !res.data) {
-          setError(res.error || 'Could not sign in.');
-          return;
-        }
-        onAuthenticated(res.data.user);
-        onClose();
-      } else {
-        if (!name.trim()) {
-          setError('Enter your full name.');
-          return;
-        }
-        if (path === 'join_class' && !joinCode.trim()) {
-          setError('Enter the class join code provided by your instructor.');
-          return;
-        }
-        const role: UserRole = path === 'instructor' ? 'instructor' : 'student';
-        const res = await registerUser({
-          name: name.trim(),
-          email: email.trim(),
-          password,
-          role,
-          join_code: path === 'join_class' ? joinCode.trim().toUpperCase() : undefined,
+    const account = { email: values.email.trim(), password: values.password };
+    const res = isLogin
+      ? await loginUser(account)
+      : await registerUser({
+          ...account,
+          name: values.name.trim(),
+          role: path === 'instructor' ? 'instructor' : 'student',
+          join_code: path === 'join_class' ? values.joinCode.trim().toUpperCase() : undefined,
         });
-        if (res.error || !res.data) {
-          setError(res.error || 'Could not create account.');
-          return;
-        }
-        onAuthenticated(res.data.user, res.data.joined_class_id);
-        onClose();
-      }
-    } finally {
-      setIsSubmitting(false);
+    setIsSubmitting(false);
+    if (res.error || !res.data) {
+      setServerError(typeof res.error === 'string' ? res.error : 'Check the details and try again.');
+      return;
     }
+    onClose();
+    onAuthenticated(res.data.user);
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="auth-modal-title"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.72)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 120,
-        padding: 'var(--space-4)',
-      }}
-    >
-      <div
-        style={{
-          backgroundColor: 'var(--color-surface)',
-          border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius-container)',
-          padding: '24px',
-          maxWidth: '460px',
-          width: '100%',
-          boxShadow: 'var(--shadow-floating)',
+  const field = (name: FieldName, label: string, props: React.InputHTMLAttributes<HTMLInputElement>, note?: string) => (
+    <div className="field">
+      <label htmlFor={`auth-${name}`}>{label}</label>
+      <input
+        id={`auth-${name}`}
+        value={values[name]}
+        onChange={(e) => {
+          setValues((prev) => ({ ...prev, [name]: e.target.value }));
+          setErrors((prev) => ({ ...prev, [name]: undefined }));
         }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Sparkles size={18} color="var(--color-accent)" />
-            <h2 id="auth-modal-title" style={{ fontSize: '18px', fontWeight: 800, margin: 0 }}>
-              {mode === 'login' ? 'Sign in to SocraCode' : 'Create your SocraCode account'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close sign in dialog"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '32px',
-              height: '32px',
-              borderRadius: 'var(--radius-control)',
-              border: '1px solid var(--color-border)',
-              backgroundColor: 'transparent',
-              color: 'var(--color-text-muted)',
-            }}
-          >
-            <X size={16} />
+        aria-invalid={Boolean(errors[name])}
+        aria-describedby={errors[name] || note ? `auth-${name}-note` : undefined}
+        {...props}
+      />
+      {errors[name] ? (
+        <span className="field-error" id={`auth-${name}-note`}>
+          <CircleAlert size={14} /> {errors[name]}
+        </span>
+      ) : (
+        note && <span className="field-note" id={`auth-${name}-note`}>{note}</span>
+      )}
+    </div>
+  );
+
+  return (
+    <Dialog title={isLogin ? 'Sign in' : 'Create your account'} onClose={onClose}>
+      <p>{reason ?? (isLogin ? 'Hints and progress are saved to your account.' : 'You need an account to use hints and save your progress.')}</p>
+      <form onSubmit={handleSubmit} noValidate>
+        {!isLogin && (
+          <fieldset className="choice-group">
+            <legend>How will you use SocraCode?</legend>
+            {PATHS.map((item) => (
+              <label key={item.id} className="choice">
+                <input type="radio" name="auth-path" checked={path === item.id} onChange={() => setPath(item.id)} />
+                <span>
+                  {item.label}
+                  <small>{item.note}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {!isLogin && field('name', 'Name', { type: 'text', autoComplete: 'name' })}
+        {!isLogin && path === 'join_class' && field('joinCode', 'Class code', { type: 'text', autoComplete: 'off' }, '6 letters and numbers')}
+        {field('email', 'Email', { type: 'email', autoComplete: 'email', ...(isLogin ? { 'data-autofocus': true } : {}) } as React.InputHTMLAttributes<HTMLInputElement>)}
+        {field(
+          'password',
+          'Password',
+          { type: showPassword ? 'text' : 'password', autoComplete: isLogin ? 'current-password' : 'new-password' },
+          isLogin ? undefined : 'At least 6 characters'
+        )}
+        <div>
+          <button type="button" className="btn btn-quiet btn-small" onClick={() => setShowPassword((prev) => !prev)}>
+            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            {showPassword ? 'Hide password' : 'Show password'}
           </button>
         </div>
-
-        {/* Mode Switcher */}
-        <div
-          role="tablist"
-          aria-label="Account mode"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '6px',
-            padding: '4px',
-            backgroundColor: 'var(--color-surface-raised)',
-            borderRadius: 'var(--radius-control)',
-            border: '1px solid var(--color-border)',
-            marginBottom: '16px',
+        {serverError && <div className="alert" role="alert">{serverError}</div>}
+        <button type="submit" className="btn btn-primary btn-large" disabled={isSubmitting}>
+          {isSubmitting ? (isLogin ? 'Signing in...' : 'Creating account...') : isLogin ? 'Sign in' : 'Create account'}
+        </button>
+      </form>
+      <p style={{ marginTop: 'var(--space-4)' }}>
+        {isLogin ? 'New to SocraCode? ' : 'Already have an account? '}
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => {
+            setMode(isLogin ? 'register' : 'login');
+            setErrors({});
+            setServerError(null);
           }}
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'login'}
-            onClick={() => {
-              setMode('login');
-              setError(null);
-            }}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '6px',
-              border: 'none',
-              fontSize: '13px',
-              fontWeight: 700,
-              backgroundColor: mode === 'login' ? 'var(--color-surface)' : 'transparent',
-              color: mode === 'login' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-              boxShadow: mode === 'login' ? 'var(--shadow-sm)' : 'none',
-            }}
-          >
-            Sign in
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'register'}
-            onClick={() => {
-              setMode('register');
-              setError(null);
-            }}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '6px',
-              border: 'none',
-              fontSize: '13px',
-              fontWeight: 700,
-              backgroundColor: mode === 'register' ? 'var(--color-surface)' : 'transparent',
-              color: mode === 'register' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-              boxShadow: mode === 'register' ? 'var(--shadow-sm)' : 'none',
-            }}
-          >
-            Create account
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {mode === 'register' && (
-            <>
-              <div>
-                <span style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '6px', color: 'var(--color-text-muted)' }}>
-                  Choose your path
-                </span>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                  {(
-                    [
-                      { id: 'solo', label: 'Practise solo', icon: UserCheck },
-                      { id: 'join_class', label: 'Join a class', icon: Users },
-                      { id: 'instructor', label: 'Instructor', icon: GraduationCap },
-                    ] as const
-                  ).map((item) => {
-                    const Icon = item.icon;
-                    const active = path === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setPath(item.id)}
-                        aria-pressed={active}
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: '4px',
-                          padding: '8px 6px',
-                          borderRadius: 'var(--radius-control)',
-                          border: active ? '1.5px solid var(--color-accent)' : '1px solid var(--color-border)',
-                          backgroundColor: active ? 'rgba(99, 102, 241, 0.12)' : 'var(--color-surface-raised)',
-                          color: active ? 'var(--color-accent)' : 'var(--color-text)',
-                          fontSize: '11.5px',
-                          fontWeight: 700,
-                        }}
-                      >
-                        <Icon size={15} />
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
-                <span>Full name</span>
-                <input
-                  type="text"
-                  autoFocus
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ada Lovelace"
-                  style={{
-                    padding: '9px 12px',
-                    borderRadius: 'var(--radius-control)',
-                    border: '1px solid var(--color-border)',
-                    backgroundColor: 'var(--color-code-bg)',
-                    color: 'var(--color-text)',
-                  }}
-                />
-              </label>
-
-              {path === 'join_class' && (
-                <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
-                  <span>Class join code</span>
-                  <input
-                    type="text"
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                    placeholder="e.g. A7K9P2"
-                    style={{
-                      padding: '9px 12px',
-                      borderRadius: 'var(--radius-control)',
-                      border: '1px solid var(--color-border)',
-                      backgroundColor: 'var(--color-code-bg)',
-                      color: 'var(--color-text)',
-                      fontFamily: 'var(--font-mono)',
-                      letterSpacing: '1px',
-                    }}
-                  />
-                </label>
-              )}
-            </>
-          )}
-
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
-            <span>Email</span>
-            <input
-              type="email"
-              autoFocus={mode === 'login'}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="student@university.edu"
-              style={{
-                padding: '9px 12px',
-                borderRadius: 'var(--radius-control)',
-                border: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-code-bg)',
-                color: 'var(--color-text)',
-              }}
-            />
-          </label>
-
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
-            <span>Password</span>
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                style={{
-                  width: '100%',
-                  padding: '9px 40px 9px 12px',
-                  borderRadius: 'var(--radius-control)',
-                  border: '1px solid var(--color-border)',
-                  backgroundColor: 'var(--color-code-bg)',
-                  color: 'var(--color-text)',
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                style={{
-                  position: 'absolute',
-                  right: '8px',
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--color-text-muted)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '4px',
-                }}
-              >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-          </label>
-
-          {error && (
-            <div
-              role="alert"
-              style={{
-                padding: '8px 12px',
-                borderRadius: 'var(--radius-control)',
-                backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                border: '1px solid rgba(239, 68, 68, 0.35)',
-                color: 'var(--color-danger)',
-                fontSize: '12.5px',
-                fontWeight: 600,
-              }}
-            >
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            style={{
-              marginTop: '4px',
-              minHeight: '44px',
-              borderRadius: 'var(--radius-control)',
-              border: 'none',
-              background: 'var(--color-accent-gradient)',
-              color: '#FFFFFF',
-              fontSize: '14px',
-              fontWeight: 700,
-              boxShadow: 'var(--shadow-accent-glow)',
-              opacity: isSubmitting ? 0.7 : 1,
-            }}
-          >
-            {isSubmitting
-              ? 'Working...'
-              : mode === 'login'
-              ? 'Sign in'
-              : 'Create account'}
-          </button>
-        </form>
-      </div>
-    </div>
+          {isLogin ? 'Create an account' : 'Sign in instead'}
+        </button>
+      </p>
+    </Dialog>
   );
 };

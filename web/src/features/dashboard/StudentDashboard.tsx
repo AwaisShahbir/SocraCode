@@ -28,11 +28,10 @@ import type {
 } from '../../types/runner';
 
 interface StudentDashboardProps {
-  user: User | null;
+  user: User;
   onPracticeCategory: (category: string) => void;
   onOpenAssignment: (assignment: Assignment) => void;
   onGoToPractice: () => void;
-  onOpenAuth: (mode: 'login' | 'register') => void;
 }
 
 function formatDuration(seconds: number | null): string {
@@ -61,7 +60,6 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   onPracticeCategory,
   onOpenAssignment,
   onGoToPractice,
-  onOpenAuth,
 }) => {
   const [progress, setProgress] = useState<ProgressDashboard | null>(null);
   const [classes, setClasses] = useState<ClassSummary[]>([]);
@@ -76,21 +74,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     try {
       const prog = await fetchMyProgress();
       setProgress(prog);
-      if (user) {
-        const [clsList, asgList] = await Promise.all([
-          fetchClasses(),
-          fetchAssignments(),
-        ]);
-        setClasses(clsList);
-        setAssignments(asgList);
-      } else {
-        setClasses([]);
-        setAssignments([]);
-      }
+      const [clsList, asgList] = await Promise.all([fetchClasses(), fetchAssignments()]);
+      setClasses(clsList);
+      setAssignments(asgList);
     } finally {
       setIsLoading(false);
     }
-  }, [user]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,18 +88,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       .then(async (prog) => {
         if (cancelled) return;
         setProgress(prog);
-        if (user) {
-          const [clsList, asgList] = await Promise.all([
-            fetchClasses(),
-            fetchAssignments(),
-          ]);
-          if (!cancelled) {
-            setClasses(clsList);
-            setAssignments(asgList);
-          }
-        } else {
-          setClasses([]);
-          setAssignments([]);
+        const [clsList, asgList] = await Promise.all([fetchClasses(), fetchAssignments()]);
+        if (!cancelled) {
+          setClasses(clsList);
+          setAssignments(asgList);
         }
       })
       .catch(() => undefined)
@@ -119,7 +101,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user.id]);
 
   const handleJoinClass = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,34 +141,15 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         {/* Header Row */}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)' }}>
           <div>
-            <h1 style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '-0.4px', margin: 0 }}>
-              {user ? `${user.name}'s Progress` : 'Free Practice Progress'}
+            <h1 style={{ fontSize: '24px', fontWeight: 600, letterSpacing: '-0.4px', margin: 0 }}>
+              My progress
             </h1>
-            <p style={{ fontSize: '13.5px', color: 'var(--color-text-muted)', marginTop: '4px', maxWidth: '72ch' }}>
-              {user
-                ? 'Track your debugging habits, concepts that need practice, and class assignments.'
-                : 'Your local free-practice attempts are tracked automatically. Sign in to sync across devices or join a class.'}
+            <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '4px', maxWidth: '72ch' }}>
+              See what you fixed, which concepts need practice, and your class assignments.
             </p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            {!user && (
-              <button
-                type="button"
-                onClick={() => onOpenAuth('register')}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 'var(--radius-control)',
-                  border: '1px solid var(--color-border)',
-                  backgroundColor: 'var(--color-surface)',
-                  color: 'var(--color-text)',
-                  fontSize: '13px',
-                  fontWeight: 700,
-                }}
-              >
-                Sign in / Join class
-              </button>
-            )}
             <button
               type="button"
               onClick={onGoToPractice}
@@ -197,14 +160,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 padding: '9px 16px',
                 borderRadius: 'var(--radius-control)',
                 border: 'none',
-                background: 'var(--color-accent-gradient)',
-                color: '#FFFFFF',
-                fontSize: '13px',
-                fontWeight: 700,
-                boxShadow: 'var(--shadow-accent-glow)',
+                background: 'var(--color-accent)',
+                color: 'var(--color-on-accent)',
+                fontSize: '14px',
+                fontWeight: 600,
               }}
             >
-              <span>Back to Practice</span>
+              <span>Go to practice</span>
               <ArrowRight size={14} />
             </button>
           </div>
@@ -213,40 +175,40 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         {/* Top 3 Summary Cards (Section 9.4) */}
         <section aria-label="Weekly summary figures" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 'var(--space-4)' }}>
           <div style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--color-text-muted)', fontSize: '12.5px', fontWeight: 700 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--color-text-muted)', fontSize: '14px', fontWeight: 600 }}>
               <span>Bugs fixed this week</span>
               <CheckCircle2 size={16} color="var(--color-success)" />
             </div>
-            <div style={{ fontSize: '28px', fontWeight: 800, marginTop: '8px' }}>
+            <div style={{ fontSize: '24px', fontWeight: 600, marginTop: '8px' }}>
               {summary?.bugs_fixed_this_week ?? 0}
             </div>
-            <div style={{ fontSize: '12.5px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
+            <div style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
               {summary?.bugs_fixed_delta_text || 'No bugs fixed yet this week'}
             </div>
           </div>
 
           <div style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--color-text-muted)', fontSize: '12.5px', fontWeight: 700 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--color-text-muted)', fontSize: '14px', fontWeight: 600 }}>
               <span>Average hints per bug</span>
               <HelpCircle size={16} color="var(--color-accent)" />
             </div>
-            <div style={{ fontSize: '28px', fontWeight: 800, marginTop: '8px' }}>
+            <div style={{ fontSize: '24px', fontWeight: 600, marginTop: '8px' }}>
               {summary?.avg_hints_per_bug ?? 0}
             </div>
-            <div style={{ fontSize: '12.5px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
+            <div style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
               {summary?.avg_hints_delta_text || 'No hints recorded yet'}
             </div>
           </div>
 
           <div style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--color-text-muted)', fontSize: '12.5px', fontWeight: 700 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--color-text-muted)', fontSize: '14px', fontWeight: 600 }}>
               <span>Average time to fix</span>
               <Clock size={16} color="var(--color-warning)" />
             </div>
-            <div style={{ fontSize: '28px', fontWeight: 800, marginTop: '8px' }}>
+            <div style={{ fontSize: '24px', fontWeight: 600, marginTop: '8px' }}>
               {formatDuration(summary?.avg_time_to_fix_seconds ?? null)}
             </div>
-            <div style={{ fontSize: '12.5px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
+            <div style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
               {summary?.avg_time_delta_text || 'Resolve an attempt to measure'}
             </div>
           </div>
@@ -265,7 +227,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <TrendingUp size={18} color="var(--color-accent)" />
-              <h2 style={{ fontSize: '16px', fontWeight: 800, margin: 0 }}>Concepts to practise</h2>
+              <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Concepts to practise</h2>
             </div>
 
             <div role="group" aria-label="View mode" style={{ display: 'inline-flex', backgroundColor: 'var(--color-surface-raised)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-control)', padding: '2px', gap: '2px' }}>
@@ -277,11 +239,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px',
-                  padding: '5px 10px',
+                  minHeight: '36px', padding: '0 12px',
                   border: 'none',
                   borderRadius: '6px',
                   fontSize: '12px',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   backgroundColor: viewMode === 'chart' ? 'var(--color-surface)' : 'transparent',
                   color: viewMode === 'chart' ? 'var(--color-accent)' : 'var(--color-text-muted)',
                 }}
@@ -297,11 +259,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px',
-                  padding: '5px 10px',
+                  minHeight: '36px', padding: '0 12px',
                   border: 'none',
                   borderRadius: '6px',
                   fontSize: '12px',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   backgroundColor: viewMode === 'table' ? 'var(--color-surface)' : 'transparent',
                   color: viewMode === 'table' ? 'var(--color-accent)' : 'var(--color-text-muted)',
                 }}
@@ -324,13 +286,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   padding: '8px 16px',
                   borderRadius: 'var(--radius-control)',
                   border: 'none',
-                  background: 'var(--color-accent-gradient)',
-                  color: '#FFFFFF',
-                  fontSize: '13px',
-                  fontWeight: 700,
+                  background: 'var(--color-accent)',
+                  color: 'var(--color-on-accent)',
+                  fontSize: '14px',
+                  fontWeight: 600,
                 }}
               >
-                Open Practice Workspace
+                Go to practice
               </button>
             </div>
           ) : viewMode === 'chart' ? (
@@ -360,12 +322,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                     }}
                   >
                     <div>
-                      <div style={{ fontSize: '13.5px', fontWeight: 700 }}>{item.display_name}</div>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 700, color: statusColor, marginTop: '2px' }}>
+                      <div style={{ fontSize: '14px', fontWeight: 600 }}>{item.display_name}</div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 600, color: statusColor, marginTop: '2px' }}>
                         {isNeedsPractice ? <Flame size={12} /> : isImproving ? <TrendingUp size={12} /> : <CheckCircle2 size={12} />}
                         <span>{item.status_label}</span>
                         <span style={{ color: 'var(--color-text-muted)', fontWeight: 500 }}>
-                          • {item.attempts} attempts
+                          • {item.attempts} {item.attempts === 1 ? 'attempt' : 'attempts'}
                         </span>
                       </div>
                     </div>
@@ -381,7 +343,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                           }}
                         />
                       </div>
-                      <span style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'var(--font-mono)', minWidth: '64px', textAlign: 'right' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 600, fontFamily: 'var(--font-mono)', minWidth: '64px', textAlign: 'right' }}>
                         {item.avg_hints} hints
                       </span>
                     </div>
@@ -393,13 +355,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '5px',
-                        padding: '6px 12px',
+                        minHeight: '36px', padding: '0 12px',
                         borderRadius: 'var(--radius-control)',
                         border: '1px solid var(--color-border)',
                         backgroundColor: 'var(--color-surface)',
                         color: 'var(--color-accent)',
                         fontSize: '12px',
-                        fontWeight: 700,
+                        fontWeight: 600,
                       }}
                     >
                       <span>Practise this</span>
@@ -411,13 +373,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
                     <th style={{ padding: '10px 8px' }}>Concept</th>
                     <th style={{ padding: '10px 8px' }}>Status</th>
                     <th style={{ padding: '10px 8px' }}>Attempts</th>
-                    <th style={{ padding: '10px 8px' }}>Avg Hints</th>
+                    <th style={{ padding: '10px 8px' }}>Average hints</th>
                     <th style={{ padding: '10px 8px' }}>Fixed</th>
                     <th style={{ padding: '10px 8px' }}>Action</th>
                   </tr>
@@ -425,7 +387,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 <tbody>
                   {concepts.map((item) => (
                     <tr key={item.concept} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '10px 8px', fontWeight: 700 }}>{item.display_name}</td>
+                      <td style={{ padding: '10px 8px', fontWeight: 600 }}>{item.display_name}</td>
                       <td style={{ padding: '10px 8px' }}>{item.status_label}</td>
                       <td style={{ padding: '10px 8px' }}>{item.attempts}</td>
                       <td style={{ padding: '10px 8px' }}>{item.avg_hints}</td>
@@ -435,13 +397,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                           type="button"
                           onClick={() => onPracticeCategory(item.recommended_category)}
                           style={{
-                            padding: '5px 10px',
+                            minHeight: '36px', padding: '0 12px',
                             borderRadius: 'var(--radius-control)',
                             border: '1px solid var(--color-border)',
                             backgroundColor: 'var(--color-surface-raised)',
                             color: 'var(--color-accent)',
                             fontSize: '12px',
-                            fontWeight: 700,
+                            fontWeight: 600,
                           }}
                         >
                           Practise this
@@ -456,7 +418,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         </section>
 
         {/* Classes & Assignments (Signed-in students) */}
-        {user && user.role === 'student' && (
+        {user.role === 'student' && (
           <section
             aria-label="Enrolled classes and assignments"
             style={{
@@ -472,7 +434,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Users size={18} color="var(--color-accent)" />
-                <h2 style={{ fontSize: '16px', fontWeight: 800, margin: 0 }}>My Classes & Assignments</h2>
+                <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Classes and assignments</h2>
               </div>
 
               <form onSubmit={handleJoinClass} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -483,12 +445,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   placeholder="Join code (e.g. A7K9P2)"
                   aria-label="Class join code"
                   style={{
-                    padding: '7px 10px',
+                    minHeight: '36px', padding: '0 12px',
                     borderRadius: 'var(--radius-control)',
                     border: '1px solid var(--color-border)',
                     backgroundColor: 'var(--color-code-bg)',
                     color: 'var(--color-text)',
-                    fontSize: '12.5px',
+                    fontSize: '14px',
                     fontFamily: 'var(--font-mono)',
                   }}
                 />
@@ -498,13 +460,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '4px',
-                    padding: '7px 12px',
+                    minHeight: '36px', padding: '0 12px',
                     borderRadius: 'var(--radius-control)',
                     border: 'none',
                     backgroundColor: 'var(--color-accent)',
-                    color: '#FFFFFF',
-                    fontSize: '12.5px',
-                    fontWeight: 700,
+                    color: 'var(--color-on-accent)',
+                    fontSize: '14px',
+                    fontWeight: 600,
                   }}
                 >
                   <Plus size={14} />
@@ -513,12 +475,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </form>
             </div>
 
-            {joinError && <div style={{ color: 'var(--color-danger)', fontSize: '12.5px', fontWeight: 600 }}>{joinError}</div>}
-            {joinSuccess && <div style={{ color: 'var(--color-success)', fontSize: '12.5px', fontWeight: 600 }}>{joinSuccess}</div>}
+            {joinError && <div style={{ color: 'var(--color-danger)', fontSize: '14px', fontWeight: 600 }}>{joinError}</div>}
+            {joinSuccess && <div style={{ color: 'var(--color-success)', fontSize: '14px', fontWeight: 600 }}>{joinSuccess}</div>}
 
             {classes.length === 0 ? (
-              <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
-                You haven&apos;t joined a class yet. Ask your instructor for a 6-character join code, or continue using Free Practice.
+              <p style={{ fontSize: '14px', color: 'var(--color-text-muted)' }}>
+                You haven&apos;t joined a class yet. Ask your instructor for a 6-character join code, or continue practising on your own.
               </p>
             ) : (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -530,8 +492,8 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                       borderRadius: 'var(--radius-pill)',
                       backgroundColor: 'var(--color-surface-raised)',
                       border: '1px solid var(--color-border)',
-                      fontSize: '12.5px',
-                      fontWeight: 700,
+                      fontSize: '14px',
+                      fontWeight: 600,
                     }}
                   >
                     {cls.name} {cls.instructor_name ? `• ${cls.instructor_name}` : ''}
@@ -558,15 +520,15 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   >
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                        <span style={{ fontSize: '14px', fontWeight: 700 }}>{asg.title}</span>
-                        <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-accent)' }}>
+                        <span style={{ fontSize: '14px', fontWeight: 600 }}>{asg.title}</span>
+                        <span style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', color: 'var(--color-accent)' }}>
                           {asg.language}
                         </span>
                       </div>
                       <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
                         {asg.class_name || 'Class'} • Max hint level {asg.max_level_allowed}
                       </div>
-                      <p style={{ fontSize: '12.5px', color: 'var(--color-text-muted)', marginTop: '8px', lineHeight: 1.5 }}>
+                      <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '8px', lineHeight: 1.5 }}>
                         {asg.description}
                       </p>
                     </div>
@@ -582,13 +544,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                         borderRadius: 'var(--radius-control)',
                         border: 'none',
                         backgroundColor: 'var(--color-accent)',
-                        color: '#FFFFFF',
-                        fontSize: '12.5px',
-                        fontWeight: 700,
+                        color: 'var(--color-on-accent)',
+                        fontSize: '14px',
+                        fontWeight: 600,
                       }}
                     >
                       <BookOpen size={13} />
-                      <span>Open Assignment</span>
+                      <span>Open assignment</span>
                     </button>
                   </div>
                 ))}
@@ -607,14 +569,14 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             padding: 'var(--space-5)',
           }}
         >
-          <h2 style={{ fontSize: '16px', fontWeight: 800, margin: '0 0 14px 0' }}>Recent attempts</h2>
+          <h2 style={{ fontSize: '16px', fontWeight: 600, margin: '0 0 14px 0' }}>Recent attempts</h2>
           {attempts.length === 0 ? (
-            <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '14px', color: 'var(--color-text-muted)' }}>
               Your debugging attempts will appear here after your first failing run.
             </p>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
                     <th style={{ padding: '10px 8px' }}>Date</th>
@@ -629,7 +591,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   {attempts.map((att) => (
                     <tr key={att.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
                       <td style={{ padding: '10px 8px', color: 'var(--color-text-muted)' }}>{formatDate(att.started_at)}</td>
-                      <td style={{ padding: '10px 8px', fontWeight: 700, textTransform: 'uppercase' }}>{att.language}</td>
+                      <td style={{ padding: '10px 8px', fontWeight: 600, textTransform: 'uppercase' }}>{att.language}</td>
                       <td style={{ padding: '10px 8px', fontWeight: 600 }}>{att.concept_label}</td>
                       <td style={{ padding: '10px 8px' }}>{att.hints_used}</td>
                       <td style={{ padding: '10px 8px' }}>{formatDuration(att.time_to_fix_seconds)}</td>
@@ -640,7 +602,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                             alignItems: 'center',
                             gap: '4px',
                             fontSize: '12px',
-                            fontWeight: 700,
+                            fontWeight: 600,
                             color: att.status === 'Fixed' ? 'var(--color-success)' : 'var(--color-warning)',
                           }}
                         >

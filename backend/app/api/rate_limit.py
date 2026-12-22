@@ -54,6 +54,21 @@ hint_rate_limiter = SlidingWindowRateLimiter(
     max_requests=int(os.getenv("SOCRA_RATE_LIMIT_HINTS", "60")),
     window_seconds=60,
 )
+# Creating an attempt may re-run the program to read its values, so it is limited like a run.
+attempt_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=int(os.getenv("SOCRA_RATE_LIMIT_ATTEMPTS", "60")),
+    window_seconds=60,
+)
+
+
+def enforce_attempt_rate_limit(request: Request) -> None:
+    allowed, retry_after = attempt_rate_limiter.check(f"attempt:{_client_key(request)}")
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many programs were analysed in a short time. Wait a few seconds and try again.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
 
 def enforce_run_rate_limit(request: Request) -> None:

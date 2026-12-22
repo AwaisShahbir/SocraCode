@@ -33,6 +33,12 @@ SocraCode provides pedagogical debugging assistance without revealing immediate 
 - `parser/`: Parses runtime tracebacks and compiler diagnostics into normalized error records (ErrorType, Message, LineNumber, ColumnNumber).
 - `rules/`: Deterministic expert-system checks for common unambiguous mistakes (syntax, undefined variables, missing colons).
 - `ml/`: Custom model inference (trained from scratch) predicting bug category and outputting confidence scores.
+- `diagnosis/`: Finds the exact mistake in the student's current code and builds the hints from it.
+  1. `python_detector.py` and `c_family_detector.py` combine the source, the error and (Python, web only) the real variable values from `tracing.py` into one `Diagnosis`: mistake, line, facts.
+  2. For a Python program that runs but prints the wrong result, `candidates.py` lists small edits, our own network (`ranking.py`) orders them, and they are run to find one that prints the expected output.
+  3. `writer.py` fills short sentences from `catalogue.py` with those facts for levels 1-3, picks a similar program from `examples.py` for level 4, and explains the corrected program for level 5.
+  4. `engine.repair()` applies a fix, runs or compiles it and diagnoses again, up to 6 times. Level 5 says how the fix was checked, or says that no certain fix exists.
+  If there is no clear evidence, the general templates in `hints/` are used. Code sent by the extension is never run on the server.
 - `retrieval/`: TF-IDF similarity matcher over a curated catalog of worked examples for Level 4 hints.
 - `hints/`: Hint templates, template hydration, and backend level-gate enforcer preventing clients from bypassing lower hint tiers.
 - `student_model/`: Tracks struggle frequencies, hints used, and concept recency per user.
@@ -57,5 +63,5 @@ SocraCode provides pedagogical debugging assistance without revealing immediate 
 
 All communications between interfaces and the backend take place via JSON over HTTP.
 - Web runs are processed via server-side sandboxing (`POST /runs`).
-- Extension runs execute on the student's local toolchain, submitting only `{ code, error_text, language }` to `POST /attempts`.
+- Extension runs execute on the student's local toolchain, submitting only `{ code, error_text, language }` to `POST /attempts`, or to `POST /attempts/{id}/code` after an edit.
 - Hint progression is managed via `POST /attempts/{id}/hint`, returning solely the template for the authorized level.

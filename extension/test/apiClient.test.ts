@@ -45,7 +45,6 @@ test('createAttempt sends source=extension and only code + error_text payload', 
   const client = new SocraCodeApiClient({
     getBaseUrl: () => 'http://127.0.0.1:8000/',
     tokenStore: store,
-    getGuestId: () => 'guest-ext-abc',
     fetchImpl: mockFetch,
   });
 
@@ -60,14 +59,13 @@ test('createAttempt sends source=extension and only code + error_text payload', 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'http://127.0.0.1:8000/attempts');
   assert.equal(calls[0].body?.source, 'extension');
-  assert.equal(calls[0].body?.user_id, 'guest-ext-abc');
+  assert.equal(calls[0].body?.user_id, undefined);
   assert.deepEqual(Object.keys(calls[0].body ?? {}).sort(), [
     'code',
     'error_text',
     'language',
     'source',
     'timed_out',
-    'user_id',
   ]);
 });
 
@@ -101,7 +99,6 @@ test('login stores Bearer token and clears it on 401 expiry', async () => {
   const client = new SocraCodeApiClient({
     getBaseUrl: () => 'http://127.0.0.1:8000',
     tokenStore: store,
-    getGuestId: () => 'guest-ext-abc',
     fetchImpl: mockFetch,
   });
 
@@ -124,7 +121,6 @@ test('requestNextHint throws helpful ApiClientError on unreachable server', asyn
   const client = new SocraCodeApiClient({
     getBaseUrl: () => 'http://127.0.0.1:8000',
     tokenStore: store,
-    getGuestId: () => 'guest-ext-abc',
     fetchImpl: mockFetch,
   });
 
@@ -132,4 +128,25 @@ test('requestNextHint throws helpful ApiClientError on unreachable server', asyn
     () => client.requestNextHint('att-1'),
     (err: unknown) => err instanceof ApiClientError && /Your code stays on your machine/i.test(err.message)
   );
+});
+
+test('createAttempt sends an edited program to the existing attempt', async () => {
+  const urls: string[] = [];
+  const client = new SocraCodeApiClient({
+    getBaseUrl: () => 'http://127.0.0.1:8000',
+    tokenStore: createMemoryTokenStore(),
+    fetchImpl: (async (input: string | URL | Request) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify({ id: 'att-1', current_level: 2 }), { status: 200 });
+    }) as typeof fetch,
+  });
+  const attempt = await client.createAttempt({
+    language: 'python',
+    code: 'print(totl)',
+    errorText: "NameError: name 'totl' is not defined",
+    timedOut: false,
+    previousAttemptId: 'att-1',
+  });
+  assert.equal(attempt.current_level, 2);
+  assert.deepEqual(urls, ['http://127.0.0.1:8000/attempts/att-1/code']);
 });

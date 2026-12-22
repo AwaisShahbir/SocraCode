@@ -1,0 +1,713 @@
+"""
+Catalogue of exact mistakes and the wording of hint levels 1-3 and 5.
+
+Every entry is a set of templates. `{slots}` are filled with facts taken from the student's own code.
+Lists hold alternatives: the first template whose slots are all known is used.
+Rules: level 1 asks, level 2 explains, level 3 locates. None of them may state the correction.
+"""
+
+import string
+from dataclasses import dataclass
+from typing import Any, Dict, List
+
+from app.categories import BugCategory as C
+
+
+@dataclass(frozen=True)
+class Mistake:
+    label: str
+    category: C
+    nudge: List[str]  # level 1: what happened
+    ask: List[str]  # level 1: self-check questions (all that can be filled)
+    concept: str  # level 2: the idea
+    evidence: List[str]  # level 2: how the idea shows up in this program
+    where: List[str]  # level 3: what to inspect on the line
+    why: str  # level 5: why the change works
+    test: str  # level 5: what to try next
+
+
+CONCEPT_TITLES = {
+    C.SYNTAX_ERROR: "Syntax & Grammar Rules",
+    C.UNDEFINED_NAME: "Names, Scope & Starting Values",
+    C.TYPE_ERROR: "Data Types",
+    C.INDEX_OUT_OF_RANGE: "Positions & Bounds",
+    C.WRONG_OPERATOR: "Operators & Conditions",
+    C.MISSING_RETURN: "Functions & Return Values",
+    C.LOOP_BOUNDARY: "Loops & Termination",
+    C.WRONG_VARIABLE: "Using the Right Variable",
+}
+
+
+def _m(label, category, nudge, ask, concept, evidence, where, why, test):
+    wrap = lambda v: [v] if isinstance(v, str) else list(v)
+    return Mistake(label, category, wrap(nudge), wrap(ask), concept, wrap(evidence), wrap(where), why, test)
+
+
+MISTAKES: Dict[str, Mistake] = {
+    # ------------------------------------------------------------ syntax
+    "missing_colon": _m(
+        "a block header is not finished", C.SYNTAX_ERROR,
+        ["Your program did not start, because {lang} could not read one of your `{header}` lines.", "Your program did not start, because {lang} could not read one of your block headers."],
+        ["How does {lang} know that a `{header}` line is complete and its indented block begins?", "Compare your `{header}` line with another block header you have seen. Is anything different at the end?"],
+        "Lines such as `if`, `for`, `while` and `def` open a block. {lang} needs a punctuation mark to separate the header from the block it controls.",
+        "The header that {lang} could not finish reading is a `{header}` line.",
+        "Read this `{header}` line up to its very last character. Is the header complete?",
+        "The punctuation at the end tells {lang} that the header is complete and the indented block follows.",
+        "Check your other block headers for the same slip.",
+    ),
+    "missing_semicolon": _m(
+        "a statement is not ended", C.SYNTAX_ERROR,
+        "Your program did not compile. {lang} read two of your statements as if they were one.",
+        ["How does {lang} know where one statement stops and the next begins?", "Which line looks different from its neighbours at the very end?"],
+        "{lang} ignores line breaks, so every statement needs an explicit end marker.",
+        "One statement in your program runs straight into the next one.",
+        "Compare the last character of this line with the lines around it. The compiler may report the line after it, because that is where it got confused.",
+        "Each statement in {lang} must be ended explicitly, so the compiler no longer joins two of them.",
+        "Compile again and check that no new message appears.",
+    ),
+    "unclosed_bracket": _m(
+        "a bracket was opened but never closed", C.SYNTAX_ERROR,
+        "Your program did not start. A `{symbol}` was opened and {lang} never found its partner.",
+        ["If you count the opening and closing brackets on each line, which line does not balance?", "Which call or expression did you finish typing too early?"],
+        "Brackets work in pairs. Until a pair is complete, {lang} thinks the same expression continues on the next lines.",
+        "The unfinished pair starts with `{symbol}`.",
+        "Point at each `{symbol}` on this line and find its partner. One of them has none.",
+        "Every opening bracket now has a partner, so {lang} knows where the expression ends.",
+        "Read nested calls from the inside out to check the pairs.",
+    ),
+    "extra_bracket": _m(
+        "a closing bracket has no partner", C.SYNTAX_ERROR,
+        "Your program did not start. {lang} met a `{symbol}` that closes nothing.",
+        ["For each closing bracket, can you point to the one that opened it?"],
+        "Brackets must close in the reverse order they were opened, and each closing bracket needs an opening one.",
+        "The bracket without a matching partner is `{symbol}`.",
+        "Match the brackets on this line from the inside out and see which `{symbol}` is left over.",
+        "The brackets are balanced again.", "Count opening and closing brackets once more.",
+    ),
+    "unclosed_text": _m(
+        "a piece of text is not closed", C.SYNTAX_ERROR,
+        "Your program did not start. {lang} began reading a piece of text and never found its end.",
+        ["How does {lang} know where a piece of text starts and where it stops?", "Do the first and last quote marks use the same kind of quote?"],
+        "Text must sit between two matching quote marks. If one is missing, the rest of the line is treated as text.",
+        "One piece of text in your program has only one quote mark.",
+        "Find the text on this line. Check the mark on each side of it.",
+        "The text now has a mark on both sides, so the rest of the line is read as code again.",
+        "Try text that contains an apostrophe, such as don't.",
+    ),
+    "missing_indent": _m(
+        "a block has no indented body", C.SYNTAX_ERROR,
+        ["Your program did not start. A `{header}` on line {header_line} opens a block, but {lang} found nothing inside it.", "Your program did not start. A block was opened, but {lang} found nothing inside it."],
+        ["Which statements did you want to belong to that `{header}`?", "How does {lang} see which lines are inside a block?"],
+        "{lang} uses the spaces at the start of a line to decide which block the line belongs to.",
+        ["The `{header}` on line {header_line} has no line that belongs to it."],
+        "Compare the space at the start of this line with the header above it. Does it look like it belongs inside?",
+        "The line now sits inside the block it belongs to.", "Check that lines after the block are not inside it by accident.",
+    ),
+    "extra_indent": _m(
+        "a line is indented without a reason", C.SYNTAX_ERROR,
+        "Your program did not start. One line is pushed to the right, but no block was opened for it.",
+        ["Which header is that line supposed to belong to?"],
+        "{lang} only expects extra indentation after a line that opens a block.",
+        "A line in your program starts further right than the line before it, with no block header between them.",
+        "Compare the space at the start of this line with the line above it.",
+        "The line now lines up with the block it belongs to.", "Use four spaces per block everywhere.",
+    ),
+    "uneven_indent": _m(
+        "indentation does not line up", C.SYNTAX_ERROR,
+        "Your program did not start. One line does not line up with any block above it.",
+        ["Which block should that line belong to?", "Did you mix tabs and spaces?"],
+        "All lines of one block must start at exactly the same position.",
+        "One line in your program sits between two block levels.",
+        "Count the spaces at the start of this line, then count them on the lines above.",
+        "The line now starts at the same position as the rest of its block.", "Use four spaces per block everywhere.",
+    ),
+    "unmatched_brace": _m(
+        "a block is not closed", C.SYNTAX_ERROR,
+        ["Your program did not compile. You opened {opened} blocks with `{{` but closed {closed}.", "Your program did not compile, because a block was opened and never closed."],
+        ["For each block you open, where does it end?", "Which method, loop or condition has no end?"],
+        "Braces mark where a block begins and ends. A missing one makes everything after it part of the same block.",
+        "{lang} reached the end of your file while a block was still open.",
+        "Start here and go upwards. Match each closing brace to its opening one until one is left alone.",
+        "Every block is closed again.", "Indent each block, so a missing brace is easy to see.",
+    ),
+    "assign_in_condition": _m(
+        "a condition stores instead of comparing", C.WRONG_OPERATOR,
+        "Your program did not start. One of your `{header}` conditions gives an order instead of asking a question.",
+        ["Read your `{header}` condition aloud. Are you asking whether two values match, or telling the computer to store one?"],
+        "Storing a value and comparing two values are different operations with different symbols.",
+        "The `{header}` condition in your code uses the symbol that stores a value.",
+        "Look at the symbol between the two values in this condition. What does that symbol do?",
+        "The condition now compares the two values and gives true or false.", "Run it once with a matching value and once with a different one.",
+    ),
+    "print_without_brackets": _m(
+        "print is called like an old command", C.SYNTAX_ERROR,
+        "Your program did not start. {lang} did not recognise how you asked it to print.",
+        ["`print` is a function. How do you hand a value to any other function?"],
+        "In Python 3, `print` is a function like any other, so it receives its values in the usual way for a call.",
+        "Your program uses `print` as a command word instead of calling it.",
+        "Compare `print` on this line with how you call other functions.",
+        "`print` now receives its value the way every function does.", "Print two values in one call.",
+    ),
+    "missing_comma": _m(
+        "two values have nothing between them", C.SYNTAX_ERROR,
+        "Your program did not start. {lang} found two values side by side with nothing separating them.",
+        ["In your list or call, how does {lang} know where one value ends and the next begins?"],
+        "Values in a list or in a function call must be separated.",
+        "Two neighbouring values in your code touch each other.",
+        "Point at each value on this line and check what stands between it and the next one.",
+        "The values are separated, so {lang} reads them one by one.", "Add another value to the end of the list.",
+    ),
+    "no_increment_operator": _m(
+        "a counter uses a shortcut Python does not have", C.SYNTAX_ERROR,
+        "Your program did not start. The way you change `{var}` is valid in some languages, but not in Python.",
+        ["How else can you say that `{var}` becomes one more or one less than it was?"],
+        "Python has no `++` or `--`. A variable changes when you store a new value in it.",
+        "Your code tries to change `{var}` with a symbol from another language.",
+        "This line should give `{var}` a new value. Which Python operator updates a variable?",
+        "`{var}` now gets a new value using an operator Python knows.", "Print `{var}` before and after the change.",
+    ),
+    "else_if_spelling": _m(
+        "a second condition uses the wrong keyword", C.SYNTAX_ERROR,
+        "Your program did not start. {lang} does not know the words you used for your second condition.",
+        ["Which keyword does Python use for 'otherwise, check this condition'?"],
+        "Python joins 'else' and 'if' into a single keyword.",
+        "Your second condition is written the way Java and C++ write it.",
+        "Look at the first two words of this line.",
+        "Python recognises the single keyword and checks the second condition only when the first is false.", "Test a value for each branch.",
+    ),
+    "symbol_logic_operator": _m(
+        "conditions are joined with symbols", C.SYNTAX_ERROR,
+        "Your program did not start. `{symbol}` joins two conditions in some languages, but not in Python.",
+        ["Read your condition aloud. Which plain word joins its two parts?"],
+        "Python joins conditions with words instead of symbols.",
+        "Your condition uses `{symbol}`.",
+        "Look at what stands between the two conditions on this line.",
+        "The two conditions are joined with the word Python understands.", "Test all four true/false combinations.",
+    ),
+    "stream_gap": _m(
+        "a stream operator has nothing to work with", C.SYNTAX_ERROR,
+        "Your program did not compile. Two stream operators stand next to each other with nothing between them.",
+        ["Every `<<` or `>>` needs one value or variable. Which one has none?"],
+        "A chained stream statement alternates: operator, value, operator, value.",
+        "Your input or output chain has a gap.",
+        "Read this chain one step at a time and say the name after each operator. Where do you have nothing to say?",
+        "Every operator in the chain now has its own variable or value.", "Enter different numbers and check each variable.",
+    ),
+    "other_syntax": _m(
+        "a line does not follow the language rules", C.SYNTAX_ERROR,
+        "Your program did not start. {lang} could not make sense of one line.",
+        ["If you read each line symbol by symbol, which one breaks the pattern of the lines you know work?"],
+        "{lang} checks the structure of the whole program before running any of it.",
+        "{lang} described the problem as: {message}.",
+        "Check the symbols, brackets and quotes on this line, then the end of the line above.",
+        "The line follows the rules of {lang} again.", "Run again after every small change.",
+    ),
+    # ------------------------------------------------------------ names
+    "misspelled_name": _m(
+        "a name does not match the one you created", C.UNDEFINED_NAME,
+        "{lang} does not know the name `{name}`.",
+        ["Where did you create `{name}`? Is it written exactly the same way there?", "Did you change a capital letter or swap two letters?"],
+        "A name only works when every letter matches, including capitals. `{name}` and a similar-looking name are two different names.",
+        "Your program uses `{name}`, but no name with exactly that spelling exists.",
+        "Compare `{name}` on this line, letter by letter, with the names you created earlier.",
+        "The name now matches the one that holds the value.", "Search your code for other places that use the old spelling.",
+    ),
+    "never_defined": _m(
+        "a name was never created", C.UNDEFINED_NAME,
+        "{lang} does not know the name `{name}`.",
+        ["What value should `{name}` hold, and which line gives it that value?", "Did you mean the word `{name}` itself, as text?"],
+        "Before a name can be read, some line must create it and give it a value. Words meant as text need quote marks.",
+        "Nothing in your program creates `{name}`.",
+        "This line reads `{name}`. Decide whether it should be a variable you create earlier or a piece of text.",
+        "`{name}` is known before it is used.", "Follow the program from the top and check each name is created first.",
+    ),
+    "used_before_assigned": _m(
+        "a value is used too early", C.UNDEFINED_NAME,
+        "{lang} was asked for `{name}` before it had a value.",
+        ["In which order do your lines run?", "At the moment `{name}` is read, has the line that creates it run yet?"],
+        "A program runs from top to bottom. A name exists only after the line that creates it.",
+        ["`{name}` is created on line {assigned_line}, which comes too late.", "`{name}` is created too late."],
+        ["This line reads `{name}`, but it is only created on line {assigned_line}.", "This line reads `{name}` before it is created."],
+        "The value is created before the line that reads it.", "Trace the first three lines by hand.",
+    ),
+    "name_in_other_function": _m(
+        "a name belongs to another function", C.UNDEFINED_NAME,
+        "`{name}` exists in your program, but not in the place where you use it.",
+        ["Which function creates `{name}`? Can code outside that function see it?"],
+        "A variable created inside a function lives only inside that function. A function hands results out in another way.",
+        "`{name}` is created inside `{func}` and used outside of it.",
+        "This line uses `{name}`, which only exists inside `{func}`. How can `{func}` pass its result to this line?",
+        "The value now travels out of `{func}` instead of staying hidden inside it.", "Call the function twice and compare the results.",
+    ),
+    "name_in_other_block": _m(
+        "a name belongs to another block", C.UNDEFINED_NAME,
+        "`{name}` exists in your program, but not in the place where you use it.",
+        ["Between which braces is `{name}` created? Is this use inside them?"],
+        "A variable lives only between the braces where it was created.",
+        "`{name}` is created on line {assigned_line}, inside a different block.",
+        "This line uses `{name}`. Check which braces surround line {assigned_line}, where it is created.",
+        "The variable is created in a block that includes every line that uses it.", "Check your loop variables for the same problem.",
+    ),
+    "no_starting_value": _m(
+        "a running value has no start", C.UNDEFINED_NAME,
+        "Your program tries to use `{name}` before it has a starting value.",
+        ["The first time the program reaches `{name}`, what value does it hold?", "What should `{name}` be before anything has been added to it?"],
+        "A counter or total is built from its previous value, so it needs a value before the first step.",
+        "Your code uses the old value of `{name}`, but there is no old value the first time.",
+        "This line needs an existing value for `{name}`. Which earlier line provides it?",
+        "`{name}` has a value before the first time it is used.", "Try it with an empty collection. The starting value should be printed.",
+    ),
+    "local_before_value": _m(
+        "a local variable is used before it has a value", C.UNDEFINED_NAME,
+        ["Inside `{func}`, your program uses `{name}` before it has a value there.", "Your program uses `{name}` before it has a value."],
+        ["Is the `{name}` inside `{func}` the same variable as one outside?", "What value does `{name}` have when `{func}` starts?"],
+        "When a function stores something in a name, that name becomes private to the function, even if the same name exists outside.",
+        "`{func}` changes `{name}`, so {lang} treats it as a new private variable with no value yet.",
+        "This line reads `{name}` inside `{func}`. Which line inside `{func}` gave it a value first?",
+        "`{name}` has a value inside the function before it is used.", "Call the function twice and check both results.",
+    ),
+    "missing_import": _m(
+        "a library was not loaded", C.UNDEFINED_NAME,
+        "{lang} does not know the name `{name}`.",
+        ["`{name}` is a library. How does a program tell {lang} that it wants to use one?"],
+        "Libraries come with {lang}, but each program must ask for the ones it needs.",
+        "Your program uses `{name}` without asking for it first.",
+        "This line uses `{name}`. Check the first lines of your program for where it is made available.",
+        "The library is loaded before it is used.", "Keep all of these lines at the top of the file.",
+    ),
+    "missing_std": _m(
+        "a standard library name is incomplete", C.UNDEFINED_NAME,
+        "C++ does not know the name `{name}`.",
+        ["`{name}` belongs to the standard library. How do you tell C++ where to look for it?"],
+        "Standard library names live in their own namespace, and each group of them needs its header file.",
+        "Your program uses `{name}` without saying where it comes from.",
+        "Look at how `{name}` is written on this line, and at the lines at the top of the file.",
+        "C++ now knows where `{name}` comes from.", "Check the other standard names in your program.",
+    ),
+    "missing_type": _m(
+        "a variable is created without a type", C.UNDEFINED_NAME,
+        "{lang} does not know the name `{name}`.",
+        ["In {lang}, what must you say about a variable the first time you use it?"],
+        "{lang} must know what kind of value a variable will hold when it is created.",
+        "`{name}` receives a value, but it was never introduced.",
+        "This is the first line that mentions `{name}`. What information about it is missing?",
+        "`{name}` is introduced with the kind of value it holds.", "Check the other variables the same way.",
+    ),
+    "unknown_method": _m(
+        "a value has no such action", C.UNDEFINED_NAME,
+        ["You asked `{coll}` to `{method}`, but a {type} cannot do that.", "You used `{method}` on a {type}, but a {type} cannot do that."],
+        ["What kind of value is `{coll}`?", "What does that kind of value call the action you want?"],
+        "Each type has its own set of actions, and the names differ between types and languages.",
+        ["`{coll}` is a {type}. A {type} has no action called `{method}`.", "A {type} has no action called `{method}`."],
+        "This line calls `{method}`. Look up what a {type} calls that action in Python.",
+        "The call now uses an action this type really has.", "Print the value after the call to see the effect.",
+    ),
+    # ------------------------------------------------------------ types
+    "text_plus_number": _m(
+        "text and a number are combined", C.TYPE_ERROR,
+        "Your program stopped while combining a piece of text with something that is not text.",
+        ["What kind of value is `{number_part}`?", "Can {lang} glue that kind of value onto text directly?"],
+        "`+` adds numbers and joins text, but {lang} will not guess which you want when the two are mixed.",
+        ["`{text_part}` is text and `{number_part}` is of type {number_type}.", "`{text_part}` and `{number_part}` are different kinds of value."],
+        "On this line `{number_part}` meets text. What must happen to it before the two can be joined?",
+        "Both sides now have the same type, so they can be joined.", "Try a different number, including 0.",
+    ),
+    "number_stored_as_text": _m(
+        "a number is stored as text", C.TYPE_ERROR,
+        "`{var}` looks like a number, but {lang} treats it as text.",
+        ["What is the difference between {value} and the same digits without quote marks?"],
+        "Digits inside quote marks are text. {lang} cannot calculate with them until they become a number.",
+        "`{var}` holds {value}, which is text.",
+        "This line calculates with `{var}`, whose value is {value}. Is that a number?",
+        "The text is turned into a number before the calculation.", "Print the type of `{var}` before and after.",
+    ),
+    "input_is_text": _m(
+        "typed input is used as a number", C.TYPE_ERROR,
+        "`{var}` comes from the keyboard, and your program treats it as a number.",
+        ["What type does `input()` always give back, even when the user types digits?"],
+        "`input()` always gives text. To calculate or compare with it, your program must turn it into a number.",
+        ["When you ran it, `{var}` was {value}. Notice the quote marks.", "`{var}` is text, because it comes straight from `input()`."],
+        "This is where `{var}` receives its value. It is used as a number on line {used_line}. What is missing in between?",
+        "The typed text becomes a number as soon as it is read.", "Type a negative number, then a word, and see what happens.",
+    ),
+    "wrong_argument_count": _m(
+        "a call does not match its function", C.TYPE_ERROR,
+        ["`{func}` needs {wanted} value(s), but your call gives it {given}.", "One of your calls gives a function the wrong number of values."],
+        ["Which values does `{func}` need to do its job?"],
+        "A call must supply one value for each parameter in the function's first line.",
+        ["`{func}` is defined on line {def_line} with these parameters: {params}.", "The call and the definition disagree about the number of values."],
+        ["Compare this call with the parameters of `{func}`: {params}. Which one gets no value, or which value is extra?", "Compare this call with the first line of the function."],
+        "Each parameter receives exactly one value.", "Call it with other values.",
+    ),
+    "not_a_function": _m(
+        "a value is called like a function", C.TYPE_ERROR,
+        ["Your program tries to call `{name}`, but it is a {type}, not a function.", "Your program tries to call something that is not a function."],
+        ["Did you give a variable the same name as a function?", "Did you leave out an operator before a bracket?"],
+        "Round brackets after a name mean 'run this function'. That fails when the name holds an ordinary value.",
+        "`{name}` holds a {type} at that moment.",
+        "Look at `{name}` followed by round brackets. Where did it get its current value?",
+        "The name refers to the function again.", "Avoid naming variables after built-in functions.",
+    ),
+    "round_brackets_for_index": _m(
+        "an item is read with the wrong brackets", C.TYPE_ERROR,
+        "Your program tries to call `{name}`, but it is a {type}, not a function.",
+        ["What do round brackets after a name mean? How do you ask a {type} for one of its items?"],
+        "Different brackets mean different things: one kind runs a function, another picks an item.",
+        "`{name}` is a {type}, and you followed it with round brackets.",
+        "Look at the brackets right after `{name}` on this line.",
+        "The brackets now ask for an item instead of running a function.", "Read the first and the last item.",
+    ),
+    "index_not_whole_number": _m(
+        "a position is not a whole number", C.TYPE_ERROR,
+        "You asked `{coll}` for an item, but the position you gave is not a whole number.",
+        ["What type is `{index}`?", "Which calculation or input produced it?"],
+        "Items are numbered 0, 1, 2 and so on, so a position must be a whole number.",
+        ["`{index}` was {value}, which is of type {type}.", "`{index}` is of type {type}."],
+        "This line uses `{index}` as a position in `{coll}`. Trace back to where it got its value.",
+        "The position is now a whole number.", "Try a collection with an odd number of items.",
+    ),
+    "number_not_iterable": _m(
+        "a loop runs over a single number", C.TYPE_ERROR,
+        ["Your loop tries to walk through `{name}`, but that is one number: {value}.", "Your loop tries to walk through `{name}`, but that is a single number."],
+        ["What sequence of values should `{var}` take, one after the other?"],
+        "A `for` loop needs several values to walk through. One number is not a sequence.",
+        "`{name}` is a number, so there is nothing to step through.",
+        "Look at what comes after `in` on this line. How can you produce the numbers you want to count through?",
+        "The loop now has a sequence of numbers to walk through.", "Check the first and the last value the loop uses.",
+    ),
+    "missing_key": _m(
+        "a key does not exist", C.INDEX_OUT_OF_RANGE,
+        ["You asked `{coll}` for the key {key}, but it is not there.", "You asked a dictionary for the key {key}, but it is not there."],
+        ["Which keys does `{coll}` contain at that moment?", "Is the key spelled exactly the same, including capitals?"],
+        "A dictionary only knows the keys that were stored in it. Asking for any other key stops the program.",
+        ["`{coll}` holds {size_text}, and none of them has the key {key}.", "The key {key} was never stored."],
+        "This line reads the key {key}. What should happen when a key is missing?",
+        "The program no longer asks for a key that is not there.", "Test one key that exists and one that does not.",
+    ),
+    "bad_number_text": _m(
+        "text cannot become a number", C.TYPE_ERROR,
+        ["Your program tried to turn {value} into a whole number.", "Your program tried to turn text into a number and failed."],
+        ["Would you accept {value} as a whole number? Which character is the problem?"],
+        "Only text made of digits, with an optional sign, can become a whole number.",
+        "The text being converted was {value}.",
+        "This line converts {value}. Where does that text come from, and what if it is not a number?",
+        "The text is converted in a way that fits its content.", "Try whole numbers, decimals and words.",
+    ),
+    "none_value": _m(
+        "a variable holds nothing", C.TYPE_ERROR,
+        ["`{var}` holds no value at the moment you use it.", "Your program uses a value that is empty."],
+        ["Which line should have given `{var}` a real value?"],
+        "Some operations give back 'nothing'. Using that as if it were a real value stops the program.",
+        ["`{var}` is empty when it is used.", "One value on the failing line is empty."],
+        "Check each value on this line and find where the empty one came from.",
+        "The variable holds a real value before it is used.", "Print the value just before this line.",
+    ),
+    "method_gives_none": _m(
+        "a result was stored that does not exist", C.TYPE_ERROR,
+        "After your call to `{method}`, `{var}` no longer holds what you expect.",
+        ["Does `{method}` give back a new value, or does it change `{coll}` itself?"],
+        "Some actions change a list in place and give back nothing. Storing that 'nothing' loses your data.",
+        "`{method}` changes `{coll}` directly, and its result is stored in `{var}`.",
+        "Look at what this line stores in `{var}`. What does `{method}` give back?",
+        "The list is changed in place and the variable keeps pointing to it.", "Print the list after the change.",
+    ),
+    "wrong_value_type": _m(
+        "a value does not fit its variable", C.TYPE_ERROR,
+        "Your program did not compile, because a {from_type} value was put where {to_type} is needed.",
+        ["What kind of value did you promise the variable would hold?", "What kind of value are you giving it?"],
+        "In {lang}, a variable keeps the type it was created with, and only fitting values can go in.",
+        "The target needs {to_type}, but the value is {from_type}.",
+        "Compare the declared type on this line with the value on the right.",
+        "The value and the variable now have the same type.", "Print the value to confirm it.",
+    ),
+    "loses_decimals": _m(
+        "a decimal value goes into a whole number", C.TYPE_ERROR,
+        "Your program did not compile, because a {from_type} would lose information as {to_type}.",
+        ["Can the result have digits after the decimal point? Can the variable store them?"],
+        "A whole-number type cannot keep decimals, so {lang} refuses to drop them silently.",
+        "The value is {from_type}, but the variable is {to_type}.",
+        "Look at the type of the variable on this line and at the result of the calculation.",
+        "The variable can now hold the full result.", "Try values that do not divide evenly.",
+    ),
+    "type_other": _m(
+        "an operation does not fit the value", C.TYPE_ERROR,
+        "Your program stopped because an operation does not work on the kind of value it was given.",
+        ["What type does each value on that line have at that moment?"],
+        "Every type supports only certain operations.",
+        "{lang} described it as: {message}.",
+        "Name the type of every value on this line. Which one does not support the operation?",
+        "The operation and the value now fit together.", "Print the type of each value.",
+    ),
+    # ------------------------------------------------------------ positions
+    "loop_past_end": _m(
+        "a loop goes past the last item", C.INDEX_OUT_OF_RANGE,
+        ["Your loop uses `{var}` to read items from `{coll}`, and it asked for one that does not exist."],
+        ["What is the value of `{var}` in the final round of the loop?", "What is the last position in `{coll}`?"],
+        "Positions start at 0, so the last position is one less than the number of items. A loop must stop at the last valid position.",
+        ["`{coll}` had {size_text}, so its last position is {last}. Your loop asked for position {value}.", "Your loop lets `{var}` reach a position that `{coll}` does not have."],
+        ["This line failed when `{var}` was {value}. Now look at line {loop_line}: how does it decide where `{var}` stops?", "This line reads `{coll}` at `{var}`. Look at line {loop_line}: how does it decide where `{var}` stops?"],
+        "The loop now stops at the last valid position of `{coll}`.", "Test with one item and with no items.",
+    ),
+    "neighbour_access": _m(
+        "the neighbour of the last item is read", C.INDEX_OUT_OF_RANGE,
+        ["Your program compares or combines items of `{coll}` with a neighbour, and once there was no neighbour."],
+        ["When `{var}` points at the last item of `{coll}`, which item does `{index}` point at?"],
+        "When you look at an item and one further along, the last item has no partner. The loop must take that into account.",
+        ["`{coll}` had {size_text}. When `{index}` became {value}, there was no such position.", "`{index}` looks ahead of `{var}`, so it leaves `{coll}` before `{var}` does."],
+        ["This line reads `{coll}` at `{index}`, and `{var}` is controlled by line {loop_line}. How far may `{var}` go if `{index}` must stay valid?"],
+        "The loop stops early enough that the neighbour always exists.", "Test with two items and with one item.",
+    ),
+    "empty_collection": _m(
+        "an empty collection is read", C.INDEX_OUT_OF_RANGE,
+        ["Your program asked `{coll}` for an item, but there was nothing in it.", "Your program asked an empty collection for an item."],
+        ["Which call or input makes `{coll}` empty?", "What should your program do when there are no items?"],
+        "An empty collection has no positions at all, not even position 0.",
+        "`{coll}` had no items when this happened.",
+        "This line reads from `{coll}` without knowing whether it contains anything. What could you check first?",
+        "The empty case is handled before any item is read.", "Test with no items, one item and several items.",
+    ),
+    "index_equals_length": _m(
+        "the length is used as a position", C.INDEX_OUT_OF_RANGE,
+        "Your program uses the length of `{coll}` as a position.",
+        ["If a list has 3 items, what are their positions?", "Is the length one of those positions?"],
+        "Counting items starts at 1, but positions start at 0. The length is therefore never a valid position.",
+        ["`{coll}` had {size_text}, so its last position is {last}.", "`{index}` is always one step beyond the last item."],
+        "This line reads `{coll}` at `{index}`. Which position does the last item have?",
+        "The position now points at the last item.", "Test with a single item.",
+    ),
+    "fixed_index_too_large": _m(
+        "a fixed position does not exist", C.INDEX_OUT_OF_RANGE,
+        ["You asked `{coll}` for position {index}, but it has {size_text}.", "You asked `{coll}` for position {index}, but it has fewer items."],
+        ["At which number does counting positions start?"],
+        "Positions start at 0, so the first item is at position 0, not 1.",
+        ["The last position in `{coll}` is {last}.", "Position {index} is beyond the last item of `{coll}`."],
+        "This line reads position {index} of `{coll}`. Count the positions from 0. Which item did you want?",
+        "The position now exists in `{coll}`.", "Print the first and the last item.",
+    ),
+    "index_other": _m(
+        "a position does not exist", C.INDEX_OUT_OF_RANGE,
+        ["Your program asked `{coll}` for a position that does not exist.", "Your program asked for a position that does not exist."],
+        ["What values can `{index}` take while the program runs?", "How many items are there at that moment?"],
+        "Valid positions run from 0 to one less than the number of items.",
+        ["`{coll}` had {size_text}, and your program asked for position {value}.", "The position went beyond the last item."],
+        ["This line uses `{index}` as a position in `{coll}`. Trace how `{index}` gets its value.", "Trace how the position on this line gets its value."],
+        "Every position used now exists.", "Test with one item.",
+    ),
+    # ------------------------------------------------------------ operators
+    "divide_by_zero": _m(
+        "a number is divided by zero", C.WRONG_OPERATOR,
+        ["Your program divided by `{divisor}`, which was 0 at that moment.", "Your program divided by 0."],
+        ["When can `{divisor}` be 0?", "What result makes sense in that case?"],
+        "Dividing by zero has no answer, so a program must handle that case separately.",
+        "`{divisor}` was 0 when your program divided by it.",
+        "This line divides by `{divisor}`. What do you know about its value just before?",
+        "The zero case is handled before the division.", "Test with a zero and a non-zero value.",
+    ),
+    # ------------------------------------------------------------ returns
+    "missing_return": _m(
+        "a function gives nothing back", C.MISSING_RETURN,
+        ["`{func}` does its work, but whoever calls it receives nothing.", "One of your functions gives nothing back."],
+        ["After `{func}` finishes, where does its result go?", "How does the caller receive the value?"],
+        "Calculating a value inside a function does not send it anywhere. A function must hand its result back explicitly.",
+        ["The result of `{func}` is used on line {used_line}, but there is no result to use.", "`{func}` promises a value, but can reach its end without giving one."],
+        "`{func}` starts here. Follow it to its last line. Which value should the caller get?",
+        "The function hands its result back to the caller.", "Print the result of calling it directly.",
+    ),
+    # ------------------------------------------------------------ loops
+    "counter_never_changes": _m(
+        "the loop condition never changes", C.LOOP_BOUNDARY,
+        ["Your loop never ended. After {passes} rounds, `{var}` was still {latest}.", "Your loop never ended. It depends on `{var}`."],
+        ["What must happen to `{var}` for the condition to become false?", "Which line inside the loop does that?"],
+        "A loop repeats while its condition is true. Something inside the loop must move it towards false.",
+        "Your loop checks `{condition}`, but nothing inside it changes `{var}`.",
+        "This loop runs while `{condition}`. Go through its body line by line and look for a change to `{var}`.",
+        "`{var}` changes in every round, so the condition becomes false at some point.", "Print `{var}` in each round.",
+    ),
+    "result_thrown_away": _m(
+        "a new value is calculated but not kept", C.LOOP_BOUNDARY,
+        ["Your loop never ended. After {passes} rounds, `{var}` was still {latest}.", "Your loop never ended, because `{var}` never changes."],
+        ["Does calculating `{expression}` change `{var}`?", "Where does the result of that calculation go?"],
+        "An expression produces a value, but a variable only changes when you store something in it.",
+        "Your code calculates `{expression}`, but the result is not stored anywhere.",
+        "This line calculates `{expression}`. After it runs, what is the value of `{var}`?",
+        "The new value is stored, so `{var}` really changes in each round.", "Print `{var}` in each round.",
+    ),
+    "moves_away": _m(
+        "the loop moves away from its end", C.LOOP_BOUNDARY,
+        ["Your loop never ended. `{var}` started at {first} and later reached {latest}.", "Your loop never ended, although `{var}` does change."],
+        ["Is `{var}` getting closer to making `{condition}` false, or further away?"],
+        "Changing the loop variable is not enough. It must move towards the value that ends the loop.",
+        "The loop runs while `{condition}`, and `{var}` keeps going {direction}.",
+        "`{var}` goes {direction} here. In which direction must it go so that `{condition}` becomes false?",
+        "`{var}` now moves towards the value that ends the loop.", "Write down `{var}` for the first three rounds.",
+    ),
+    "no_way_out": _m(
+        "a loop has no exit", C.LOOP_BOUNDARY,
+        "Your loop never ended, because it has no way to stop.",
+        ["Which event should end this loop?", "Which line checks for that event?"],
+        "A loop whose condition is always true can only end when something inside it leaves the loop.",
+        "Your loop's condition is always true, and nothing inside it leaves the loop.",
+        "This loop always repeats. At which point in its body should it stop?",
+        "The loop has a point where it stops.", "Test the case that should end it straight away.",
+    ),
+    "empty_loop_body": _m(
+        "a loop ends before its body", C.LOOP_BOUNDARY,
+        "Your loop never ended, because its body never runs.",
+        ["Which statements belong to the loop, according to {lang}?"],
+        "The first statement after the loop header is its body. A lone end marker counts as an empty statement.",
+        "Your loop repeats an empty statement instead of the block below it.",
+        "Look at the last character of this line. What does {lang} think the loop body is?",
+        "The block below is now the loop's body.", "Check your `for` and `if` lines for the same slip.",
+    ),
+    "loop_never_ends": _m(
+        "a loop does not reach its end", C.LOOP_BOUNDARY,
+        ["Your loop never ended. It started with `{var}` at {first}, and later `{var}` was {latest}.", "Your loop never ended."],
+        ["For which value of `{var}` does the loop stop?", "Can `{var}` skip that value?"],
+        "A loop ends only if its variables really reach a state where the condition is false.",
+        ["Your loop runs while `{condition}`, and that stayed true.", "The condition of your loop stayed true."],
+        ["Write down the values in `{condition}` for the first three rounds. Do they approach the end?", "Write down the loop variables for the first three rounds."],
+        "The condition becomes false after a limited number of rounds.", "Try small starting values.",
+    ),
+    "too_slow": _m(
+        "the program takes too long", C.LOOP_BOUNDARY,
+        "Your program was still busy when its time ran out.",
+        ["Which part repeats most often?", "How often does it repeat for your input?"],
+        "Loops inside loops multiply: 1000 rounds of 1000 steps are a million steps.",
+        "Your program did not finish within the time limit.",
+        "Start at the top and count how often each loop runs.",
+        "The program does less repeated work.", "Test with a small input first.",
+    ),
+    "endless_recursion": _m(
+        "a function calls itself without end", C.LOOP_BOUNDARY,
+        "`{func}` keeps calling itself until {lang} gives up.",
+        ["For which input should `{func}` answer without calling itself?", "Does each call get closer to that input?"],
+        "A function that calls itself needs a simple case that answers directly, and each call must move towards it.",
+        "The calls to `{func}` never reached a case that answers directly.",
+        "`{func}` starts here. Which condition stops it from calling itself again?",
+        "Each call moves towards a case that answers directly.", "Test the smallest possible input.",
+    ),
+    # ------------------------------------------------------------ wrong output (found by our trained model)
+    "flipped_comparison": _m(
+        "a comparison points the wrong way", C.WRONG_OPERATOR,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["When you compare two values, which one should win?", "Try your condition with two small numbers. Is the answer what you want?"],
+        "A comparison decides which path the program takes. If it points the wrong way, the opposite case is chosen.",
+        "The wrong result fits a condition that accepts exactly the values it should reject.",
+        "Put two numbers from your data into the condition on this line. Does it say yes when you want yes?",
+        "The condition now accepts the values you want.", "Test with equal values too.",
+    ),
+    "boundary_comparison": _m(
+        "a comparison treats the edge value wrongly", C.WRONG_OPERATOR,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["What should happen when the two compared values are exactly equal?"],
+        "'Less than' and 'less than or equal' differ only for one value: the edge.",
+        "The wrong result fits a condition that handles the edge value the wrong way.",
+        "Test the condition on this line with two equal values. Is the answer right?",
+        "The edge value is now treated correctly.", "Test the value just below, exactly at and just above the edge.",
+    ),
+    "wrong_arithmetic": _m(
+        "a calculation uses the wrong operator", C.WRONG_OPERATOR,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["Work out the answer by hand. Which operation do you use at each step?"],
+        "The program is only as right as its formula. Each operator must match the step you would do by hand.",
+        "The wrong result fits a calculation with one wrong operator.",
+        "Do the calculation on this line by hand with your own numbers. Does each operator do what you intend?",
+        "The formula now matches the calculation you want.", "Test with numbers you can check in your head.",
+    ),
+    "flipped_logic": _m(
+        "conditions are joined the wrong way", C.WRONG_OPERATOR,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["Must both parts of your condition be true, or is one enough?"],
+        "'and' needs both parts to be true. 'or' needs only one.",
+        "The wrong result fits a condition that is too strict or too loose.",
+        "Read the condition on this line aloud. Which word joins its two parts?",
+        "The condition now lets the right cases through.", "Test all four true/false combinations.",
+    ),
+    "overwrites_total": _m(
+        "a running value is replaced instead of updated", C.WRONG_VARIABLE,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["After each round of the loop, does your result still contain the earlier rounds?"],
+        "A running total must be built from its previous value. Storing a new value throws the old one away.",
+        "The wrong result fits a loop that remembers only one of its rounds.",
+        "After this line runs a second time, what is left of the value from the first time?",
+        "Each round now builds on the previous one.", "Print the running value in every round.",
+    ),
+    "reset_in_loop": _m(
+        "a running value starts over in every round", C.LOOP_BOUNDARY,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["How often does each line run: once, or once per round?"],
+        "Lines inside a loop run again in every round. A starting value should be set only once.",
+        "The wrong result fits a loop that forgets its earlier rounds.",
+        "How many times does this line run? How many times should it run?",
+        "The starting value is set once, before the loop begins.", "Print the running value in every round.",
+    ),
+    "return_in_loop": _m(
+        "the function leaves too early", C.MISSING_RETURN,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["How many rounds does your loop complete before the function ends?"],
+        "`return` ends the whole function at once, even in the middle of a loop.",
+        "The wrong result fits a loop that stops after its first round.",
+        "When does this line run for the first time? What happens to the remaining rounds?",
+        "The function finishes the whole loop before it gives back the result.", "Test with one item and with three.",
+    ),
+    "range_limits": _m(
+        "a loop covers the wrong numbers", C.LOOP_BOUNDARY,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["Which is the first number your loop uses? Which is the last?"],
+        "`range` starts at its first number and stops before its last one.",
+        "The wrong result fits a loop that runs one round too many or too few.",
+        "Write down the first and the last number this loop produces. Are both what you need?",
+        "The loop now covers exactly the numbers you need.", "Print the loop variable for a small case.",
+    ),
+    "wrong_start_value": _m(
+        "a running value starts at the wrong number", C.WRONG_VARIABLE,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["Before the loop has done anything, what should the result be?"],
+        "The starting value is part of the answer. It must not change the result by itself.",
+        "The wrong result fits a running value that starts at the wrong number.",
+        "If the loop never ran, this value would be your answer. Would that be right?",
+        "The starting value no longer distorts the result.", "Test with an empty collection.",
+    ),
+    "wrong_variable": _m(
+        "a different variable was meant", C.WRONG_VARIABLE,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["For each variable, can you say in one sentence what it holds?"],
+        "Two names can both be valid while only one is right. {lang} cannot tell you when you pick the other one.",
+        "The wrong result fits a line that reads one variable where another was meant.",
+        "Say what each variable on this line holds. Is every one the value you need here?",
+        "The line now reads the variable that holds the needed value.", "Use names that describe their content.",
+    ),
+    "wrong_output": _m(
+        "the result is not what you expected", C.WRONG_VARIABLE,
+        "Your program runs, but it prints {actual} instead of {expected}.",
+        ["Follow your program by hand with this input. At which step does your result first differ?"],
+        "When a program runs but gives a wrong answer, the steps are valid but do not match your plan.",
+        "Your program printed {actual}. You expected {expected}.",
+        "Start here and write down each variable after every step until a value surprises you.",
+        "The steps now match the plan.", "Test with a very small input.",
+    ),
+}
+
+
+class _Known(dict):
+    def __missing__(self, key: str) -> str:
+        raise KeyError(key)
+
+
+def fill(template: str, facts: Dict[str, Any]) -> str:
+    """Fill one template; raises KeyError when a needed fact is unknown."""
+    known = _Known({k: v for k, v in facts.items() if v is not None and v != ""})
+    return string.Formatter().vformat(template, (), known)
+
+
+def first_filled(templates: List[str], facts: Dict[str, Any], default: str = "") -> str:
+    for template in templates:
+        try:
+            return fill(template, facts)
+        except KeyError:
+            continue
+    return default
+
+
+def all_filled(templates: List[str], facts: Dict[str, Any]) -> List[str]:
+    return [t for t in (first_filled([x], facts) for x in templates) if t]

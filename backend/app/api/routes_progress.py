@@ -1,8 +1,8 @@
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.api.routes_auth import get_optional_current_user
+from app.api.routes_auth import require_current_user
 from app.student_model import StudentModelTracker
 
 router = APIRouter(tags=["Student Progress"])
@@ -58,18 +58,8 @@ class ProgressDashboardResponse(BaseModel):
 
 @router.get("/me/progress", response_model=ProgressDashboardResponse)
 def get_my_progress(
-    guest_id: Optional[str] = Query(
-        default=None,
-        description="Optional anonymous free-practice identifier when not signed in",
-    ),
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+    current_user: Dict[str, Any] = Depends(require_current_user),
 ) -> ProgressDashboardResponse:
     """Return personal progress dashboard metrics, ranked concepts, and recent attempts."""
-    effective_id = current_user["id"] if current_user else (guest_id.strip() if guest_id else None)
-    if not effective_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Sign in or provide a guest session ID to view progress.",
-        )
-    data = tracker.get_student_progress(effective_id)
+    data = tracker.get_student_progress(current_user["id"])
     return ProgressDashboardResponse(**data)

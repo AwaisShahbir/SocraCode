@@ -1,8 +1,8 @@
 import pytest
-from fastapi.testclient import TestClient
 from app.main import app
+from helpers import signed_in_client
 
-client = TestClient(app)
+client = signed_in_client(app)
 
 
 def test_java_attempt_and_full_hint_ladder():

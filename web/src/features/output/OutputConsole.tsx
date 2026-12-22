@@ -1,335 +1,141 @@
 import React, { useState } from 'react';
-import { Terminal, AlertCircle, CheckCircle2, Zap, Trash2, Loader2, Copy, Check, Keyboard } from 'lucide-react';
+import { CircleAlert, Check, CircleCheck, Copy, LoaderCircle, Trash2 } from 'lucide-react';
+import { useCopy } from '../../lib/useCopy';
 import type { RunResult } from '../../types/runner';
+
+type Tab = 'output' | 'errors' | 'input';
 
 interface OutputConsoleProps {
   result: RunResult | null;
   isRunning: boolean;
+  onClear: () => void;
   stdinValue: string;
   onStdinChange: (value: string) => void;
-  onClear: () => void;
+  /** Undefined hides the field (checking the output is available for Python). */
+  expectedValue?: string;
+  onExpectedChange?: (value: string) => void;
 }
 
 export const OutputConsole: React.FC<OutputConsoleProps> = ({
   result,
   isRunning,
+  onClear,
   stdinValue,
   onStdinChange,
-  onClear,
+  expectedValue,
+  onExpectedChange,
 }) => {
-  const [tabOverride, setTabOverride] = useState<{
-    forResult: RunResult | null;
-    tab: 'output' | 'stderr' | 'stdin';
-  } | null>(null);
-  const [copied, setCopied] = useState<boolean>(false);
+  // The student's choice of tab holds until the next run, which shows the most useful tab again.
+  const [chosen, setChosen] = useState<{ forResult: RunResult | null; tab: Tab } | null>(null);
+  const failed = Boolean(result && (result.exit_code !== 0 || result.timed_out));
+  const usual: Tab = failed && result?.stderr ? 'errors' : 'output';
+  const tab = chosen && chosen.forResult === result ? chosen.tab : usual;
 
-  const defaultTab: 'output' | 'stderr' | 'stdin' =
-    result && result.stderr && !result.stdout ? 'stderr' : 'output';
-  const activeTab =
-    tabOverride && tabOverride.forResult === result ? tabOverride.tab : defaultTab;
-  const setActiveTab = (tab: 'output' | 'stderr' | 'stdin') => {
-    setTabOverride({ forResult: result, tab });
-  };
+  const { copied, copy } = useCopy();
+  const shownText = tab === 'output' ? result?.stdout : tab === 'errors' ? result?.stderr : '';
 
-  const hasStderr = Boolean(result && result.stderr);
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'output', label: 'Output' },
+    { id: 'errors', label: 'Errors' },
+    { id: 'input', label: 'Input' },
+  ];
 
-  const handleCopy = () => {
-    const textToCopy = activeTab === 'output' ? result?.stdout : result?.stderr;
-    if (textToCopy) {
-      void navigator.clipboard.writeText(textToCopy).catch(() => undefined);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    }
+  const moveTab = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    const next = tabs[(tabs.findIndex((t) => t.id === tab) + step + tabs.length) % tabs.length].id;
+    setChosen({ forResult: result, tab: next });
+    document.getElementById(`tab-${next}`)?.focus();
   };
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        backgroundColor: 'var(--color-surface)',
-        borderBottom: '1px solid var(--color-border)',
-        overflow: 'hidden',
-      }}
-    >
-      {/* Console Tab Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0 var(--space-3)',
-          backgroundColor: 'var(--color-surface-raised)',
-          borderBottom: '1px solid var(--color-border)',
-          height: '42px',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('output')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              border: 'none',
-              borderRadius: 'var(--radius-control)',
-              background: activeTab === 'output' ? 'var(--color-surface)' : 'transparent',
-              fontSize: '12px',
-              fontWeight: 700,
-              color: activeTab === 'output' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-              boxShadow: activeTab === 'output' ? 'var(--shadow-sm)' : 'none',
-            }}
-          >
-            <Terminal size={14} />
-            <span>Stdout</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('stderr')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              border: 'none',
-              borderRadius: 'var(--radius-control)',
-              background: activeTab === 'stderr' ? 'var(--color-surface)' : 'transparent',
-              fontSize: '12px',
-              fontWeight: 700,
-              color: activeTab === 'stderr' ? 'var(--color-danger)' : 'var(--color-text-muted)',
-              boxShadow: activeTab === 'stderr' ? 'var(--shadow-sm)' : 'none',
-            }}
-          >
-            <AlertCircle size={14} />
-            <span>Errors & Diagnostics</span>
-            {hasStderr && (
-              <span
-                style={{
-                  display: 'inline-block',
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-danger)',
-                  boxShadow: '0 0 6px var(--color-danger)',
-                }}
-              />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('stdin')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              border: 'none',
-              borderRadius: 'var(--radius-control)',
-              background: activeTab === 'stdin' ? 'var(--color-surface)' : 'transparent',
-              fontSize: '12px',
-              fontWeight: 700,
-              color: activeTab === 'stdin' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-              boxShadow: activeTab === 'stdin' ? 'var(--shadow-sm)' : 'none',
-            }}
-          >
-            <Keyboard size={14} />
-            <span>Stdin</span>
-          </button>
-        </div>
-
-        {/* Status Pill & Action */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-          {isRunning && (
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '11px',
-                fontWeight: 600,
-                color: 'var(--color-accent)',
-                padding: '3px 8px',
-                background: 'rgba(99, 102, 241, 0.1)',
-                borderRadius: 'var(--radius-pill)',
-              }}
+    <section className="panel panel-output" aria-label="Program output">
+      <div className="toolbar" style={{ paddingTop: 0, paddingBottom: 0 }}>
+        <div className="tabs" role="tablist" aria-label="Program output" onKeyDown={moveTab}>
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              id={`tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              aria-controls="output-body"
+              tabIndex={tab === t.id ? 0 : -1}
+              onClick={() => setChosen({ forResult: result, tab: t.id })}
             >
-              <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />
-              <span>Executing in sandbox...</span>
-            </span>
-          )}
-
-          {!isRunning && result && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-              {result.exit_code === 0 && !result.timed_out ? (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    color: 'var(--color-success)',
-                    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                    border: '1px solid rgba(16, 185, 129, 0.25)',
-                    padding: '2px 8px',
-                    borderRadius: 'var(--radius-pill)',
-                  }}
-                >
-                  <CheckCircle2 size={12} />
-                  <span>Exit 0</span>
-                </span>
-              ) : (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    color: 'var(--color-danger)',
-                    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                    border: '1px solid rgba(239, 68, 68, 0.25)',
-                    padding: '2px 8px',
-                    borderRadius: 'var(--radius-pill)',
-                  }}
-                >
-                  <AlertCircle size={12} />
-                  <span>{result.timed_out ? 'Timed Out' : `Exit ${result.exit_code}`}</span>
-                </span>
-              )}
-
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '3px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: 'var(--color-text-muted)',
-                  padding: '2px 6px',
-                  background: 'var(--color-surface)',
-                  borderRadius: 'var(--radius-control)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <Zap size={11} color="var(--color-warning)" />
-                <span>{result.duration_ms}ms</span>
+              {t.label}
+              {t.id === 'errors' && result?.stderr && <CircleAlert size={14} role="img" aria-label="has messages" color="var(--color-danger)" />}
+            </button>
+          ))}
+        </div>
+        <div className="toolbar-end">
+          {isRunning ? (
+            <span className="result"><LoaderCircle size={16} className="spin" /> Running</span>
+          ) : (
+            result && (
+              <span className="result" data-ok={!failed}>
+                {failed ? <CircleAlert size={16} /> : <CircleCheck size={16} />}
+                {result.timed_out ? 'Stopped: took too long' : failed ? 'Ended with an error' : `Finished in ${(result.duration_ms / 1000).toFixed(2)} s`}
               </span>
-
-              <button
-                type="button"
-                onClick={handleCopy}
-                title="Copy Terminal Output"
-                style={{
-                  background: 'transparent',
-                  border: '1px solid var(--color-border)',
-                  color: copied ? 'var(--color-success)' : 'var(--color-text-muted)',
-                  padding: '4px 6px',
-                  borderRadius: 'var(--radius-control)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '11px',
-                }}
-              >
-                {copied ? <Check size={12} /> : <Copy size={12} />}
-              </button>
-
-              <button
-                type="button"
-                onClick={onClear}
-                title="Clear Console Output"
-                style={{
-                  background: 'transparent',
-                  border: '1px solid var(--color-border)',
-                  color: 'var(--color-text-muted)',
-                  padding: '4px 6px',
-                  borderRadius: 'var(--radius-control)',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
+            )
+          )}
+          {shownText && !isRunning && (
+            <button type="button" className="btn btn-quiet btn-small" aria-label="Copy this text" title="Copy this text" onClick={() => void copy(shownText)}>
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+            </button>
+          )}
+          {result && !isRunning && (
+            <button type="button" className="btn btn-quiet btn-small" aria-label="Clear the output" title="Clear the output" onClick={onClear}>
+              <Trash2 size={16} />
+            </button>
           )}
         </div>
       </div>
 
-      {/* Terminal Content Body */}
-      <section
-        aria-label="Console output area"
-        style={{
-          flex: 1,
-          padding: 'var(--space-3) var(--space-4)',
-          backgroundColor: 'var(--color-code-bg)',
-          color: 'var(--color-text)',
-          fontFamily: 'var(--font-mono)',
-          fontSize: '13px',
-          lineHeight: '1.6',
-          overflowY: 'auto',
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-all',
-        }}
-      >
-        {activeTab === 'stdin' ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', height: '100%' }}>
-            <label htmlFor="program-stdin" style={{ fontSize: '12px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}>
-              Standard input (passed to your program on run):
-            </label>
-            <textarea
-              id="program-stdin"
-              value={stdinValue}
-              onChange={(e) => onStdinChange(e.target.value)}
-              placeholder="Enter lines of input for input() / Scanner / std::cin..."
-              style={{
-                flex: 1,
-                minHeight: '80px',
-                padding: '10px',
-                borderRadius: 'var(--radius-control)',
-                border: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-surface)',
-                color: 'var(--color-text)',
-                fontFamily: 'var(--font-mono)',
-                fontSize: '12.5px',
-                resize: 'none',
-              }}
-            />
+      <div className="output-body" id="output-body" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
+        {tab === 'output' &&
+          (result?.stdout ? (
+            <pre className="output-text">{result.stdout}</pre>
+          ) : (
+            <p className="muted">{result ? 'Your program did not print anything.' : 'Run your code to see what it prints.'}</p>
+          ))}
+        {tab === 'errors' &&
+          (result?.stderr ? (
+            <pre className="output-text">{result.stderr}</pre>
+          ) : (
+            <p className="muted">{result ? 'No errors in the last run.' : 'Error messages from your program appear here.'}</p>
+          ))}
+        {tab === 'input' && (
+          <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+            <div className="field">
+              <label htmlFor="program-stdin">Program input</label>
+              <textarea
+                id="program-stdin"
+                rows={3}
+                value={stdinValue}
+                onChange={(e) => onStdinChange(e.target.value)}
+                aria-describedby="program-stdin-note"
+              />
+              <span className="field-note" id="program-stdin-note">What a user would type while the program runs, one answer per line.</span>
+            </div>
+            {expectedValue !== undefined && onExpectedChange && (
+              <div className="field">
+                <label htmlFor="expected-output">Expected output (optional)</label>
+                <textarea
+                  id="expected-output"
+                  rows={2}
+                  value={expectedValue}
+                  onChange={(e) => onExpectedChange(e.target.value)}
+                  aria-describedby="expected-output-note"
+                />
+                <span className="field-note" id="expected-output-note">
+                  Fill this in to get hints when your program runs but prints the wrong result.
+                </span>
+              </div>
+            )}
           </div>
-        ) : activeTab === 'output' ? (
-          result?.stdout ? (
-            <div style={{ color: 'var(--color-text)' }}>{result.stdout}</div>
-          ) : (
-            <div style={{ color: 'var(--color-text-muted)', fontStyle: 'italic', padding: '12px 0' }}>
-              {result ? '(No stdout produced)' : 'Hit [Run Code] or press Ctrl+Enter to execute program in sandbox.'}
-            </div>
-          )
-        ) : (
-          result?.stderr ? (
-            <div
-              style={{
-                color: 'var(--color-danger)',
-                background: 'rgba(239, 68, 68, 0.05)',
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-control)',
-                border: '1px solid rgba(239, 68, 68, 0.15)',
-              }}
-            >
-              {result.stderr}
-            </div>
-          ) : (
-            <div style={{ color: 'var(--color-text-muted)', fontStyle: 'italic', padding: '12px 0' }}>
-              {result ? 'No errors encountered! Execution was clean.' : 'Runtime errors and compiler diagnostics will appear here.'}
-            </div>
-          )
         )}
-      </section>
-    </div>
+      </div>
+    </section>
   );
 };

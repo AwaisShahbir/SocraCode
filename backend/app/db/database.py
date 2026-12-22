@@ -64,7 +64,9 @@ CREATE TABLE IF NOT EXISTS attempts (
     max_level_allowed INTEGER NOT NULL DEFAULT 3,
     started_at TEXT NOT NULL,
     resolved_at TEXT,
-    reflection TEXT
+    reflection TEXT,
+    stdin TEXT,
+    expected_output TEXT
 );
 
 CREATE TABLE IF NOT EXISTS hint_events (
@@ -105,6 +107,11 @@ def init_db(db_path: str = settings.db_path) -> None:
     conn = sqlite3.connect(db_path)
     try:
         conn.executescript(SCHEMA_SQL)
+        # Databases created before these columns existed get them added in place.
+        existing = {row[1] for row in conn.execute("PRAGMA table_info(attempts)")}
+        for column in ("stdin", "expected_output"):
+            if column not in existing:
+                conn.execute(f"ALTER TABLE attempts ADD COLUMN {column} TEXT")
         conn.commit()
     finally:
         conn.close()

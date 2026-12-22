@@ -44,6 +44,8 @@ class AttemptRepository(BaseRepository):
         user_id: Optional[str] = None,
         assignment_id: Optional[str] = None,
         max_level_allowed: int = 3,
+        stdin: Optional[str] = None,
+        expected_output: Optional[str] = None,
     ) -> Dict[str, Any]:
         attempt_id = str(uuid.uuid4())
         started_at = datetime.now(timezone.utc).isoformat()
@@ -54,8 +56,8 @@ class AttemptRepository(BaseRepository):
                 INSERT INTO attempts (
                     id, user_id, assignment_id, language, source, code, error_text,
                     category, concept, buggy_line, confidence, current_level,
-                    max_level_allowed, started_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    max_level_allowed, started_at, stdin, expected_output
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     attempt_id,
@@ -72,6 +74,8 @@ class AttemptRepository(BaseRepository):
                     0,  # starts at level 0 (no hints unlocked yet)
                     max_level_allowed,
                     started_at,
+                    stdin,
+                    expected_output,
                 ),
             )
 
@@ -113,6 +117,17 @@ class AttemptRepository(BaseRepository):
                 (class_id, class_id, class_id),
             )
             return [dict(row) for row in cursor.fetchall()]
+
+    def update_attempt_code(
+        self, attempt_id: str, code: str, error_text: str, buggy_line: int,
+        stdin: Optional[str] = None, expected_output: Optional[str] = None,
+    ) -> None:
+        """The student edited the program but still has the same mistake: keep the attempt, refresh its code."""
+        with self._get_connection() as conn:
+            conn.execute(
+                "UPDATE attempts SET code = ?, error_text = ?, buggy_line = ?, stdin = ?, expected_output = ? WHERE id = ?",
+                (code, error_text, buggy_line, stdin, expected_output, attempt_id),
+            )
 
     def update_attempt_level(self, attempt_id: str, new_level: int) -> None:
         with self._get_connection() as conn:
@@ -158,11 +173,15 @@ class AttemptRepository(BaseRepository):
             )
             return [dict(row) for row in cursor.fetchall()]
 
-    def record_hint_feedback(self, hint_id: str, helpful: bool) -> bool:
+    def record_hint_feedback(self, hint_id: str, helpful: bool, user_id: str) -> bool:
+        """Save the rating if the hint belongs to one of this student's attempts."""
         with self._get_connection() as conn:
             cursor = conn.execute(
-                "UPDATE hint_events SET helpful = ? WHERE id = ?",
-                (1 if helpful else 0, hint_id),
+                """
+                UPDATE hint_events SET helpful = ?
+                WHERE id = ? AND attempt_id IN (SELECT id FROM attempts WHERE user_id = ?)
+                """,
+                (1 if helpful else 0, hint_id, user_id),
             )
             return cursor.rowcount > 0
 

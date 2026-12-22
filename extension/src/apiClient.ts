@@ -20,17 +20,14 @@ export class SocraCodeApiClient {
   private readonly getBaseUrl: () => string;
   private readonly tokenStore: TokenStore;
   private readonly fetchImpl: typeof fetch;
-  private readonly getGuestId: () => string;
 
   constructor(options: {
     getBaseUrl: () => string;
     tokenStore: TokenStore;
-    getGuestId: () => string;
     fetchImpl?: typeof fetch;
   }) {
     this.getBaseUrl = options.getBaseUrl;
     this.tokenStore = options.tokenStore;
-    this.getGuestId = options.getGuestId;
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
@@ -117,6 +114,10 @@ export class SocraCodeApiClient {
     }
   }
 
+  async isSignedIn(): Promise<boolean> {
+    return Boolean(await this.tokenStore.getToken());
+  }
+
   async getCurrentUser(): Promise<User | null> {
     const token = await this.tokenStore.getToken();
     if (!token) {
@@ -138,17 +139,20 @@ export class SocraCodeApiClient {
     errorText: string;
     timedOut: boolean;
     assignmentId?: string;
+    previousAttemptId?: string;
   }): Promise<Attempt> {
-    const token = await this.tokenStore.getToken();
     const payload = buildPrivacySafeAttemptPayload({
       language: params.language,
       code: params.code,
       errorText: params.errorText,
       timedOut: params.timedOut,
-      guestOrUserId: token ? undefined : this.getGuestId(),
       assignmentId: params.assignmentId,
     });
-    return this.requestJson<Attempt>('/attempts', {
+    // An edited program with the same mistake keeps its hint level; the backend decides.
+    const path = params.previousAttemptId
+      ? `/attempts/${encodeURIComponent(params.previousAttemptId)}/code`
+      : '/attempts';
+    return this.requestJson<Attempt>(path, {
       method: 'POST',
       body: payload,
     });

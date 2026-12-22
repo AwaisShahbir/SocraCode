@@ -137,8 +137,8 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
       <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-6)' }}>
         <div style={{ maxWidth: '460px', width: '100%', backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: '28px', textAlign: 'center' }}>
           <GraduationCap size={32} color="var(--color-accent)" style={{ marginBottom: '12px' }} />
-          <h1 style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 8px 0' }}>Instructor Workspace</h1>
-          <p style={{ fontSize: '13.5px', color: 'var(--color-text-muted)', lineHeight: 1.6, marginBottom: '18px' }}>
+          <h1 style={{ fontSize: '20px', fontWeight: 600, margin: '0 0 8px 0' }}>Instructor Workspace</h1>
+          <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', lineHeight: 1.6, marginBottom: '18px' }}>
             Sign in with an instructor account to create classes, publish assignments with server-only reference solutions, review concept heatmaps, and export CSV reports.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
@@ -151,8 +151,8 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'var(--color-surface-raised)',
                 color: 'var(--color-text)',
-                fontSize: '13px',
-                fontWeight: 700,
+                fontSize: '14px',
+                fontWeight: 600,
               }}
             >
               Sign in
@@ -164,13 +164,13 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                 padding: '9px 16px',
                 borderRadius: 'var(--radius-control)',
                 border: 'none',
-                background: 'var(--color-accent-gradient)',
-                color: '#FFFFFF',
-                fontSize: '13px',
-                fontWeight: 700,
+                background: 'var(--color-accent)',
+                color: 'var(--color-on-accent)',
+                fontSize: '14px',
+                fontWeight: 600,
               }}
             >
-              Register as Instructor
+              Create instructor account
             </button>
           </div>
         </div>
@@ -259,8 +259,8 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
         {/* Top Bar: Class Creation & Selection */}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-4)' }}>
           <div>
-            <h1 style={{ fontSize: '24px', fontWeight: 800, margin: 0 }}>Instructor Dashboard</h1>
-            <p style={{ fontSize: '13.5px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
+            <h1 style={{ fontSize: '24px', fontWeight: 600, margin: 0 }}>Instructor dashboard</h1>
+            <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
               Manage classes, assignments with hidden reference solutions, and student progress.
             </p>
           </div>
@@ -278,7 +278,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'var(--color-surface)',
                 color: 'var(--color-text)',
-                fontSize: '13px',
+                fontSize: '14px',
               }}
             />
             <button
@@ -290,10 +290,10 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                 padding: '8px 14px',
                 borderRadius: 'var(--radius-control)',
                 border: 'none',
-                background: 'var(--color-accent-gradient)',
-                color: '#FFFFFF',
-                fontSize: '13px',
-                fontWeight: 700,
+                background: 'var(--color-accent)',
+                color: 'var(--color-on-accent)',
+                fontSize: '14px',
+                fontWeight: 600,
               }}
             >
               <Plus size={14} />
@@ -303,7 +303,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
         </div>
 
         {classMessage && (
-          <div style={{ padding: '10px 14px', borderRadius: 'var(--radius-control)', backgroundColor: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', color: 'var(--color-success)', fontSize: '13px', fontWeight: 600 }}>
+          <div style={{ padding: '10px 14px', borderRadius: 'var(--radius-control)', backgroundColor: 'var(--color-surface-raised)', border: '1px solid var(--color-success)', color: 'var(--color-success)', fontSize: '14px', fontWeight: 600 }}>
             {classMessage}
           </div>
         )}
@@ -334,18 +334,18 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
               }}
             >
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-3)' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', fontWeight: 600 }}>
                   <span>Active class:</span>
                   <select
                     value={selectedClassId}
                     onChange={(e) => setSelectedClassId(e.target.value)}
                     style={{
-                      padding: '7px 10px',
+                      minHeight: '36px', padding: '0 12px',
                       borderRadius: 'var(--radius-control)',
                       border: '1px solid var(--color-border)',
                       backgroundColor: 'var(--color-surface-raised)',
                       color: 'var(--color-text)',
-                      fontWeight: 700,
+                      fontWeight: 600,
                     }}
                   >
                     {classes.map((cls) => (
@@ -369,13 +369,13 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '6px',
-                      padding: '6px 12px',
+                      minHeight: '36px', padding: '0 12px',
                       borderRadius: 'var(--radius-pill)',
                       border: '1px solid var(--color-border)',
                       backgroundColor: 'var(--color-surface-raised)',
                       color: 'var(--color-text)',
-                      fontSize: '12.5px',
-                      fontWeight: 700,
+                      fontSize: '14px',
+                      fontWeight: 600,
                       fontFamily: 'var(--font-mono)',
                     }}
                   >
@@ -398,8 +398,8 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     border: '1px solid var(--color-border)',
                     backgroundColor: 'var(--color-surface-raised)',
                     color: 'var(--color-text)',
-                    fontSize: '12.5px',
-                    fontWeight: 700,
+                    fontSize: '14px',
+                    fontWeight: 600,
                   }}
                 >
                   <Plus size={14} />
@@ -418,9 +418,9 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                       borderRadius: 'var(--radius-control)',
                       border: 'none',
                       backgroundColor: 'var(--color-accent)',
-                      color: '#FFFFFF',
-                      fontSize: '12.5px',
-                      fontWeight: 700,
+                      color: 'var(--color-on-accent)',
+                      fontSize: '14px',
+                      fontWeight: 600,
                     }}
                   >
                     <Download size={14} />
@@ -441,11 +441,11 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                   padding: 'var(--space-5)',
                 }}
               >
-                <h2 style={{ fontSize: '16px', fontWeight: 800, margin: '0 0 14px 0' }}>
+                <h2 style={{ fontSize: '16px', fontWeight: 600, margin: '0 0 14px 0' }}>
                   Create Assignment
                 </h2>
                 <form onSubmit={handleSaveAssignment} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '14px', fontWeight: 600 }}>
                     <span>Title</span>
                     <input
                       type="text"
@@ -456,7 +456,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     />
                   </label>
 
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '14px', fontWeight: 600 }}>
                     <span>Language</span>
                     <select
                       value={asgLang}
@@ -469,7 +469,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     </select>
                   </label>
 
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '14px', fontWeight: 600 }}>
                     <span>Maximum hint level (1–5)</span>
                     <select
                       value={asgMaxLevel}
@@ -484,7 +484,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     </select>
                   </label>
 
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '14px', fontWeight: 600 }}>
                     <span>Constraints</span>
                     <input
                       type="text"
@@ -495,7 +495,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     />
                   </label>
 
-                  <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
+                  <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '14px', fontWeight: 600 }}>
                     <span>Description</span>
                     <textarea
                       rows={2}
@@ -506,7 +506,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     />
                   </label>
 
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '14px', fontWeight: 600 }}>
                     <span>Starter code</span>
                     <textarea
                       rows={5}
@@ -516,7 +516,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     />
                   </label>
 
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', fontWeight: 600 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '14px', fontWeight: 600 }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                       <Lock size={13} color="var(--color-warning)" />
                       <span>Reference solution (Hidden from students)</span>
@@ -531,7 +531,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                   </label>
 
                   {asgError && (
-                    <div style={{ gridColumn: '1 / -1', color: 'var(--color-danger)', fontSize: '12.5px', fontWeight: 600 }}>
+                    <div style={{ gridColumn: '1 / -1', color: 'var(--color-danger)', fontSize: '14px', fontWeight: 600 }}>
                       {asgError}
                     </div>
                   )}
@@ -540,13 +540,13 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowAssignmentForm(false)}
-                      style={{ padding: '8px 14px', borderRadius: 'var(--radius-control)', border: '1px solid var(--color-border)', backgroundColor: 'transparent', color: 'var(--color-text-muted)', fontSize: '13px', fontWeight: 600 }}
+                      style={{ padding: '8px 14px', borderRadius: 'var(--radius-control)', border: '1px solid var(--color-border)', backgroundColor: 'transparent', color: 'var(--color-text-muted)', fontSize: '14px', fontWeight: 600 }}
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      style={{ padding: '8px 18px', borderRadius: 'var(--radius-control)', border: 'none', background: 'var(--color-accent-gradient)', color: '#FFFFFF', fontSize: '13px', fontWeight: 700 }}
+                      style={{ padding: '8px 18px', borderRadius: 'var(--radius-control)', border: 'none', background: 'var(--color-accent)', color: 'var(--color-on-accent)', fontSize: '14px', fontWeight: 600 }}
                     >
                       Save assignment
                     </button>
@@ -558,15 +558,15 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
             {/* Published Assignments */}
             {assignments.length > 0 && (
               <section aria-label="Class assignments" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: 'var(--space-4)' }}>
-                <h2 style={{ fontSize: '15px', fontWeight: 800, margin: '0 0 10px 0' }}>
+                <h2 style={{ fontSize: '15px', fontWeight: 600, margin: '0 0 10px 0' }}>
                   Assignments ({assignments.length})
                 </h2>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
                   {assignments.map((a) => (
                     <div key={a.id} style={{ padding: '12px', borderRadius: 'var(--radius-control)', backgroundColor: 'var(--color-surface-raised)', border: '1px solid var(--color-border)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '13.5px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, fontSize: '14px' }}>
                         <span>{a.title}</span>
-                        <span style={{ textTransform: 'uppercase', fontSize: '11px', color: 'var(--color-accent)' }}>{a.language}</span>
+                        <span style={{ textTransform: 'uppercase', fontSize: '12px', color: 'var(--color-accent)' }}>{a.language}</span>
                       </div>
                       <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
                         Max level: {a.max_level_allowed} • {a.has_reference_solution ? 'Reference stored server-side' : 'No reference solution'}
@@ -580,13 +580,13 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
             {/* Concept Heat Summary */}
             <section aria-label="Concept heat summary" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: 'var(--space-5)' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                <h2 style={{ fontSize: '16px', fontWeight: 800, margin: 0 }}>Concept Heat Summary</h2>
+                <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Concept Heat Summary</h2>
                 <div role="group" aria-label="Heat summary view" style={{ display: 'inline-flex', backgroundColor: 'var(--color-surface-raised)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-control)', padding: '2px', gap: '2px' }}>
                   <button
                     type="button"
                     onClick={() => setHeatView('chart')}
                     aria-pressed={heatView === 'chart'}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: 700, backgroundColor: heatView === 'chart' ? 'var(--color-surface)' : 'transparent', color: heatView === 'chart' ? 'var(--color-accent)' : 'var(--color-text-muted)' }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: 600, backgroundColor: heatView === 'chart' ? 'var(--color-surface)' : 'transparent', color: heatView === 'chart' ? 'var(--color-accent)' : 'var(--color-text-muted)' }}
                   >
                     <BarChart3 size={13} />
                     <span>Chart</span>
@@ -595,7 +595,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     type="button"
                     onClick={() => setHeatView('table')}
                     aria-pressed={heatView === 'table'}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: 700, backgroundColor: heatView === 'table' ? 'var(--color-surface)' : 'transparent', color: heatView === 'table' ? 'var(--color-accent)' : 'var(--color-text-muted)' }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: 600, backgroundColor: heatView === 'table' ? 'var(--color-surface)' : 'transparent', color: heatView === 'table' ? 'var(--color-accent)' : 'var(--color-text-muted)' }}
                   >
                     <TableIcon size={13} />
                     <span>Table</span>
@@ -604,7 +604,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
               </div>
 
               {conceptHeat.length === 0 ? (
-                <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
+                <p style={{ fontSize: '14px', color: 'var(--color-text-muted)' }}>
                   No class attempts recorded yet.
                 </p>
               ) : heatView === 'chart' ? (
@@ -613,7 +613,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     const pct = Math.max(8, Math.round((item.attempts / maxHeatAttempts) * 100));
                     return (
                       <div key={item.concept} style={{ display: 'grid', gridTemplateColumns: 'minmax(170px, 1fr) 2fr auto', alignItems: 'center', gap: '12px' }}>
-                        <span style={{ fontSize: '13px', fontWeight: 700 }}>{item.display_name}</span>
+                        <span style={{ fontSize: '14px', fontWeight: 600 }}>{item.display_name}</span>
                         <div style={{ height: '10px', borderRadius: '999px', backgroundColor: 'var(--color-surface-raised)', overflow: 'hidden', border: '1px solid var(--color-border)' }}>
                           <div style={{ width: `${pct}%`, height: '100%', backgroundColor: 'var(--color-accent)', borderRadius: '999px' }} />
                         </div>
@@ -626,7 +626,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                 </div>
               ) : (
                 <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
                     <thead>
                       <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
                         <th style={{ padding: '8px' }}>Concept</th>
@@ -638,7 +638,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     <tbody>
                       {conceptHeat.map((item) => (
                         <tr key={item.concept} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                          <td style={{ padding: '8px', fontWeight: 700 }}>{item.display_name}</td>
+                          <td style={{ padding: '8px', fontWeight: 600 }}>{item.display_name}</td>
                           <td style={{ padding: '8px' }}>{item.attempts}</td>
                           <td style={{ padding: '8px' }}>{item.hints_used}</td>
                           <td style={{ padding: '8px' }}>{item.resolved_count}</td>
@@ -655,7 +655,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Users size={17} color="var(--color-accent)" />
-                  <h2 style={{ fontSize: '16px', fontWeight: 800, margin: 0 }}>Students</h2>
+                  <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Students</h2>
                 </div>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <Search size={14} color="var(--color-text-muted)" style={{ position: 'absolute', left: '10px' }} />
@@ -671,40 +671,40 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                       border: '1px solid var(--color-border)',
                       backgroundColor: 'var(--color-code-bg)',
                       color: 'var(--color-text)',
-                      fontSize: '12.5px',
+                      fontSize: '14px',
                     }}
                   />
                 </div>
               </div>
 
               {sortedStudents.length === 0 ? (
-                <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
+                <p style={{ fontSize: '14px', color: 'var(--color-text-muted)' }}>
                   No enrolled students match your filter. Share join code <strong>{selectedClass?.join_code}</strong> with your class.
                 </p>
               ) : (
                 <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
                     <thead>
                       <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
                         <th style={{ padding: '8px' }}>
-                          <button type="button" onClick={() => handleSort('name')} style={{ border: 'none', background: 'transparent', color: 'inherit', fontWeight: 700 }}>
+                          <button type="button" onClick={() => handleSort('name')} style={{ border: 'none', background: 'transparent', color: 'inherit', fontWeight: 600 }}>
                             Student {sortKey === 'name' ? (sortAsc ? '↑' : '↓') : ''}
                           </button>
                         </th>
                         <th style={{ padding: '8px' }}>Email</th>
                         <th style={{ padding: '8px' }}>
-                          <button type="button" onClick={() => handleSort('attempts_count')} style={{ border: 'none', background: 'transparent', color: 'inherit', fontWeight: 700 }}>
+                          <button type="button" onClick={() => handleSort('attempts_count')} style={{ border: 'none', background: 'transparent', color: 'inherit', fontWeight: 600 }}>
                             Attempts {sortKey === 'attempts_count' ? (sortAsc ? '↑' : '↓') : ''}
                           </button>
                         </th>
                         <th style={{ padding: '8px' }}>
-                          <button type="button" onClick={() => handleSort('resolved_count')} style={{ border: 'none', background: 'transparent', color: 'inherit', fontWeight: 700 }}>
+                          <button type="button" onClick={() => handleSort('resolved_count')} style={{ border: 'none', background: 'transparent', color: 'inherit', fontWeight: 600 }}>
                             Fixed {sortKey === 'resolved_count' ? (sortAsc ? '↑' : '↓') : ''}
                           </button>
                         </th>
                         <th style={{ padding: '8px' }}>
-                          <button type="button" onClick={() => handleSort('avg_hints')} style={{ border: 'none', background: 'transparent', color: 'inherit', fontWeight: 700 }}>
-                            Avg Hints {sortKey === 'avg_hints' ? (sortAsc ? '↑' : '↓') : ''}
+                          <button type="button" onClick={() => handleSort('avg_hints')} style={{ border: 'none', background: 'transparent', color: 'inherit', fontWeight: 600 }}>
+                            Average hints {sortKey === 'avg_hints' ? (sortAsc ? '↑' : '↓') : ''}
                           </button>
                         </th>
                       </tr>
@@ -712,7 +712,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     <tbody>
                       {sortedStudents.map((stu) => (
                         <tr key={stu.student_id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                          <td style={{ padding: '8px', fontWeight: 700 }}>{stu.name}</td>
+                          <td style={{ padding: '8px', fontWeight: 600 }}>{stu.name}</td>
                           <td style={{ padding: '8px', color: 'var(--color-text-muted)' }}>{stu.email}</td>
                           <td style={{ padding: '8px' }}>{stu.attempts_count}</td>
                           <td style={{ padding: '8px' }}>{stu.resolved_count}</td>
@@ -727,16 +727,16 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
 
             {/* Student Attempts Log (Source code hidden until explicit View attempt action) */}
             <section aria-label="Class attempts drill-down" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: 'var(--space-5)' }}>
-              <h2 style={{ fontSize: '16px', fontWeight: 800, margin: '0 0 12px 0' }}>
+              <h2 style={{ fontSize: '16px', fontWeight: 600, margin: '0 0 12px 0' }}>
                 Recent Class Attempts
               </h2>
               {!dashboard || dashboard.attempts.length === 0 ? (
-                <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
+                <p style={{ fontSize: '14px', color: 'var(--color-text-muted)' }}>
                   No attempts logged in this class yet.
                 </p>
               ) : (
                 <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
                     <thead>
                       <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
                         <th style={{ padding: '8px' }}>Student</th>
@@ -751,12 +751,12 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                     <tbody>
                       {dashboard.attempts.map((att) => (
                         <tr key={att.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                          <td style={{ padding: '8px', fontWeight: 700 }}>{att.student_name}</td>
+                          <td style={{ padding: '8px', fontWeight: 600 }}>{att.student_name}</td>
                           <td style={{ padding: '8px' }}>{att.assignment_title || 'Free Practice'}</td>
                           <td style={{ padding: '8px', textTransform: 'uppercase', fontWeight: 600 }}>{att.language}</td>
                           <td style={{ padding: '8px' }}>{att.concept_label}</td>
                           <td style={{ padding: '8px' }}>{att.current_level}</td>
-                          <td style={{ padding: '8px', color: att.resolved_at ? 'var(--color-success)' : 'var(--color-warning)', fontWeight: 700 }}>
+                          <td style={{ padding: '8px', color: att.resolved_at ? 'var(--color-success)' : 'var(--color-warning)', fontWeight: 600 }}>
                             {att.resolved_at ? 'Fixed' : 'In progress'}
                           </td>
                           <td style={{ padding: '8px' }}>
@@ -767,13 +767,13 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
-                                padding: '5px 10px',
+                                minHeight: '36px', padding: '0 12px',
                                 borderRadius: 'var(--radius-control)',
                                 border: '1px solid var(--color-border)',
                                 backgroundColor: 'var(--color-surface-raised)',
                                 color: 'var(--color-accent)',
                                 fontSize: '12px',
-                                fontWeight: 700,
+                                fontWeight: 600,
                               }}
                             >
                               <Eye size={12} />
@@ -832,7 +832,7 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div>
-                    <h3 id="attempt-detail-title" style={{ fontSize: '17px', fontWeight: 800, margin: 0 }}>
+                    <h3 id="attempt-detail-title" style={{ fontSize: '17px', fontWeight: 600, margin: 0 }}>
                       {attemptDetail.student_name} — {attemptDetail.assignment_title || 'Free Practice'}
                     </h3>
                     <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '2px' }}>
@@ -860,23 +860,23 @@ export const InstructorDashboard: React.FC<InstructorDashboardProps> = ({
                 </div>
 
                 <div>
-                  <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Submitted source code</div>
+                  <div style={{ fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Submitted source code</div>
                   <pre style={{ padding: '12px', borderRadius: 'var(--radius-control)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-code-bg)', fontFamily: 'var(--font-mono)', fontSize: '12px', overflowX: 'auto' }}>
                     <code>{attemptDetail.code}</code>
                   </pre>
                 </div>
 
                 <div>
-                  <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '4px', color: 'var(--color-danger)' }}>Error output</div>
-                  <pre style={{ padding: '10px', borderRadius: 'var(--radius-control)', border: '1px solid rgba(239, 68, 68, 0.25)', backgroundColor: 'rgba(239, 68, 68, 0.06)', fontFamily: 'var(--font-mono)', fontSize: '12px', overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 600, marginBottom: '4px', color: 'var(--color-danger)' }}>Error output</div>
+                  <pre style={{ padding: '10px', borderRadius: 'var(--radius-control)', border: '1px solid var(--color-danger)', backgroundColor: 'var(--color-surface-raised)', fontFamily: 'var(--font-mono)', fontSize: '12px', overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
                     <code>{attemptDetail.error_text}</code>
                   </pre>
                 </div>
 
                 {attemptDetail.reflection && (
                   <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-control)', backgroundColor: 'var(--color-surface-raised)', border: '1px solid var(--color-border)' }}>
-                    <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Student reflection</div>
-                    <p style={{ fontSize: '13px', margin: 0 }}>{attemptDetail.reflection}</p>
+                    <div style={{ fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Student reflection</div>
+                    <p style={{ fontSize: '14px', margin: 0 }}>{attemptDetail.reflection}</p>
                   </div>
                 )}
               </div>
