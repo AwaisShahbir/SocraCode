@@ -30,18 +30,18 @@ def _indent(body: str, spaces: int) -> str:
     return "\n".join(" " * spaces + row if row else row for row in body.strip("\n").splitlines())
 
 
-def _java(mistake: str, title: str, wrong: str, right: str, note: str, methods: bool = False) -> MistakeExample:
+def _java(mistake: str, title: str, wrong: str, right: str, note: str, methods: bool = False, expected: Optional[str] = None) -> MistakeExample:
     """`methods=True` when the snippet holds whole methods instead of statements for main()."""
     def wrap(body: str) -> str:
         inner = _indent(body, 4) if methods else "    public static void main(String[] args) {\n" + _indent(body, 8) + "\n    }"
         return f"public class Example {{\n{inner}\n}}"
-    return MistakeExample(mistake, "java", title, wrap(wrong), wrap(right), note)
+    return MistakeExample(mistake, "java", title, wrap(wrong), wrap(right), note, expected)
 
 
-def _cpp(mistake: str, title: str, wrong: str, right: str, note: str, functions: bool = False, head: str = "#include <iostream>\n#include <vector>\n") -> MistakeExample:
+def _cpp(mistake: str, title: str, wrong: str, right: str, note: str, functions: bool = False, head: str = "#include <iostream>\n#include <vector>\n", expected: Optional[str] = None) -> MistakeExample:
     def wrap(body: str) -> str:
         return head + "\n" + (body.strip("\n") if functions else "int main() {\n" + _indent(body, 4) + "\n    return 0;\n}")
-    return MistakeExample(mistake, "cpp", title, wrap(wrong), wrap(right), note)
+    return MistakeExample(mistake, "cpp", title, wrap(wrong), wrap(right), note, expected)
 
 
 EXAMPLES: List[MistakeExample] = [
@@ -733,6 +733,295 @@ print(change(20, 13))
     _cpp("moves_away", "Emptying a jar", "int sweets = 3;\nwhile (sweets > 0) {\n    std::cout << sweets;\n    sweets++;\n    if (sweets > 1000) { sweets = 3; }\n}", "int sweets = 3;\nwhile (sweets > 0) {\n    std::cout << sweets;\n    sweets--;\n    if (sweets > 1000) { sweets = 3; }\n}", "The value moves towards the point where the loop ends."),
     _cpp("no_way_out", "Waiting for a signal", 'int checks = 0;\nwhile (true) {\n    checks++;\n    std::cout << checks % 2;\n}', 'int checks = 0;\nwhile (true) {\n    checks++;\n    std::cout << checks % 2;\n    if (checks == 5) {\n        break;\n    }\n}', "Something inside the loop decides when to leave it."),
     _cpp("other_syntax", "Calculating a tip", "int bill = 40;\nint tip = bill * / 10;\nstd::cout << tip;", "int bill = 40;\nint tip = bill / 10;\nstd::cout << tip;", "An operator needs a value on both sides."),
+    # ---------------------------------------------------------------- classes, calls, files and values
+    _py("not_always_assigned", "Choosing a ticket", """
+age = 40
+if age < 12:
+    ticket = 'child'
+elif age > 65:
+    ticket = 'senior'
+print(ticket)
+""", """
+age = 40
+ticket = 'normal'
+if age < 12:
+    ticket = 'child'
+elif age > 65:
+    ticket = 'senior'
+print(ticket)
+""", 'A starting value above the condition covers every case that the condition leaves out.'),
+    _py("missing_self", "A lamp that can be switched on", """
+class Lamp:
+    def __init__(self):
+        self.on = False
+    def switch():
+        self.on = True
+
+lamp = Lamp()
+lamp.switch()
+""", """
+class Lamp:
+    def __init__(self):
+        self.on = False
+    def switch(self):
+        self.on = True
+
+lamp = Lamp()
+lamp.switch()
+""", 'Python hands the object to every method, so the method needs a first parameter to receive it.'),
+    _py("not_stored_on_object", "The colour of a car", """
+class Car:
+    def __init__(self, colour):
+        colour = colour
+
+print(Car('red').colour)
+""", """
+class Car:
+    def __init__(self, colour):
+        self.colour = colour
+
+print(Car('red').colour)
+""", 'A value with `self.` in front belongs to the object and stays there.'),
+    _py("missing_self_prefix", "The size of a room", """
+class Room:
+    def __init__(self, w, h):
+        self.width = w
+        self.height = h
+    def size(self):
+        return width * self.height
+
+print(Room(3, 4).size())
+""", """
+class Room:
+    def __init__(self, w, h):
+        self.width = w
+        self.height = h
+    def size(self):
+        return self.width * self.height
+
+print(Room(3, 4).size())
+""", 'A value stored on the object is reached through `self`.'),
+    _py("cannot_change", "Moving a chess piece", """
+place = ('e', 2)
+place[1] = 4
+print(place)
+""", """
+place = ['e', 2]
+place[1] = 4
+print(place)
+""", 'A tuple is fixed once it exists. A list can change.'),
+    _py("cannot_change", "Correcting a first letter", """
+city = 'lahore'
+city[0] = 'L'
+print(city)
+""", """
+city = 'lahore'
+city = 'L' + city[1:]
+print(city)
+""", 'Text cannot change in place, so a new text is built from the parts.'),
+    _py("changes_while_looping", "Clearing sold-out products", """
+stock = [4, 0, 7]
+for k in range(len(stock)):
+    if stock[k] == 0:
+        stock.pop(k)
+print(stock)
+""", """
+stock = [4, 0, 7]
+for k in range(len(stock) - 1, -1, -1):
+    if stock[k] == 0:
+        stock.pop(k)
+print(stock)
+""", 'Walking from the end keeps the positions of the items that are still to come.'),
+    _py("unpack_count", "Printing a phone book", """
+book = {'Ali': 123, 'Sana': 456}
+for name, number in book:
+    print(name, number)
+""", """
+book = {'Ali': 123, 'Sana': 456}
+for name, number in book.items():
+    print(name, number)
+""", 'Looping over a dictionary gives only its keys. `items()` gives pairs.'),
+    _py("unpack_count", "Numbering the runners", """
+runners = [31, 12]
+for place, runner in runners:
+    print(place, runner)
+""", """
+runners = [31, 12]
+for place, runner in enumerate(runners):
+    print(place, runner)
+""", '`enumerate` gives a pair for every item: its position and the item.'),
+    _py("missing_file", "Reading a diary", """
+with open('diary.txt') as page:
+    print(page.read())
+""", """
+try:
+    with open('diary.txt') as page:
+        print(page.read())
+except FileNotFoundError:
+    print('No diary yet')
+""", 'The program says what happened instead of stopping when the file is missing.'),
+    _py("value_not_found", "Cancelling a booking", """
+guests = ['Omar', 'Hina']
+guests.remove('Zara')
+print(guests)
+""", """
+guests = ['Omar', 'Hina']
+if 'Zara' in guests:
+    guests.remove('Zara')
+print(guests)
+""", 'Ask whether the value is there before you remove it.'),
+    _py("unknown_module", "Rolling dice", """
+import randon
+print(randon.randint(1, 1))
+""", """
+import random
+print(random.randint(1, 1))
+""", 'The name of a library must match letter by letter.'),
+    _py("list_plus_item", "Adding a song", """
+songs = [1]
+songs = songs + 2
+print(songs)
+""", """
+songs = [1]
+songs = songs + [2]
+print(songs)
+""", 'Square brackets turn the single value into a list, so two lists are joined.'),
+    _py("no_input", "Asking for a name and a year", """
+name = input()
+year = input()
+print(name, year)
+""", """
+name = input()
+print(name)
+""", 'Give one line of input for every `input()`, or ask only as often as there are answers.'),
+    # ---------------------------------------------------------------- Python: wrong results, wider edits
+    _py("wrong_order", "Turning a word around", """
+word = 'top'
+back = ''
+for letter in 'abc':
+    back = back + letter
+print(back)
+""", """
+word = 'top'
+back = ''
+for letter in 'abc':
+    back = letter + back
+print(back)
+""", 'Each new letter goes in front of the letters that came before it.', 'cba'),
+    _py("swapped_numbers", "Miles to kilometres", """
+miles = 10
+print(miles * 5 / 8)
+""", """
+miles = 10
+print(miles * 8 / 5)
+""", 'Eight kilometres are about five miles, so the 8 belongs on top.', '16.0'),
+    _py("slice_limits", "Initials of a code", """
+code = 'PK-2031'
+print(code[1:2])
+""", """
+code = 'PK-2031'
+print(code[0:2])
+""", 'The first letter has position 0.', 'PK'),
+    _py("off_by_one", "Counting pages", """
+pages = [3, 8, 5, 6]
+print('pages:', len(pages) - 1)
+""", """
+pages = [3, 8, 5, 6]
+print('pages:', len(pages))
+""", '`len` already gives the number of items.', 'pages: 4'),
+    _py("old_value_lost", "A growing pattern", """
+x, y = 1, 2
+for step in range(4):
+    x = y
+    y = x + y
+print(x, y)
+""", """
+x, y = 1, 2
+for step in range(4):
+    x, y = y, x + y
+print(x, y)
+""", 'Both new values are worked out before either old one is replaced.', '8 13'),
+    _py("wrong_indent", "Announcing the end of a countdown", """
+text = ''
+for k in range(3):
+    text += str(k)
+    text += '!'
+print(text)
+""", """
+text = ''
+for k in range(3):
+    text += str(k)
+text += '!'
+print(text)
+""", 'The line without extra indentation runs once, after the loop.', '012!'),
+    _py("repeat_loop", "Sorting race times", """
+times = [9, 7, 5, 3]
+for k in range(len(times) - 1):
+    if times[k] > times[k + 1]:
+        times[k], times[k + 1] = times[k + 1], times[k]
+print(times)
+""", """
+times = [9, 7, 5, 3]
+for again in range(len(times)):
+    for k in range(len(times) - 1):
+        if times[k] > times[k + 1]:
+            times[k], times[k + 1] = times[k + 1], times[k]
+print(times)
+""", 'The outer loop repeats the pass until every time is in place.', '[3, 5, 7, 9]'),
+    _py("wrong_value", "Is the shop open?", """
+def is_open(hour):
+    if 9 <= hour <= 17:
+        return True
+    return True
+
+print(is_open(12), is_open(22))
+""", """
+def is_open(hour):
+    if 9 <= hour <= 17:
+        return True
+    return False
+
+print(is_open(12), is_open(22))
+""", 'The last line answers for all the other hours.', 'True False'),
+    _py("wrong_function", "The cheapest ticket", """
+tickets = [40, 25, 60, 31]
+print('cheapest', max(tickets))
+""", """
+tickets = [40, 25, 60, 31]
+print('cheapest', min(tickets))
+""", '`min` gives the smallest value.', 'cheapest 25'),
+    _py("result_ignored", "Cleaning a typed answer", """
+answer = '  yes '
+answer.strip()
+print('[' + answer + ']')
+""", """
+answer = '  yes '
+answer = answer.strip()
+print('[' + answer + ']')
+""", 'The cleaned text is stored back in the variable.', '[yes]'),
+    # ---------------------------------------------------------------- Java and C++: classes and declarations
+    _java("needs_static", "Doubling a price", 'int twice(int price) {\n    return price * 2;\n}\npublic static void main(String[] args) {\n    System.out.println(twice(9));\n}', 'static int twice(int price) {\n    return price * 2;\n}\npublic static void main(String[] args) {\n    System.out.println(twice(9));\n}', 'With `static`, the method belongs to the class, just like `main`.', methods=True),
+    _java("changes_constant", "Counting lives in a game", 'final int lives = 3;\nlives = lives - 1;\nSystem.out.println(lives);', 'int lives = 3;\nlives = lives - 1;\nSystem.out.println(lives);', 'A value that changes during the game cannot be a constant.'),
+    _java("declared_twice", "Updating a score", 'int score = 5;\nint score = 8;\nSystem.out.println(score);', 'int score = 5;\nscore = 8;\nSystem.out.println(score);', 'Without the type, the line changes the variable that already exists.'),
+    _java("flipped_comparison", "The coldest day", 'int cold = 8;\nfor (int next : new int[]{3, 5, 9}) {\n    if (next > cold) {\n        cold = next;\n    }\n}\nSystem.out.println(cold);', 'int cold = 8;\nfor (int next : new int[]{3, 5, 9}) {\n    if (next < cold) {\n        cold = next;\n    }\n}\nSystem.out.println(cold);', 'The smaller value should win.', expected='3'),
+    _java("boundary_comparison", "Passing with exactly 50", 'int mark = 50;\nint passed = 7;\nif (mark > 50) {\n    passed = 9;\n}\nSystem.out.println(passed);', 'int mark = 50;\nint passed = 7;\nif (mark >= 50) {\n    passed = 9;\n}\nSystem.out.println(passed);', 'The edge value itself should count too.', expected='9'),
+    _java("wrong_arithmetic", "The floor area of a room", 'int wide = 6;\nint deep = 7;\nSystem.out.println(wide + deep);', 'int wide = 6;\nint deep = 7;\nSystem.out.println(wide * deep);', 'An area is one side times the other.', expected='42'),
+    _java("overwrites_total", "Adding up steps", 'int walked = 0;\nfor (int day = 4; day < 7; day++) {\n    walked = day;\n}\nSystem.out.println(walked);', 'int walked = 0;\nfor (int day = 4; day < 7; day++) {\n    walked += day;\n}\nSystem.out.println(walked);', 'Each round adds to what is already there.', expected='15'),
+    _java("range_limits", "Adding 3 to 6", 'int sum = 0;\nfor (int n = 3; n < 6; n++) {\n    sum += n;\n}\nSystem.out.println(sum);', 'int sum = 0;\nfor (int n = 3; n <= 6; n++) {\n    sum += n;\n}\nSystem.out.println(sum);', 'The last number belongs to the sum too.', expected='18'),
+    _java("wrong_start_value", "Multiplying 2, 3 and 4", 'int product = 0;\nfor (int n = 2; n <= 4; n++) {\n    product *= n;\n}\nSystem.out.println(product);', 'int product = 1;\nfor (int n = 2; n <= 4; n++) {\n    product *= n;\n}\nSystem.out.println(product);', 'Multiplying must start at 1, because 0 swallows every other number.', expected='24'),
+    _java("integer_division", "Sharing a bill", 'int bill = 25;\nint people = 2;\ndouble each = bill / people;\nSystem.out.println(each);', 'int bill = 25;\nint people = 2;\ndouble each = (double) bill / people;\nSystem.out.println(each);', 'One side must be a decimal number to keep the decimals.', expected='12.5'),
+    _cpp("changes_constant", "Counting lives in a game", 'const int lives = 3;\nlives = lives - 1;\nstd::cout << lives;', 'int lives = 3;\nlives = lives - 1;\nstd::cout << lives;', 'A value that changes during the game cannot be a constant.'),
+    _cpp("declared_twice", "Updating a score", 'int score = 5;\nint score = 8;\nstd::cout << score;', 'int score = 5;\nscore = 8;\nstd::cout << score;', 'Without the type, the line changes the variable that already exists.'),
+    _cpp("flipped_comparison", "The coldest day", 'int cold = 8;\nfor (int next : {3, 5, 9}) {\n    if (next > cold) {\n        cold = next;\n    }\n}\nstd::cout << cold;', 'int cold = 8;\nfor (int next : {3, 5, 9}) {\n    if (next < cold) {\n        cold = next;\n    }\n}\nstd::cout << cold;', 'The smaller value should win.', expected='3'),
+    _cpp("boundary_comparison", "Passing with exactly 50", 'int mark = 50;\nint passed = 7;\nif (mark > 50) {\n    passed = 9;\n}\nstd::cout << passed;', 'int mark = 50;\nint passed = 7;\nif (mark >= 50) {\n    passed = 9;\n}\nstd::cout << passed;', 'The edge value itself should count too.', expected='9'),
+    _cpp("wrong_arithmetic", "The floor area of a room", 'int wide = 6;\nint deep = 7;\nstd::cout << wide + deep;', 'int wide = 6;\nint deep = 7;\nstd::cout << wide * deep;', 'An area is one side times the other.', expected='42'),
+    _cpp("overwrites_total", "Adding up steps", 'int walked = 0;\nfor (int day = 4; day < 7; day++) {\n    walked = day;\n}\nstd::cout << walked;', 'int walked = 0;\nfor (int day = 4; day < 7; day++) {\n    walked += day;\n}\nstd::cout << walked;', 'Each round adds to what is already there.', expected='15'),
+    _cpp("range_limits", "Adding 3 to 6", 'int sum = 0;\nfor (int n = 3; n < 6; n++) {\n    sum += n;\n}\nstd::cout << sum;', 'int sum = 0;\nfor (int n = 3; n <= 6; n++) {\n    sum += n;\n}\nstd::cout << sum;', 'The last number belongs to the sum too.', expected='18'),
+    _cpp("wrong_start_value", "Multiplying 2, 3 and 4", 'int product = 0;\nfor (int n = 2; n <= 4; n++) {\n    product *= n;\n}\nstd::cout << product;', 'int product = 1;\nfor (int n = 2; n <= 4; n++) {\n    product *= n;\n}\nstd::cout << product;', 'Multiplying must start at 1, because 0 swallows every other number.', expected='24'),
+    _cpp("integer_division", "Sharing a bill", 'int bill = 25;\nint people = 2;\ndouble each = bill / people;\nstd::cout << each;', 'int bill = 25;\nint people = 2;\ndouble each = (double) bill / people;\nstd::cout << each;', 'One side must be a decimal number to keep the decimals.', expected='12.5'),
+    _java("compare_text", "Checking a typed year", 'java.util.Scanner in = new java.util.Scanner(System.in);\nString year = in.next();\nboolean match = false;\nif (year == "2001") {\n    match = true;\n}\nSystem.out.println(match);', 'java.util.Scanner in = new java.util.Scanner(System.in);\nString year = in.next();\nboolean match = false;\nif (year.equals("2001")) {\n    match = true;\n}\nSystem.out.println(match);', '`equals` compares the letters of two texts.', expected='true'),
+    _java("quote_kind", "Greeting a friend", "String friend = 'Bilal';\nSystem.out.println(friend);", 'String friend = "Bilal";\nSystem.out.println(friend);', 'Text with more than one letter needs double quotes.'),
+    _java("missing_import", "Keeping a shopping list", 'ArrayList<String> list = new ArrayList<>();\nlist.add("milk");\nSystem.out.println(list);', 'java.util.ArrayList<String> list = new java.util.ArrayList<>();\nlist.add("milk");\nSystem.out.println(list);', 'Java must know where the class comes from: write its full name, or `import java.util.ArrayList;` at the top.'),
     # typed input: the wrong version reads from the keyboard
     _py("input_is_text", "Asking for a year of birth", """
 born = input()

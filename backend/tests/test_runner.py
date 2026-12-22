@@ -1,4 +1,3 @@
-import pytest
 from app.runner.local_runner import LocalSubprocessRunner
 
 

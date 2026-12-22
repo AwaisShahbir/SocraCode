@@ -1,237 +1,150 @@
 """
-SocraCode Model Training & Evaluation Pipeline (Step 3).
-Trains a PyTorch neural network and a scikit-learn baseline from scratch
-on our synthetic dataset. Compares metrics and saves weights to backend/app/ml/.
+Trains and measures the mistake classifier: from an error (or a wrong result) to one of the 8 categories.
+
+A small PyTorch network, trained from scratch, next to a random forest on the same numbers.
+Measured with 5-fold cross-validation BY PROGRAM: a program used for testing, and every damaged
+version of it, is never seen during training. Run train_ranker.py first.
 """
 
-import os
-import sys
 import json
+import os
+import random
+import sys
+
+import joblib
+import numpy as np
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader, TensorDataset
-import numpy as np
-import joblib
 
-# Ensure backend is on sys.path
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROJECT_ROOT = os.path.dirname(BASE_DIR)
-BACKEND_DIR = os.path.join(PROJECT_ROOT, "backend")
-if BACKEND_DIR not in sys.path:
-    sys.path.insert(0, BACKEND_DIR)
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
+BACKEND_DIR = os.path.join(os.path.dirname(BASE_DIR), "backend")
+sys.path[:0] = [BACKEND_DIR, os.path.dirname(os.path.abspath(__file__))]
 
-try:
-    from app.categories import BugCategory
-    from app.ml.features import CodeFeatureExtractor
-    from app.ml.model import BugClassifierNN
-    from app.ml.baseline import (
-        CATEGORY_INDEX_MAP,
-        ScikitLearnBaseline,
-        evaluate_model_performance,
-    )
-except ImportError:
-    from backend.app.categories import BugCategory  # type: ignore
-    from backend.app.ml.features import CodeFeatureExtractor  # type: ignore
-    from backend.app.ml.model import BugClassifierNN  # type: ignore
-    from backend.app.ml.baseline import (  # type: ignore
-        CATEGORY_INDEX_MAP,
-        ScikitLearnBaseline,
-        evaluate_model_performance,
-    )
-from ml.scripts.generate_bugs import BugInjector
+from app.categories import BugCategory  # noqa: E402
+from app.diagnosis.ranking import RepairRanker  # noqa: E402
+from app.ml.baseline import CATEGORY_INDEX_MAP, ScikitLearnBaseline, evaluate_model_performance  # noqa: E402
+from app.ml.features import CodeFeatureExtractor  # noqa: E402
+from app.ml.model import BugClassifierNN  # noqa: E402
+from error_data import error_examples, wrong_result_examples  # noqa: E402
+from train_ranker import PROGRAMS, build_groups, plain_layers, train_network as train_ranker_network  # noqa: E402
+
+SEED = 11
+DATA_PATH = os.path.join(BASE_DIR, "data", "generated", "training_errors.json")
+METRICS_PATH = os.path.join(BASE_DIR, "data", "generated", "model_metrics.json")
+HELDOUT_PATH = os.path.join(BASE_DIR, "data", "heldout", "heldout_cases.json")
+MODEL_DIR = os.path.join(BACKEND_DIR, "app", "ml")
 
 
-def build_synthetic_dataset(num_samples: int = 2400):
-    """Generates synthetic dataset across all 8 categories."""
-    raw_dir = os.path.join(BASE_DIR, "data", "raw")
-    seed_codes = []
-    if os.path.exists(raw_dir):
-        for fname in os.listdir(raw_dir):
-            ext = os.path.splitext(fname)[1].lower()
-            lang = "python" if ext == ".py" else ("java" if ext == ".java" else ("cpp" if ext == ".cpp" else None))
-            if lang:
-                with open(os.path.join(raw_dir, fname), "r", encoding="utf-8") as f:
-                    seed_codes.append((f.read(), lang))
-
-    if not seed_codes:
-        seed_codes = [
-            ("def sum_items(items):\n    s = 0\n    for x in items:\n        s += x\n    return s\n", "python")
-        ]
-
-    injector = BugInjector(seed=42)
-    dataset = []
-
-    # Inject multiple passes to reach target volume
-    categories_list = list(BugCategory)
-    per_category = max(num_samples // len(categories_list), 100)
-
-    for cat in categories_list:
-        for i in range(per_category):
-            base_code, lang = seed_codes[i % len(seed_codes)]
-            mutated = injector.mutate_program(base_code, language=lang, target_category=cat.value)
-            dataset.append({
-                "code": mutated["mutated_code"],
-                "error_type": mutated["error_type"],
-                "message": mutated["message"],
-                "category": mutated["bug_category"],
-            })
-
-    return dataset
+def train_classifier(x: np.ndarray, y: np.ndarray, epochs: int = 40) -> BugClassifierNN:
+    torch.manual_seed(SEED)
+    net = BugClassifierNN(input_dim=x.shape[1], num_classes=len(BugCategory))
+    # Rare categories count as much as common ones
+    counts = np.bincount(y, minlength=len(BugCategory))
+    weights = torch.tensor(np.sqrt(counts.mean() / np.maximum(counts, 1)), dtype=torch.float32)
+    loss_of = nn.CrossEntropyLoss(weight=weights, label_smoothing=0.05)
+    optimizer = torch.optim.Adam(net.parameters(), lr=0.003, weight_decay=1e-3)
+    inputs, labels = torch.tensor(x), torch.tensor(y)
+    net.train()
+    for _ in range(epochs):
+        order = torch.randperm(len(y))
+        for start in range(0, len(y) - 1, 32):
+            batch = order[start : start + 32]
+            if len(batch) < 2:
+                continue
+            optimizer.zero_grad()
+            loss_of(net(inputs[batch]), labels[batch]).backward()
+            optimizer.step()
+    return net.eval()
 
 
-def evaluate_heldout_set(extractor, nn_model, baseline):
-    heldout_path = os.path.join(BASE_DIR, "data", "heldout", "heldout_cases.json")
-    if not os.path.exists(heldout_path):
-        return None
-    with open(heldout_path, "r", encoding="utf-8") as f:
-        cases = json.load(f)
-    if not cases:
-        return None
-
-    codes = [c["code"] for c in cases]
-    error_types = [c["error_type"] for c in cases]
-    messages = [c["message"] for c in cases]
-    y_true = np.array([CATEGORY_INDEX_MAP[BugCategory(c["category"])] for c in cases], dtype=np.int64)
-    X_held = extractor.extract_batch(codes, error_types, messages)
-
-    nn_model.eval()
+def classify(net: BugClassifierNN, x: np.ndarray) -> tuple:
     with torch.no_grad():
-        logits = nn_model(torch.tensor(X_held, dtype=torch.float32))
-        y_pred_nn = torch.argmax(logits, dim=-1).numpy()
-    y_pred_base = baseline.predict(X_held)
+        chances = torch.softmax(net(torch.tensor(x)), dim=-1).numpy()
+    return chances.argmax(axis=1), chances.max(axis=1)
 
-    return {
-        "sample_count": len(cases),
-        "pytorch_nn": evaluate_model_performance(y_true, y_pred_nn, model_name="PyTorch NN (Held-Out)"),
-        "baseline_rf": evaluate_model_performance(y_true, y_pred_base, model_name="Baseline RF (Held-Out)"),
+
+def columns(examples: list) -> tuple:
+    # The type and message of the error, and nothing that would give the answer away
+    return [e["code"] for e in examples], [e["error_type"] for e in examples], [e["message"] for e in examples]
+
+
+def main() -> None:
+    torch.set_num_threads(4)
+    rng = random.Random(SEED)
+    groups = [build_groups(language, p, rng) for language, p in PROGRAMS]
+    if "--reuse-errors" in sys.argv and os.path.exists(DATA_PATH):  # running every damaged program takes a few minutes
+        with open(DATA_PATH, encoding="utf-8") as fh:
+            errors = [e for e in json.load(fh) if e["error_type"] != "WrongOutput"]
+    else:
+        errors = error_examples(PROGRAMS, SEED)
+    examples = errors + wrong_result_examples(PROGRAMS, [[(g[2], g[3]) for g in rows] for rows in groups])
+    with open(DATA_PATH, "w", encoding="utf-8") as fh:
+        json.dump(examples, fh, indent=1)
+    y = np.array([CATEGORY_INDEX_MAP[BugCategory(e["category"])] for e in examples], dtype=np.int64)
+    owner = np.array([e["program"] for e in examples])
+    is_error = np.array([e["error_type"] != "WrongOutput" for e in examples])
+    print(f"{len(PROGRAMS)} programs, {int(is_error.sum())} errors, {int((~is_error).sum())} wrong results")
+
+    order = list(range(len(PROGRAMS)))
+    rng.shuffle(order)
+    folds = [order[i::5] for i in range(5)]
+
+    # What the ranker suspects is also a feature. For each program it comes from a ranker that never saw that program.
+    rankers = {}
+    for fold in folds:
+        ranker = RepairRanker("")
+        ranker.layers = plain_layers(train_ranker_network([g for i in order if i not in fold for g in groups[i]]))
+        rankers.update(dict.fromkeys(fold, ranker))
+
+    # Only the words of the message depend on the training programs; everything else is worked out once.
+    plain = CodeFeatureExtractor()
+    fixed = np.vstack([plain.extract_single(e["code"], e["error_type"], e["message"], rankers[e["program"]]) for e in examples])
+    fixed = fixed[:, : -plain.max_token_features]
+
+    def matrix(extractor: CodeFeatureExtractor) -> np.ndarray:
+        return np.hstack([fixed, extractor.words([e["message"] for e in examples])]).astype(np.float32)
+
+    predicted, sure, forest = np.zeros_like(y), np.zeros(len(y)), np.zeros_like(y)
+    for fold in folds:
+        test = np.isin(owner, fold)
+        extractor = CodeFeatureExtractor().fit([e["message"] for e, t in zip(examples, test) if not t])
+        x = matrix(extractor)
+        predicted[test], sure[test] = classify(train_classifier(x[~test], y[~test]), x[test])
+        forest[test] = ScikitLearnBaseline().fit(x[~test], y[~test]).predict(x[test])
+
+    share = lambda right, where: round(float(right[where].mean()), 4)
+    languages = np.array([e["language"] for e in examples])
+    report = {
+        "method": "5-fold cross-validation grouped by program; test programs are never used for training",
+        "programs": len(PROGRAMS), "examples": len(examples),
+        "pytorch_nn": evaluate_model_performance(y, predicted, "PyTorch network"),
+        "baseline_rf": evaluate_model_performance(y, forest, "Random forest"),
+        "accuracy_on_errors": share(predicted == y, is_error),
+        "accuracy_on_wrong_results": share(predicted == y, ~is_error),
+        "most_common_category_only": round(float(np.bincount(y).max() / len(y)), 4),
+        "accuracy_by_language": {name: share(predicted == y, languages == name) for name in ("python", "java", "cpp")},
+        "when_confident": {"share_of_cases": round(float((sure >= 0.65).mean()), 4), "accuracy": share(predicted == y, sure >= 0.65)},
     }
 
+    # Final model: all programs
+    extractor = CodeFeatureExtractor().fit([e["message"] for e in examples])
+    final = train_classifier(matrix(extractor), y)
+    with open(HELDOUT_PATH, encoding="utf-8") as fh:
+        cases = json.load(fh)
+    for case in cases:
+        if case["error_type"] == "WrongOutput":
+            case["message"] = ""  # these messages describe the mistake itself; no real program prints them
+    truth = np.array([CATEGORY_INDEX_MAP[BugCategory(c["category"])] for c in cases])
+    guess, _ = classify(final, extractor.extract_batch(*columns(cases)))
+    report["heldout"] = {"sample_count": len(cases), "pytorch_nn": evaluate_model_performance(truth, guess, "PyTorch network (held-out)")}
 
-def train_and_evaluate():
-    print("=" * 60)
-    print("SocraCode Step 3: Training Custom Classifier from Scratch")
-    print("=" * 60)
-
-    # 1. Dataset Generation
-    print("Synthesizing labelled training dataset...")
-    data = build_synthetic_dataset(num_samples=2400)
-    print(f"Generated {len(data)} total samples.")
-
-    codes = [d["code"] for d in data]
-    error_types = [d["error_type"] for d in data]
-    messages = [d["message"] for d in data]
-    labels = [
-        CATEGORY_INDEX_MAP.get(BugCategory(d["category"]), 0)
-        for d in data
-    ]
-
-    # 2. Feature Extraction
-    print("Fitting feature extractor (AST + tokens)...")
-    extractor = CodeFeatureExtractor(max_token_features=80)
-    extractor.fit([f"{c} {et} {m}" for c, et, m in zip(codes, error_types, messages)])
-    X = extractor.extract_batch(codes, error_types, messages)
-    y = np.array(labels, dtype=np.int64)
-
-    # 80/20 train/test split
-    indices = np.random.RandomState(42).permutation(len(X))
-    split = int(0.8 * len(X))
-    train_idx, test_idx = indices[:split], indices[split:]
-
-    X_train, X_test = X[train_idx], X[test_idx]
-    y_train, y_test = y[train_idx], y[test_idx]
-
-    # 3. Train PyTorch Model
-    print("Training PyTorch Neural Network from scratch...")
-    input_dim = X_train.shape[1]
-    num_classes = len(BugCategory)
-    nn_model = BugClassifierNN(input_dim=input_dim, num_classes=num_classes)
-
-    train_dataset = TensorDataset(
-        torch.tensor(X_train, dtype=torch.float32),
-        torch.tensor(y_train, dtype=torch.long),
-    )
-    train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
-
-    optimizer = torch.optim.Adam(nn_model.parameters(), lr=0.005)
-    criterion = nn.CrossEntropyLoss()
-
-    nn_model.train()
-    for epoch in range(1, 16):
-        total_loss = 0.0
-        for batch_x, batch_y in train_loader:
-            optimizer.zero_grad()
-            outputs = nn_model(batch_x)
-            loss = criterion(outputs, batch_y)
-            loss.backward()
-            optimizer.step()
-            total_loss += loss.item()
-
-    # PyTorch evaluation
-    nn_model.eval()
-    with torch.no_grad():
-        test_logits = nn_model(torch.tensor(X_test, dtype=torch.float32))
-        y_pred_nn = torch.argmax(test_logits, dim=-1).numpy()
-
-    nn_metrics = evaluate_model_performance(y_test, y_pred_nn, model_name="PyTorch NN (From Scratch)")
-
-    # 4. Train Scikit-Learn Baseline
-    print("Training Scikit-Learn Random Forest Baseline...")
-    baseline = ScikitLearnBaseline(n_estimators=100)
-    baseline.fit(X_train, y_train)
-    y_pred_baseline = baseline.predict(X_test)
-    baseline_metrics = evaluate_model_performance(y_test, y_pred_baseline, model_name="Scikit-Learn Baseline")
-
-    # 5. Print Comparison Report
-    print("\n" + "=" * 60)
-    print("CLASSIFIER EVALUATION COMPARISON REPORT")
-    print("=" * 60)
-    print(f"{'Metric':<20} | {'PyTorch NN':<16} | {'Baseline (RF)':<16}")
-    print("-" * 60)
-    nn_acc = float(nn_metrics["accuracy"]) * 100
-    base_acc = float(baseline_metrics["accuracy"]) * 100
-    nn_prec = float(nn_metrics["macro_precision"]) * 100
-    base_prec = float(baseline_metrics["macro_precision"]) * 100
-    nn_rec = float(nn_metrics["macro_recall"]) * 100
-    base_rec = float(baseline_metrics["macro_recall"]) * 100
-    nn_f1 = float(nn_metrics["macro_f1"]) * 100
-    base_f1 = float(baseline_metrics["macro_f1"]) * 100
-
-    print(f"{'Accuracy':<20} | {nn_acc:.2f}%{'':<9} | {base_acc:.2f}%")
-    print(f"{'Macro Precision':<20} | {nn_prec:.2f}%{'':<9} | {base_prec:.2f}%")
-    print(f"{'Macro Recall':<20} | {nn_rec:.2f}%{'':<9} | {base_rec:.2f}%")
-    print(f"{'Macro F1-Score':<20} | {nn_f1:.2f}%{'':<9} | {base_f1:.2f}%")
-    print("=" * 60)
-
-    # 6. Held-out evaluation & Artifact export
-    heldout_metrics = evaluate_heldout_set(extractor, nn_model, baseline)
-    if heldout_metrics:
-        print(
-            f"Held-out ({heldout_metrics['sample_count']} cases) -> "
-            f"PyTorch NN Acc: {float(heldout_metrics['pytorch_nn']['accuracy']) * 100:.2f}% | "
-            f"Baseline RF Acc: {float(heldout_metrics['baseline_rf']['accuracy']) * 100:.2f}%"
-        )
-
-    out_dir = os.path.join(BACKEND_DIR, "app", "ml")
-    os.makedirs(out_dir, exist_ok=True)
-    model_path = os.path.join(out_dir, "model.pt")
-    vectorizer_path = os.path.join(out_dir, "vectorizer.joblib")
-    metrics_path = os.path.join(BASE_DIR, "data", "generated", "model_metrics.json")
-
-    torch.save(nn_model.state_dict(), model_path)
-    joblib.dump(extractor, vectorizer_path)
-    report_payload = {"pytorch_nn": nn_metrics, "baseline_rf": baseline_metrics}
-    if heldout_metrics:
-        report_payload["heldout"] = heldout_metrics
-    with open(metrics_path, "w", encoding="utf-8") as f:
-        json.dump(report_payload, f, indent=2)
-
-    print(f"\nArtifacts saved successfully:")
-    print(f"  PyTorch weights: {model_path}")
-    print(f"  Feature extractor: {vectorizer_path}")
-    print(f"  Metrics report: {metrics_path}")
+    torch.save(final.state_dict(), os.path.join(MODEL_DIR, "model.pt"))
+    joblib.dump(extractor, os.path.join(MODEL_DIR, "vectorizer.joblib"))
+    with open(METRICS_PATH, "w", encoding="utf-8") as fh:
+        json.dump(report, fh, indent=2)
+    print(json.dumps({k: ({m: v[m] for m in ("accuracy", "macro_f1")} if "accuracy" in v and "macro_f1" in v else v) if isinstance(v, dict) else v for k, v in report.items() if k != "heldout"}, indent=2))
+    print("held-out", report["heldout"]["pytorch_nn"]["accuracy"])
 
 
 if __name__ == "__main__":
-    train_and_evaluate()
+    main()

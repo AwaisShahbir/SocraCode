@@ -6,7 +6,7 @@ from app.categories import BugCategory
 from app.hints.context_analyzer import analyze_code_context, format_code_aware_addon
 from app.hints.templates import get_template
 from app.db.repository import AssignmentRepository, AttemptRepository
-from app.diagnosis import MISTAKES, diagnose, make_failure, repair
+from app.diagnosis import MISTAKES, OPEN_ENDED, diagnose, make_failure, repair
 from app.diagnosis.writer import reveals_fix, write_example, write_level, write_no_solution, write_solution
 from app.parser import parse_error
 from app.retrieval.tfidf_matcher import retrieve_worked_example
@@ -114,7 +114,7 @@ class LevelGate:
         # The exact mistake in the student's own code. None means there is no clear evidence,
         # and the general templates below are used instead.
         diagnosis = diagnose(make_failure(attempt))
-        if diagnosis:
+        if diagnosis and diagnosis.mistake not in OPEN_ENDED:
             category = MISTAKES[diagnosis.mistake].category
         error_text = attempt.get("error_text", "")
         parsed = parse_error(language, attempt["code"], error_text)
@@ -136,7 +136,7 @@ class LevelGate:
 
         template_id = f"{language}_{category.value}_lvl{target_level}"
 
-        specific = write_level(target_level, diagnosis, language) if diagnosis and target_level <= 3 else None
+        specific = write_level(target_level, diagnosis, language, category) if diagnosis and target_level <= 3 else None
         if specific and diagnosis and reveals_fix(specific, diagnosis, attempt["code"], language):
             specific = None  # leak check: never show a level 1-3 hint that contains the correction
         own_example = write_example(diagnosis, attempt["code"], language) if diagnosis and target_level == 4 else None

@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AArrowDown, AArrowUp, BookOpen, Check, CircleAlert, CircleCheck, Copy, Download, FolderOpen, LoaderCircle, Play, RotateCcw } from 'lucide-react';
+import { AArrowDown, AArrowUp, BookOpen, Check, CircleAlert, CircleCheck, Code2, Copy, Download, FileCode2, FolderOpen, LoaderCircle, Play, RotateCcw } from 'lucide-react';
+import { LANGUAGE_IDS, LANGUAGES } from './lib/languages';
 import { useLadderWidth } from './lib/ladderWidth';
 import { useTheme } from './lib/theme';
 import { useCopy } from './lib/useCopy';
 import { detectLanguageMismatch } from './lib/languageDetect';
-import { describeEnvironmentProblem, sameOutput } from './lib/runChecks';
+import { describeEnvironmentProblem, inputQuestions, needsMoreInput, sameOutput } from './lib/runChecks';
 import { Dialog } from './components/Dialog';
 import { PanelDivider } from './components/PanelDivider';
 import { Header, type AppView } from './components/Header';
@@ -26,17 +27,13 @@ import {
   logoutUser,
   requestNextHint,
   resolveAttempt,
+  saveFile,
   sendHintFeedback,
   SESSION_ENDED_EVENT,
   updateAttemptCode,
+  type FailedRun,
 } from './lib/api';
 import type { Assignment, Attempt, RunResult, SupportedLanguage, UnlockedHint, User } from './types/runner';
-
-const LANGUAGES: Record<SupportedLanguage, { label: string; fileName: string; extension: string }> = {
-  python: { label: 'Python', fileName: 'main.py', extension: 'py' },
-  java: { label: 'Java', fileName: 'Solution.java', extension: 'java' },
-  cpp: { label: 'C++', fileName: 'main.cpp', extension: 'cpp' },
-};
 
 interface Status {
   text: string;
@@ -53,7 +50,7 @@ interface EditorContent {
 
 /** A run that went wrong, kept so it can be analysed (also later, once the student signs in). */
 interface FailedProgram {
-  request: Parameters<typeof createAttempt>[0];
+  request: FailedRun;
   key: string;
 }
 
@@ -227,12 +224,7 @@ export const App: React.FC = () => {
   };
 
   const handleSaveFile = () => {
-    const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = shownFile;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveFile(new Blob([code], { type: 'text/plain' }), shownFile);
     setStatus({ text: `Saved a copy as ${shownFile}.`, kind: 'info' });
   };
 
@@ -313,15 +305,27 @@ export const App: React.FC = () => {
       const result = await executeRun({ language: runLanguage, code, stdin: stdinText || null });
       setRunResult(result);
 
-      const environmentProblem = describeEnvironmentProblem(result, stdinText);
+      const environmentProblem = describeEnvironmentProblem(result);
       if (environmentProblem) {
         setFailedProgram(null);
         setStatus({ text: environmentProblem, kind: 'error' });
         return null;
       }
 
+      if (needsMoreInput(result)) {
+        const given = stdinText.trim() ? stdinText.trim().split('\n').length : 0;
+        setFailedProgram(null);
+        setStatus({
+          text: given
+            ? `Your code is fine so far, but it asks for more answers than the ${given} you typed. Add the rest in the Input tab, one per line.`
+            : 'No mistake here: your program asks for input. Type one answer per line in the Input tab, then run again.',
+          kind: 'info',
+        });
+        return null;
+      }
+
       const ranCleanly = result.exit_code === 0 && !result.timed_out;
-      const wantsCheck = runLanguage === 'python' && Boolean(expectedText.trim());
+      const wantsCheck = Boolean(expectedText.trim());
       const wrongOutput = ranCleanly && wantsCheck && !sameOutput(result.stdout, expectedText);
       if (ranCleanly && !wrongOutput) {
         setFailedProgram(null);
@@ -471,7 +475,13 @@ export const App: React.FC = () => {
 
       {activeView === 'instructor' && (
         <main id="main-content">
-          <InstructorDashboard user={user} onOpenAuth={openAuth} />
+          {user?.role === 'instructor' ? (
+            <InstructorDashboard />
+          ) : (
+            !isCheckingUser && (
+              <SignInGate title="Instructor dashboard" text="Sign in with an instructor account to manage your classes." onOpenAuth={openAuth} />
+            )
+          )}
         </main>
       )}
 
@@ -480,6 +490,7 @@ export const App: React.FC = () => {
         <h1 className="visually-hidden">Practice</h1>
         <div className="workspace" style={{ '--ladder-width': `${ladder.width}%` } as React.CSSProperties}>
           <section className="workspace-editor" aria-label="Code">
+            <div className="editor-card">
             {activeAssignment && (
               <div className="brief">
                 <div className="brief-head">
@@ -501,12 +512,12 @@ export const App: React.FC = () => {
                   disabled={Boolean(activeAssignment)}
                   onChange={(e) => handleLanguageChange(e.target.value as SupportedLanguage)}
                 >
-                  {Object.entries(LANGUAGES).map(([id, item]) => (
-                    <option key={id} value={id}>{item.label}</option>
+                  {LANGUAGE_IDS.map((id) => (
+                    <option key={id} value={id}>{LANGUAGES[id].label}</option>
                   ))}
                 </select>
               </label>
-              <span className="file-name">{shownFile}</span>
+              <span className="file-name" data-language={language}><FileCode2 size={16} aria-hidden="true" /> {shownFile}</span>
               <div className="toolbar-end">
                 <button type="button" className="btn btn-quiet btn-small" title="Examples" onClick={showExamples}>
                   <BookOpen size={16} /> <span className="tool-label">Examples</span>
@@ -553,6 +564,16 @@ export const App: React.FC = () => {
                     <AArrowUp size={18} />
                   </button>
                 </div>
+                <button
+                  id="run-code-button"
+                  type="button"
+                  className="btn btn-primary btn-run"
+                  onClick={() => void handleRun()}
+                  disabled={isRunning}
+                  title="Ctrl + Enter"
+                >
+                  <Play size={16} fill="currentColor" /> {isRunning ? 'Running' : 'Run'}
+                </button>
               </div>
             </div>
 
@@ -566,25 +587,27 @@ export const App: React.FC = () => {
                 highlight={highlight}
                 fontSize={fontSize}
               />
-            </div>
-
-            <div className="action-bar">
-              <button
-                id="run-code-button"
-                type="button"
-                className="btn btn-primary btn-large"
-                onClick={() => void handleRun()}
-                disabled={isRunning}
-                title="Ctrl + Enter"
-              >
-                <Play size={16} fill="currentColor" /> {isRunning ? 'Running' : 'Run'}
-              </button>
-              <div className="status" data-kind={status.kind} role="status">
-                {status.kind === 'busy' && <LoaderCircle size={16} className="spin" />}
-                {status.kind === 'success' && <CircleCheck size={16} />}
-                {status.kind === 'error' && <CircleAlert size={16} />}
-                <span>{status.text}</span>
-                {undo && <button type="button" className="link-btn" onClick={handleUndo}>Undo</button>}
+              {!code && (
+                <div className="editor-empty">
+                  <Code2 size={28} aria-hidden="true" />
+                  <strong>Write or paste your code here</strong>
+                  <p>Or start with a program that has a mistake to find.</p>
+                  <div className="row">
+                    <button type="button" className="btn btn-small" onClick={showExamples}><BookOpen size={16} /> Choose an example</button>
+                    <button type="button" className="btn btn-small" onClick={() => fileInputRef.current?.click()}><FolderOpen size={16} /> Open a file</button>
+                  </div>
+                </div>
+              )}
+              </div>
+              <div className="status-bar">
+                <div className="status" data-kind={status.kind} role="status">
+                  {status.kind === 'busy' && <LoaderCircle size={14} className="spin" />}
+                  {status.kind === 'success' && <CircleCheck size={14} />}
+                  {status.kind === 'error' && <CircleAlert size={14} />}
+                  <span>{status.text}</span>
+                  {undo && <button type="button" className="link-btn" onClick={handleUndo}>Undo</button>}
+                </div>
+                <span className="status-tip"><kbd>Ctrl</kbd> <kbd>Enter</kbd> to run</span>
               </div>
             </div>
             <OutputConsole
@@ -593,7 +616,8 @@ export const App: React.FC = () => {
               isRunning={isRunning}
               stdinValue={stdinText}
               onStdinChange={setStdinText}
-              expectedValue={language === 'python' ? expectedText : undefined}
+              questions={language === 'python' ? inputQuestions(code) : []}
+              expectedValue={expectedText}
               onExpectedChange={setExpectedText}
             />
           </section>

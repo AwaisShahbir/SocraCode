@@ -9,6 +9,7 @@ from typing import Optional, Tuple
 
 from app.config import settings
 from app.runner.base import CodeRunner, RunResult
+from app.text import unix_lines
 
 
 class LocalSubprocessRunner(CodeRunner):
@@ -85,8 +86,8 @@ class LocalSubprocessRunner(CodeRunner):
 
         with tempfile.TemporaryDirectory(prefix="socra_run_py_") as tmpdir:
             script_path = os.path.join(tmpdir, "solution.py")
-            with open(script_path, "w", encoding="utf-8") as f:
-                f.write(code)
+            with open(script_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(unix_lines(code))
 
             cmd = [sys.executable, "-I", "-u", script_path]
             return self._execute_process(cmd, tmpdir, stdin, timeout, start_time)
@@ -118,8 +119,8 @@ class LocalSubprocessRunner(CodeRunner):
 
         with tempfile.TemporaryDirectory(prefix="socra_run_java_") as tmpdir:
             src_path = os.path.join(tmpdir, f"{class_name}.java")
-            with open(src_path, "w", encoding="utf-8") as f:
-                f.write(code)
+            with open(src_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(unix_lines(code))
 
             # Step 1: Compile with javac
             compile_cmd = [javac, f"{class_name}.java"]
@@ -180,8 +181,8 @@ class LocalSubprocessRunner(CodeRunner):
         with tempfile.TemporaryDirectory(prefix="socra_run_cpp_") as tmpdir:
             src_path = os.path.join(tmpdir, "solution.cpp")
             exe_path = os.path.join(tmpdir, "solution.exe" if sys.platform == "win32" else "solution")
-            with open(src_path, "w", encoding="utf-8") as f:
-                f.write(code)
+            with open(src_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(unix_lines(code))
 
             # Step 1: Compile with g++
             compile_cmd = [compiler, "-O2", "-std=c++17", "-Wall", "solution.cpp", "-o", exe_path]

@@ -1,4 +1,3 @@
-import pytest
 from app.categories import BugCategory
 from app.parser.python_parser import PythonErrorParser
 from app.rules.python_rules import PythonRuleEngine

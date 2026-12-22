@@ -1,33 +1,47 @@
 {
   "network": {
-    "top1": 0.499,
-    "top3": 0.728,
-    "top5": 0.823
+    "top1": 0.515,
+    "top3": 0.718,
+    "top5": 0.794
   },
   "logistic_regression": {
-    "top1": 0.441,
-    "top3": 0.693,
-    "top5": 0.798
+    "top1": 0.364,
+    "top3": 0.569,
+    "top5": 0.697
   },
   "random_order": {
-    "top1": 0.081,
-    "top3": 0.221,
-    "top5": 0.353
+    "top1": 0.072,
+    "top3": 0.2,
+    "top5": 0.344
   },
   "network_by_mistake_top3": {
-    "boundary_comparison": 0.759,
-    "flipped_comparison": 0.81,
+    "boundary_comparison": 0.865,
+    "changes_while_looping": 0.0,
+    "flipped_comparison": 0.72,
     "flipped_logic": 1.0,
-    "overwrites_total": 0.857,
-    "range_limits": 0.75,
+    "input_is_text": 1.0,
+    "integer_division": 1.0,
+    "missing_return": 0.969,
+    "off_by_one": 1.0,
+    "old_value_lost": 1.0,
+    "overwrites_total": 0.885,
+    "range_limits": 0.841,
+    "repeat_loop": 0.0,
     "reset_in_loop": 1.0,
+    "result_ignored": 0.5,
     "return_in_loop": 1.0,
-    "wrong_arithmetic": 0.517,
-    "wrong_start_value": 0.826,
-    "wrong_variable": 0.691
+    "slice_limits": 0.375,
+    "swapped_numbers": 0.75,
+    "wrong_arithmetic": 0.6,
+    "wrong_function": 0.4,
+    "wrong_indent": 0.486,
+    "wrong_order": 0.45,
+    "wrong_start_value": 0.952,
+    "wrong_value": 0.806,
+    "wrong_variable": 0.63
   },
   "method": "5-fold cross-validation grouped by program; test programs are never used for training",
-  "programs": 60,
-  "broken_versions": 552,
-  "average_number_of_possible_edits": 18.4
+  "programs": 122,
+  "broken_versions": 1224,
+  "average_number_of_possible_edits": 19.7
 }

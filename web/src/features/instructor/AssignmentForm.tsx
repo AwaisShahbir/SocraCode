@@ -1,0 +1,92 @@
+import React, { useState } from 'react';
+import { createAssignment } from '../../lib/api';
+import { LANGUAGE_IDS, LANGUAGES } from '../../lib/languages';
+import type { Assignment, SupportedLanguage } from '../../types/runner';
+
+interface AssignmentFormProps {
+  classId: string;
+  onSaved: (assignment: Assignment) => void;
+  onCancel: () => void;
+}
+
+const HINT_LIMITS = ['Guiding question', 'Concept', 'Location', 'Similar example', 'Full solution'];
+
+const EMPTY = {
+  title: '',
+  language: 'python' as SupportedLanguage,
+  description: '',
+  starter_code: 'def solve(n):\n    # Write your solution\n    pass\n',
+  reference_solution: '',
+  constraints: '',
+  max_level_allowed: 4,
+};
+
+export const AssignmentForm: React.FC<AssignmentFormProps> = ({ classId, onSaved, onCancel }) => {
+  const [form, setForm] = useState(EMPTY);
+  const [error, setError] = useState<string | null>(null);
+
+  const set =
+    (name: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      setForm((prev) => ({ ...prev, [name]: name === 'max_level_allowed' ? Number(e.target.value) : e.target.value }));
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.title.trim() || !form.description.trim()) {
+      setError('Enter a title and a description.');
+      return;
+    }
+    const { data, error: refused } = await createAssignment({
+      ...form,
+      class_id: classId,
+      title: form.title.trim(),
+      description: form.description.trim(),
+      constraints: form.constraints.trim(),
+      reference_solution: form.reference_solution.trim() ? form.reference_solution : undefined,
+    });
+    if (data) onSaved(data);
+    else setError(refused ?? 'Could not save assignment.');
+  };
+
+  return (
+    <form className="form-grid" onSubmit={handleSubmit}>
+      <label className="field">
+        Title
+        <input value={form.title} onChange={set('title')} />
+      </label>
+      <label className="field">
+        Language
+        <select value={form.language} onChange={set('language')}>
+          {LANGUAGE_IDS.map((id) => <option key={id} value={id}>{LANGUAGES[id].label}</option>)}
+        </select>
+      </label>
+      <label className="field">
+        Hints available up to
+        <select value={form.max_level_allowed} onChange={set('max_level_allowed')}>
+          {HINT_LIMITS.map((name, index) => <option key={name} value={index + 1}>Level {index + 1}: {name}</option>)}
+        </select>
+      </label>
+      <label className="field">
+        Rules (optional)
+        <input value={form.constraints} onChange={set('constraints')} />
+      </label>
+      <label className="field form-wide">
+        Description
+        <textarea rows={2} value={form.description} onChange={set('description')} />
+      </label>
+      <label className="field">
+        Starter code
+        <textarea rows={6} className="code-input" value={form.starter_code} onChange={set('starter_code')} />
+      </label>
+      <label className="field">
+        Your solution (optional)
+        <textarea rows={6} className="code-input" value={form.reference_solution} onChange={set('reference_solution')} />
+        <span className="field-note">Kept on the server.{form.max_level_allowed === 5 ? ' Students can see it at level 5.' : ' Students cannot see it below level 5.'}</span>
+      </label>
+      {error && <p className="alert form-wide" role="alert">{error}</p>}
+      <div className="row form-wide">
+        <button type="submit" className="btn btn-primary">Save assignment</button>
+        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+};

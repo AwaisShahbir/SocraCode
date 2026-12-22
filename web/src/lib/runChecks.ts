@@ -12,10 +12,10 @@ export function sameOutput(actual: string, expected: string): boolean {
 }
 
 /**
- * Some failures are not mistakes in the student's code: a missing compiler, a stopped server,
- * or a program that waits for input nobody gave it. Explain those instead of giving hints.
+ * Some failures are not mistakes in the student's code: a missing compiler or a stopped server.
+ * Explain those instead of giving hints.
  */
-export function describeEnvironmentProblem(result: RunResult, stdin: string): string | null {
+export function describeEnvironmentProblem(result: RunResult): string | null {
   const { stderr } = result;
   if (/^(Internal runner error|Docker execution failed|Docker CLI was not found)/.test(stderr)) {
     return 'The program could not be started on this computer. See the Errors tab.';
@@ -26,8 +26,15 @@ export function describeEnvironmentProblem(result: RunResult, stdin: string): st
   if (/not found on host system/.test(stderr)) {
     return 'The compiler for this language is not installed on the server.';
   }
-  if (!stdin && /EOFError|java\.util\.NoSuchElementException/.test(stderr)) {
-    return 'Your program is waiting for input. Open the Input tab, type the input, then run again.';
-  }
   return null;
+}
+
+/** True when the program asked for an answer that was not typed in the Input tab. That is not a mistake in the code. */
+export function needsMoreInput(result: RunResult | null): boolean {
+  return Boolean(result && result.exit_code !== 0 && /EOFError|java\.util\.NoSuchElementException/.test(result.stderr));
+}
+
+/** The questions a Python program asks, in the order they are written. */
+export function inputQuestions(code: string): string[] {
+  return [...code.matchAll(/\binput\(\s*(["'])(.*?)\1\s*\)/g)].map((m) => m[2].replace(/\\n/g, ' ').replace(/[:?\s]+$/, '').trim()).filter(Boolean);
 }

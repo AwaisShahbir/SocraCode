@@ -1,5 +1,4 @@
 import re
-from typing import Optional
 from app.parser.python_parser import ParsedError
 from app.parser.treesitter_helper import find_syntax_error
 

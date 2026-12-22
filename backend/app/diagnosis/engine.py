@@ -7,10 +7,13 @@ repair()    -> a complete corrected program that was really run (or compiled) be
 
 import re
 import time
+from dataclasses import replace
 from functools import lru_cache
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 
 from app.diagnosis import candidates, tracing
+from app.diagnosis.c_family_candidates import list_c_family_candidates
+from app.diagnosis.labels import apply_labels, find_label_mismatches
 from app.diagnosis.c_family_detector import detect_c_family
 from app.diagnosis.models import Diagnosis, Failure, Repair
 from app.diagnosis.python_detector import detect_python
@@ -19,6 +22,7 @@ from app.diagnosis.repairs import propose
 from app.parser import parse_error
 from app.runner import get_runner
 from app.rules.fixer import RuleBasedFixer
+from app.text import unix_lines
 
 MAX_REPAIR_STEPS = 6
 MAX_REPAIR_SECONDS = 8.0
@@ -43,7 +47,7 @@ def make_failure(attempt: dict) -> Failure:
     """Build a Failure from a stored attempt."""
     return Failure(
         language=attempt.get("language", "python"),
-        code=attempt["code"],
+        code=unix_lines(attempt["code"]),  # programs saved before line endings were made equal
         error_text=attempt.get("error_text", ""),
         timed_out="timed out" in attempt.get("error_text", "").lower(),
         stdin=attempt.get("stdin"),
@@ -54,28 +58,54 @@ def make_failure(attempt: dict) -> Failure:
 
 # ---------------------------------------------------------------- wrong output
 
+SAMPLE_INPUT = "1\n" * 20  # answers for trying out a program that asks questions
+MAX_TRIED = {"python": 240, "java": 60, "cpp": 16}  # how many versions of a program may be run
+
+
+def _ranked(language: str, code: str) -> List[Tuple[float, candidates.Candidate]]:
+    """Every small edit of this program with the probability our trained model gives it, best first."""
+    edits = candidates.list_candidates(code) if language == "python" else list_c_family_candidates(code, language)
+    return ranker.rank(code, edits)
+
+
+def _pairs(ranked: List[Tuple[float, candidates.Candidate]]) -> List[candidates.Candidate]:
+    """Two edits together, for programs with two mistakes. Only the most likely ones are combined."""
+    both = []
+    for chance, first in ranked[:30]:
+        for other, second in _ranked("python", first.code)[:14]:
+            both.append((chance * other, replace(second, first=first)))
+    both.sort(key=lambda p: -p[0])
+    return [edit for _, edit in both]
+
+
 @lru_cache(maxsize=128)
-def _matching_edits(code: str, expected: str, stdin: Optional[str]) -> tuple:
+def _matching_edits(language: str, code: str, expected: str, stdin: Optional[str]) -> tuple:
     """Edits, best first, whose program prints exactly what the student expects."""
-    ranked = ranker.rank(code, candidates.list_candidates(code))
-    edits = [edit for _, edit in ranked]
-    hits = tracing.matching_programs([e.code for e in edits], expected, stdin) if edits else []
-    return tuple(edits[i] for i in hits)
+    ranked = _ranked(language, code)
+    edits = [edit for _, edit in ranked][: MAX_TRIED[language]]
+    if not edits:
+        return ()
+    find = {"java": tracing.matching_java, "cpp": tracing.matching_cpp}.get(language, tracing.matching_programs)
+    hits = find([e.code for e in edits], expected, stdin)
+    if not hits and language == "python":
+        edits = _pairs(ranked)
+        hits = tracing.matching_programs([e.code for e in edits], expected, stdin) if edits else []
+    # Comparing texts with == is a mistake whatever the program prints, so that explanation comes first.
+    return tuple(sorted((edits[i] for i in hits), key=lambda e: e.mistake != "compare_text"))
 
 
 def _diagnose_output(f: Failure) -> Optional[Diagnosis]:
     actual = f.error_text.split("\n", 1)[1] if "\n" in f.error_text else ""
     facts = {"actual": _short(actual), "expected": _short(f.expected_output or "")}
-    if f.language != "python":
-        return Diagnosis("wrong_output", 1, facts, confidence=0.7)
     if f.may_run:
-        hits = _matching_edits(f.code, f.expected_output or "", f.stdin)
+        hits = _matching_edits(f.language, f.code, f.expected_output or "", f.stdin)
         if hits:
-            return Diagnosis(hits[0].mistake, hits[0].line, facts, confidence=0.95)
-    ranked = ranker.rank(f.code, candidates.list_candidates(f.code))
+            found = hits[0].first or hits[0]
+            return Diagnosis(found.mistake, found.line, {**facts, **found.facts}, confidence=0.85 if hits[0].first else 0.95)
+    ranked = _ranked(f.language, f.code)
     if not f.may_run and ranked and ranker.is_loaded and ranked[0][0] >= 0.65:
-        return Diagnosis(ranked[0][1].mistake, ranked[0][1].line, facts, confidence=round(ranked[0][0], 2))
-    # No single edit explains the result, so only state what is known.
+        return Diagnosis(ranked[0][1].mistake, ranked[0][1].line, {**facts, **ranked[0][1].facts}, confidence=round(ranked[0][0], 2))
+    # No small edit explains the result, so only state what is known.
     return Diagnosis("wrong_output", ranked[0][1].line if ranked else 1, facts, confidence=0.7)
 
 
@@ -88,11 +118,18 @@ def _diagnose(language: str, code: str, error_text: str, timed_out: bool, stdin:
         return _diagnose_output(f)
     err = parse_error(language, code, error_text, timed_out=timed_out)
     if language != "python":
-        return detect_c_family(f, err)
+        return detect_c_family(f, err) or _open_ended(err)
     trace: Any = {}
     if may_run and err.error_type not in ("SyntaxError", "IndentationError", "TabError", ""):
         trace = tracing.trace_loops(code, stdin) if err.error_type == "TimeoutError" else tracing.trace_crash(code, stdin)
-    return detect_python(f, err, trace)
+    return detect_python(f, err, trace) or _open_ended(err)
+
+
+def _open_ended(err: Any) -> Optional[Diagnosis]:
+    """An error outside the catalogue: report what the language said and claim nothing more."""
+    if not err.has_error or " " not in err.message.strip() or _tool_missing(err.message):
+        return None
+    return Diagnosis("other_error", max(1, err.line_number), {"error": err.error_type, "message": err.message[:200]}, confidence=0.6)
 
 
 def diagnose(f: Failure) -> Optional[Diagnosis]:
@@ -119,8 +156,27 @@ def _static_check(f: Failure, code: str) -> str:
     return "compiled" if _fixer._verify_c_family(code, f.language) else "none"
 
 
+def _wants_input(error: str) -> bool:
+    return bool(re.search(r"EOFError|NoSuchElementException", error))
+
+
 def repair(f: Failure) -> Repair:
-    """Correct the program step by step until it runs without an error."""
+    """Correct the program until it runs without an error, then compare its calculations with its own labels."""
+    result = _repair_errors(f)
+    mismatches = find_label_mismatches(result.code) if result.code else []
+    if mismatches and result.checked != "output":
+        code = apply_labels(result.code, mismatches)
+        if result.checked == "ran":
+            run = _run(replace(f, stdin=(f.stdin or "") + SAMPLE_INPUT) if result.needs_input else f, code)
+            if run.exit_code != 0 or run.timed_out:
+                return result
+            result.output = run.stdout
+        result.code = code
+        result.noticed = [f"Line {m.line}: '{m.before}' -> '{m.after}', because your label says '{m.label}'" for m in mismatches]
+    return result
+
+
+def _repair_errors(f: Failure) -> Repair:
     result = Repair()
     if f.error_text.startswith(WRONG_OUTPUT) and f.expected_output is not None:
         return _repair_output(f)
@@ -142,6 +198,18 @@ def repair(f: Failure) -> Repair:
             else:
                 checked = "ran"
                 outcome_ok, stderr, timed_out, output = run.exit_code == 0 and not run.timed_out, run.stderr or "Execution failed", run.timed_out, run.stdout
+        if not outcome_ok and _wants_input(stderr) and not _wants_input(f.error_text):
+            # Not a mistake: the program asks questions that have no answer yet. Try it with sample answers.
+            result.needs_input = True
+            result.questions = re.findall(r"input\(\s*[\"']([^\"']+?)[:?\s]*[\"']\s*\)", edit.code)[:6]
+            sample = _run(replace(f, stdin=(f.stdin or "") + SAMPLE_INPUT), edit.code)
+            result.code, result.checked, result.output = edit.code, "ran" if sample.exit_code == 0 and not sample.timed_out else "input", sample.stdout
+            result.summaries.append(edit.summary)
+            result.mistakes.append(diagnosis)
+            if edit.assumption:
+                result.assumptions.append(edit.assumption)
+            result.remaining_error = None
+            return result
         if not outcome_ok and not stderr:
             break
         following = Failure(f.language, edit.code, stderr, timed_out, f.stdin, None, f.may_run)
@@ -169,17 +237,24 @@ def repair(f: Failure) -> Repair:
 
 def _repair_output(f: Failure) -> Repair:
     diagnosis = diagnose(f)
-    if f.language != "python" or not f.may_run or diagnosis is None:
+    if not f.may_run or diagnosis is None:
         return Repair()
-    hits: List[candidates.Candidate] = list(_matching_edits(f.code, f.expected_output or "", f.stdin))
+    hits: List[candidates.Candidate] = list(_matching_edits(f.language, f.code, f.expected_output or "", f.stdin))
     if not hits:
         return Repair()
     best = hits[0]
-    if best.mistake == "reset_in_loop":
-        summary = f"Moved '{best.before}' from line {best.line} to just before the loop"
-    elif best.mistake == "return_in_loop":
-        summary = f"Line {best.line}: '{best.before}' now stands after the loop instead of inside it"
-    else:
-        summary = f"Line {best.line}: '{best.before}' -> '{best.after}'"
-    notes = [f"{len(hits) - 1} other small change(s) would print the same result. This is the one our model rates most likely."] if len(hits) > 1 else []
-    return Repair(best.code, [summary], [diagnosis], notes, "output", f.expected_output or "")
+    steps = [best.first, best] if best.first else [best]
+    summaries = []
+    for step in steps:
+        if step.summary:
+            summaries.append(step.summary)
+        elif step.mistake == "reset_in_loop":
+            summaries.append(f"Moved '{step.before}' from line {step.line} to just before the loop")
+        else:
+            summaries.append(f"Line {step.line}: '{step.before}' -> '{step.after}'")
+    mistakes = [Diagnosis(step.mistake, step.line, {**diagnosis.facts, **step.facts}) for step in steps]
+    notes = ["Two changes were needed to reach your expected output. Test the program with other values too."] if best.first else []
+    others = sum(1 for h in hits[1:] if not h.first)
+    if others and not best.first:
+        notes.append(f"{others} other small change(s) would print the same result. This is the one our model rates most likely.")
+    return Repair(best.code, summaries, mistakes, notes, "output", f.expected_output or "")

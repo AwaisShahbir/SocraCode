@@ -15,6 +15,13 @@ import type {
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 const TOKEN_KEY = 'socracode_token';
+const NO_SERVER = 'The server did not respond. Check that the backend is running.';
+
+/** Fired when the server says the saved session is no longer valid. */
+export const SESSION_ENDED_EVENT = 'socracode:session-ended';
+
+/** Either the data, or a message that can be shown to the user. */
+type Result<T> = { data?: T; error?: string };
 
 export function getStoredToken(): string | null {
   try {
@@ -26,40 +33,32 @@ export function getStoredToken(): string | null {
 
 export function setStoredToken(token: string | null): void {
   try {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
-    }
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
   } catch {
-    // ignore storage errors
+    // Private browsing: the session lasts until the page closes.
   }
 }
 
-const SAFE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+// --- Requests ---
 
-function safePathSegment(value: string, label: string): string {
-  const trimmed = value.trim();
-  if (!SAFE_ID_PATTERN.test(trimmed)) {
-    throw new Error(`Invalid ${label}`);
-  }
-  return encodeURIComponent(trimmed);
+/** An ID as part of an address. Anything that could change the address is refused. */
+function idSegment(value: string): string {
+  const id = value.trim();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error('Invalid ID');
+  return id;
 }
 
-function buildApiUrl(path: string, queryParams?: Record<string, string>): string {
-  const base = new URL(API_BASE_URL);
-  const resolved = new URL(path, base);
-  if (resolved.origin !== base.origin) {
-    throw new Error('Blocked cross-origin API request');
-  }
-  for (const [name, value] of Object.entries(queryParams ?? {})) {
-    resolved.searchParams.set(name, value);
-  }
-  return resolved.toString();
+/** Send a request to our own server, with the session. A body makes it a POST. */
+async function send(path: string, body?: object, method = body ? 'POST' : 'GET'): Promise<Response> {
+  const token = getStoredToken();
+  return fetch(new URL(path, API_BASE_URL), {
+    method,
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: body && JSON.stringify(body),
+  });
 }
-
-/** Fired when the server says the saved session is no longer valid. */
-export const SESSION_ENDED_EVENT = 'socracode:session-ended';
 
 /** Forget an ended session, so the interface can ask the student to sign in again. */
 function noticeEndedSession(response: Response): void {
@@ -69,53 +68,52 @@ function noticeEndedSession(response: Response): void {
   }
 }
 
-function authHeaders(extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...extra,
-  };
-  const token = getStoredToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+/** Run a request that needs a session. Returns null when it fails for any reason. */
+async function authed<T>(request: () => Promise<Response>, read: (response: Response) => Promise<T>): Promise<T | null> {
+  try {
+    const response = await request();
+    noticeEndedSession(response);
+    return response.ok ? await read(response) : null;
+  } catch {
+    return null;
   }
-  return headers;
 }
+
+const asJson = <T>(response: Response): Promise<T> => response.json();
+const asDone = async (): Promise<true> => true;
+
+/** Send a form. Returns the server's own message when it refuses. */
+async function submit<T>(path: string, body: object, refused: string): Promise<Result<T>> {
+  try {
+    const response = await send(path, body);
+    const answer = await response.json().catch(() => ({}));
+    if (response.ok) return { data: answer as T };
+    return { error: typeof answer.detail === 'string' ? answer.detail : refused };
+  } catch {
+    return { error: NO_SERVER };
+  }
+}
+
+// --- Running code ---
 
 export async function executeRun(request: RunRequest): Promise<RunResult> {
+  const failed = (stderr: string): RunResult => ({ stdout: '', stderr, exit_code: -1, duration_ms: 0, timed_out: false });
   try {
-    const response = await fetch(`${API_BASE_URL}/runs`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: authHeaders(),
-      body: JSON.stringify(request),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      const detail = errorData.detail || `Server returned error (${response.status})`;
-      return {
-        stdout: '',
-        stderr: `Server Error: ${detail}`,
-        exit_code: -1,
-        duration_ms: 0,
-        timed_out: false,
-      };
-    }
-
-    return await response.json();
+    const response = await send('/runs', request);
+    if (response.ok) return await response.json();
+    const answer = await response.json().catch(() => ({}));
+    return failed(`Server Error: ${answer.detail || `Server returned error (${response.status})`}`);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown network failure';
-    return {
-      stdout: '',
-      stderr: `The backend server did not respond at ${API_BASE_URL}. Ensure the FastAPI server is running with 'uvicorn app.main:app --port 8000'. (${message})`,
-      exit_code: -1,
-      duration_ms: 0,
-      timed_out: false,
-    };
+    return failed(
+      `The backend server did not respond at ${API_BASE_URL}. Ensure the FastAPI server is running with 'uvicorn app.main:app --port 8000'. (${message})`
+    );
   }
 }
 
-export async function createAttempt(params: {
+// --- Attempts and hints ---
+
+export interface FailedRun {
   language: string;
   source: string;
   code: string;
@@ -124,261 +122,76 @@ export async function createAttempt(params: {
   assignment_id?: string | null;
   stdin?: string | null;
   expected_output?: string | null;
-}): Promise<Attempt | null> {
-  return sendProgram('/attempts', params);
 }
+
+export const createAttempt = (run: FailedRun) => authed<Attempt>(() => send('/attempts', run), asJson);
 
 /**
  * The student edited the program and it still fails. The backend keeps the hint level when the
  * mistake is the same, and starts a new attempt when it is a different one.
  */
-export async function updateAttemptCode(
-  attemptId: string,
-  params: Parameters<typeof createAttempt>[0]
-): Promise<Attempt | null> {
-  try {
-    return await sendProgram(`/attempts/${safePathSegment(attemptId, 'attemptId')}/code`, params);
-  } catch {
-    return null;
-  }
+export const updateAttemptCode = (attemptId: string, run: FailedRun) =>
+  authed<Attempt>(async () => send(`/attempts/${idSegment(attemptId)}/code`, run), asJson);
+
+export const requestNextHint = (attemptId: string) =>
+  authed<UnlockedHint>(async () => send(`/attempts/${idSegment(attemptId)}/hint`, undefined, 'POST'), asJson);
+
+export const resolveAttempt = async (attemptId: string, reflection?: string): Promise<boolean> =>
+  Boolean(await authed(async () => send(`/attempts/${idSegment(attemptId)}/resolve`, { reflection: reflection || null }), asDone));
+
+export const sendHintFeedback = async (hintId: string, helpful: boolean): Promise<boolean> =>
+  Boolean(await authed(async () => send(`/hints/${idSegment(hintId)}/feedback`, { helpful }), asDone));
+
+// --- Accounts ---
+
+async function startSession(path: string, form: object, refused: string): Promise<Result<AuthResponse>> {
+  const result = await submit<AuthResponse>(path, form, refused);
+  if (result.data) setStoredToken(result.data.access_token);
+  return result;
 }
 
-async function sendProgram(
-  path: string,
-  params: Parameters<typeof createAttempt>[0]
-): Promise<Attempt | null> {
-  try {
-    const response = await fetch(buildApiUrl(path), {
-      method: 'POST',
-      credentials: 'include',
-      headers: authHeaders(),
-      body: JSON.stringify(params),
-    });
+export const registerUser = (form: { name: string; email: string; password: string; role: UserRole; join_code?: string }) =>
+  startSession('/auth/register', form, 'Could not create account.');
 
-    if (!response.ok) {
-      noticeEndedSession(response);
-      return null;
-    }
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-export async function requestNextHint(attemptId: string): Promise<UnlockedHint | null> {
-  try {
-    const safeAttemptId = safePathSegment(attemptId, 'attemptId');
-    const response = await fetch(buildApiUrl(`/attempts/${safeAttemptId}/hint`), {
-      method: 'POST',
-      credentials: 'include',
-      headers: authHeaders(),
-    });
-
-    if (!response.ok) {
-      noticeEndedSession(response);
-      return null;
-    }
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-export async function resolveAttempt(attemptId: string, reflection?: string): Promise<boolean> {
-  try {
-    const safeAttemptId = safePathSegment(attemptId, 'attemptId');
-    const response = await fetch(buildApiUrl(`/attempts/${safeAttemptId}/resolve`), {
-      method: 'POST',
-      credentials: 'include',
-      headers: authHeaders(),
-      body: JSON.stringify({ reflection: reflection || null }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
-export async function sendHintFeedback(hintId: string, helpful: boolean): Promise<boolean> {
-  try {
-    const safeHintId = safePathSegment(hintId, 'hintId');
-    const response = await fetch(buildApiUrl(`/hints/${safeHintId}/feedback`), {
-      method: 'POST',
-      credentials: 'include',
-      headers: authHeaders(),
-      body: JSON.stringify({ helpful }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
-// --- Auth ---
-
-export async function registerUser(params: {
-  name: string;
-  email: string;
-  password: string;
-  role: UserRole;
-  join_code?: string;
-}): Promise<{ data?: AuthResponse; error?: string }> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/auth/register`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      return { error: body.detail || 'Could not create account.' };
-    }
-    const data = body as AuthResponse;
-    setStoredToken(data.access_token);
-    return { data };
-  } catch {
-    return { error: 'The server did not respond. Check that the backend is running.' };
-  }
-}
-
-export async function loginUser(params: {
-  email: string;
-  password: string;
-}): Promise<{ data?: AuthResponse; error?: string }> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      return { error: body.detail || 'Invalid email or password.' };
-    }
-    const data = body as AuthResponse;
-    setStoredToken(data.access_token);
-    return { data };
-  } catch {
-    return { error: 'The server did not respond. Check that the backend is running.' };
-  }
-}
+export const loginUser = (form: { email: string; password: string }) =>
+  startSession('/auth/login', form, 'Invalid email or password.');
 
 export async function logoutUser(): Promise<void> {
   try {
-    await fetch(`${API_BASE_URL}/auth/logout`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: authHeaders(),
-    });
+    await send('/auth/logout', undefined, 'POST');
   } finally {
     setStoredToken(null);
   }
 }
 
 export async function fetchCurrentUser(): Promise<User | null> {
-  const token = getStoredToken();
-  if (!token) return null;
+  if (!getStoredToken()) return null;
   try {
-    const response = await fetch(`${API_BASE_URL}/me`, {
-      credentials: 'include',
-      headers: authHeaders(),
-    });
-    if (!response.ok) {
-      if (response.status === 401) setStoredToken(null);
-      return null;
-    }
-    return await response.json();
+    const response = await send('/me');
+    if (response.ok) return await response.json();
+    // Opening the page with an old session is normal, so this does not report an ended session.
+    if (response.status === 401) setStoredToken(null);
+    return null;
   } catch {
     return null;
   }
 }
 
-// --- Student Progress ---
+export const fetchMyProgress = () => authed<ProgressDashboard>(() => send('/me/progress'), asJson);
 
-export async function fetchMyProgress(): Promise<ProgressDashboard | null> {
-  try {
-    const response = await fetch(buildApiUrl('/me/progress'), {
-      credentials: 'include',
-      headers: authHeaders(),
-    });
-    noticeEndedSession(response);
-    if (!response.ok) return null;
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
+// --- Classes and assignments ---
 
-// --- Classes & Assignments ---
+export const fetchClasses = async () => (await authed<ClassSummary[]>(() => send('/classes'), asJson)) ?? [];
 
-export async function fetchClasses(): Promise<ClassSummary[]> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/classes`, {
-      credentials: 'include',
-      headers: authHeaders(),
-    });
-    if (!response.ok) return [];
-    return await response.json();
-  } catch {
-    return [];
-  }
-}
+export const createClass = (name: string) => submit<ClassSummary>('/classes', { name }, 'Could not create class.');
 
-export async function createClass(name: string): Promise<{ data?: ClassSummary; error?: string }> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/classes`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: authHeaders(),
-      body: JSON.stringify({ name }),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      return { error: body.detail || 'Could not create class.' };
-    }
-    return { data: body as ClassSummary };
-  } catch {
-    return { error: 'Network error while creating class.' };
-  }
-}
+export const joinClass = (joinCode: string) =>
+  submit<ClassSummary>('/classes/join', { join_code: joinCode }, 'Could not join class.');
 
-export async function joinClass(joinCode: string): Promise<{ data?: ClassSummary; error?: string }> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/classes/join`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: authHeaders(),
-      body: JSON.stringify({ join_code: joinCode }),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      return { error: body.detail || 'Could not join class.' };
-    }
-    return { data: body as ClassSummary };
-  } catch {
-    return { error: 'Network error while joining class.' };
-  }
-}
+export const fetchAssignments = async (classId?: string) =>
+  (await authed<Assignment[]>(async () => send(`/assignments${classId ? `?class_id=${idSegment(classId)}` : ''}`), asJson)) ?? [];
 
-export async function fetchAssignments(classId?: string): Promise<Assignment[]> {
-  try {
-    const url = classId
-      ? buildApiUrl('/assignments', { class_id: safePathSegment(classId, 'classId') })
-      : buildApiUrl('/assignments');
-    const response = await fetch(url, {
-      credentials: 'include',
-      headers: authHeaders(),
-    });
-    if (!response.ok) return [];
-    return await response.json();
-  } catch {
-    return [];
-  }
-}
-
-export async function createAssignment(params: {
+export const createAssignment = (form: {
   class_id: string;
   title: string;
   language: string;
@@ -387,76 +200,30 @@ export async function createAssignment(params: {
   reference_solution?: string;
   constraints: string;
   max_level_allowed: number;
-}): Promise<{ data?: Assignment; error?: string }> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/assignments`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: authHeaders(),
-      body: JSON.stringify(params),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      return { error: body.detail || 'Could not save assignment.' };
-    }
-    return { data: body as Assignment };
-  } catch {
-    return { error: 'Network error while saving assignment.' };
-  }
-}
+}) => submit<Assignment>('/assignments', form, 'Could not save assignment.');
 
-export async function fetchClassDashboard(classId: string): Promise<ClassDashboard | null> {
-  try {
-    const safeClassId = safePathSegment(classId, 'classId');
-    const response = await fetch(buildApiUrl(`/classes/${safeClassId}/dashboard`), {
-      credentials: 'include',
-      headers: authHeaders(),
-    });
-    if (!response.ok) return null;
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
+export const fetchClassDashboard = (classId: string) =>
+  authed<ClassDashboard>(async () => send(`/classes/${idSegment(classId)}/dashboard`), asJson);
 
-export async function fetchClassAttemptDetail(
-  classId: string,
-  attemptId: string
-): Promise<ClassAttemptDetail | null> {
-  try {
-    const safeClassId = safePathSegment(classId, 'classId');
-    const safeAttemptId = safePathSegment(attemptId, 'attemptId');
-    const response = await fetch(buildApiUrl(`/classes/${safeClassId}/attempts/${safeAttemptId}`), {
-      credentials: 'include',
-      headers: authHeaders(),
-    });
-    if (!response.ok) return null;
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
+export const fetchClassAttemptDetail = (classId: string, attemptId: string) =>
+  authed<ClassAttemptDetail>(async () => send(`/classes/${idSegment(classId)}/attempts/${idSegment(attemptId)}`), asJson);
 
 export async function downloadClassCsv(classId: string, className: string): Promise<boolean> {
-  try {
-    const safeClassId = safePathSegment(classId, 'classId');
-    const response = await fetch(buildApiUrl(`/classes/${safeClassId}/export`), {
-      credentials: 'include',
-      headers: authHeaders(),
-    });
-    if (!response.ok) return false;
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const safeName = className.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    link.download = `socracode-${safeName || classId}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    return true;
-  } catch {
-    return false;
-  }
+  const file = await authed(
+    async () => send(`/classes/${idSegment(classId)}/export`),
+    (response) => response.blob()
+  );
+  if (!file) return false;
+  saveFile(file, `socracode-${className.toLowerCase().replace(/[^a-z0-9]+/g, '-') || classId}.csv`);
+  return true;
+}
+
+/** Let the browser download something as a file. */
+export function saveFile(content: Blob, fileName: string): void {
+  const url = URL.createObjectURL(content);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
 }

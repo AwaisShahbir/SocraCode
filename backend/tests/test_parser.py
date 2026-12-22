@@ -1,4 +1,3 @@
-import pytest
 from app.parser.python_parser import PythonErrorParser
 
 

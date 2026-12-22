@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowUp, ChevronRight } from 'lucide-react';
+import { Logo } from '../../components/Logo';
+import { LANGUAGE_IDS, LANGUAGES } from '../../lib/languages';
 import type { SupportedLanguage } from '../../types/runner';
 import { EXAMPLES, type PracticeExample } from './examples';
 
@@ -9,12 +11,6 @@ interface PracticeGuideProps {
   onOpenExample: (example: PracticeExample) => void;
   onOpenTour: () => void;
 }
-
-const LANGUAGE_NAMES: [SupportedLanguage, string][] = [
-  ['python', 'Python'],
-  ['java', 'Java'],
-  ['cpp', 'C++'],
-];
 
 const QUESTIONS = [
   {
@@ -27,7 +23,7 @@ const QUESTIONS = [
   },
   {
     question: 'My program runs but prints the wrong result. Can I get a hint?',
-    answer: 'Yes, for Python. Open the Input tab, fill in the expected output and run the program again.',
+    answer: 'Yes. Open the Input tab, fill in the expected output and run the program again.',
   },
   {
     question: 'How does my program read what a user types?',
@@ -59,9 +55,9 @@ export const PracticeGuide: React.FC<PracticeGuideProps> = ({ language, onOpenEx
             <p>Each program has one mistake. Open it, run it and find out what is wrong.</p>
           </div>
           <div className="segmented" role="group" aria-label="Language of the examples">
-            {LANGUAGE_NAMES.map(([id, name]) => (
+            {LANGUAGE_IDS.map((id) => (
               <button key={id} type="button" aria-pressed={shown === id} onClick={() => setChosen({ editor: language, shown: id })}>
-                {name}
+                {LANGUAGES[id].label}
               </button>
             ))}
           </div>
@@ -72,7 +68,7 @@ export const PracticeGuide: React.FC<PracticeGuideProps> = ({ language, onOpenEx
               <h3>{example.title}</h3>
               <p>{example.goal}</p>
               <div className="example-foot">
-                <span className="step-note">{example.level} · {example.topic}</span>
+                <span className="step-note"><span className="chip" data-tone={example.level.toLowerCase()}>{example.level}</span> {example.topic}</span>
                 <button type="button" className="btn btn-small" aria-label={`Open example: ${example.title}`} onClick={() => onOpenExample(example)}>
                   Open
                 </button>
@@ -108,7 +104,7 @@ export const PracticeGuide: React.FC<PracticeGuideProps> = ({ language, onOpenEx
       </div>
 
       <footer className="app-footer">
-        <span>SocraCode: learn to fix your own bugs</span>
+        <Logo size={24} />
         <div className="row">
           <button type="button" className="btn btn-quiet btn-small" onClick={onOpenTour}>Take the tour</button>
           <button type="button" className="btn btn-quiet btn-small" onClick={() => window.scrollTo({ top: 0 })}>

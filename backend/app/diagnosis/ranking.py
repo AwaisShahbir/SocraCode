@@ -18,9 +18,12 @@ WEIGHTS_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 KINDS = [
     "flipped_comparison", "boundary_comparison", "wrong_arithmetic", "flipped_logic", "overwrites_total",
     "reset_in_loop", "return_in_loop", "range_limits", "wrong_start_value", "wrong_variable",
+    "wrong_order", "swapped_numbers", "slice_limits", "off_by_one", "old_value_lost", "wrong_indent", "repeat_loop", "wrong_value",
+    "wrong_function", "result_ignored", "input_is_text", "missing_return", "changes_while_looping", "integer_division", "compare_text",
 ]
 HASH_SIZE = 96
 _TOKENS = re.compile(r"[A-Za-z_]\w*|\d+|[^\w\s]+")
+_SIGNATURE = re.compile(r"^\s*(?:(?:public|private|static)\s+)*[\w:<>\[\]]+\s+(?!if\b|for\b|while\b)(\w+)\s*\([^;=]*\)\s*\{")
 _KEEP = {"for", "while", "if", "elif", "in", "range", "len", "return", "and", "or", "not", "print", "append", "sum", "max", "min"}
 # Words in names that carry meaning for beginners' programs
 _HINTS = {
@@ -56,6 +59,10 @@ def features(code: str, edit: Candidate) -> List[float]:
     for above in reversed(lines[: edit.line]):
         if above.startswith("def "):
             purpose = next((w for w in (_word(t) for t in _TOKENS.findall(above.split("(")[0][4:])) if w != "ID"), "NONE")
+            break
+        signature = _SIGNATURE.match(above)
+        if signature and signature.group(1) != "main":
+            purpose = next((w for w in [_word(signature.group(1))] if w != "ID"), "NONE")
             break
     old, new = [_word(t) for t in _TOKENS.findall(edit.before)], [_word(t) for t in _TOKENS.findall(edit.after)]
     bag = [0.0] * HASH_SIZE

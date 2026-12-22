@@ -171,4 +171,20 @@ describe('HintLadderPanel', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onGetNextHint).not.toHaveBeenCalled();
   });
+
+  it('shows the code parts of a hint as code', () => {
+    render(
+      <HintLadderPanel
+        {...signedIn}
+        unlockedHints={[makeHint(1, 'Nudge', 'What is `i` in the last round?')]}
+        currentLevel={1}
+        maxLevelAllowed={5}
+        hasActiveAttempt={true}
+        isLoadingHint={false}
+        onGetNextHint={vi.fn()}
+        onFeedback={vi.fn()}
+      />
+    );
+    expect(screen.getByText('i').tagName).toBe('CODE');
+  });
 });

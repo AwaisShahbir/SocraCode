@@ -3,7 +3,9 @@
 import ast
 import builtins
 import difflib
+import importlib
 import re
+import sys
 from typing import Any, Dict, List, Optional, Set
 
 from app.diagnosis.models import Diagnosis, Failure
@@ -18,6 +20,12 @@ METHOD_WORDS = {
     ("str", "uppercase"): "upper", ("str", "lowercase"): "lower", ("str", "trim"): "strip",
     ("set", "append"): "add", ("set", "push"): "add",
 }
+REMOVERS = {"pop", "remove"}
+
+
+def module_names(module: str) -> List[str]:
+    """Public names of a well-known standard library."""
+    return [n for n in dir(importlib.import_module(module)) if not n.startswith("_")] if module in MODULES else []
 
 
 def items(count: Optional[int]) -> Optional[str]:
@@ -81,6 +89,30 @@ class ProgramView:
             elif isinstance(n, ast.alias):
                 names.add((n.asname or n.name).split(".")[0])
         return names
+
+
+def class_of(view: "ProgramView", func: Optional[ast.AST]) -> Optional[ast.ClassDef]:
+    owner = view.parent.get(func) if func else None
+    return owner if isinstance(owner, ast.ClassDef) else None
+
+
+def class_attributes(cls: ast.ClassDef) -> Set[str]:
+    """Methods of a class and everything stored on `self`."""
+    names = {n.name for n in cls.body if isinstance(n, ast.FunctionDef)}
+    return names | {
+        n.attr for n in ast.walk(cls)
+        if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and isinstance(n.value, ast.Name) and n.value.id == "self"
+    }
+
+
+def removes_from(view: "ProgramView", loop: ast.AST, coll: str) -> Optional[int]:
+    """Line inside the loop that removes items from `coll`."""
+    for n in ast.walk(loop):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in REMOVERS and text(n.func.value) == coll:
+            return n.lineno
+        if isinstance(n, ast.Delete) and any(isinstance(t, ast.Subscript) and text(t.value) == coll for t in n.targets):
+            return n.lineno
+    return None
 
 
 def returns_value(func: ast.FunctionDef) -> bool:
@@ -218,6 +250,10 @@ def _detect_index(view: ProgramView, line: int, trace: Dict[str, Any]) -> Diagno
         loop = _loop_limit(view, sub, node.id)
         if loop:
             facts.update(loop, var=node.id)
+            owner = next((n for n in view.enclosing(sub, ast.For) if n.lineno == loop["loop_line"]), None)
+            removed = removes_from(view, owner, base) if owner else None
+            if removed:
+                return Diagnosis("changes_while_looping", removed, facts)
             return Diagnosis("loop_past_end", line, facts)
     return Diagnosis("index_other", line, facts)
 
@@ -248,13 +284,23 @@ def _detect_type(view: ProgramView, line: int, message: str, trace: Dict[str, An
     if "NoneType" in message:
         return _none_origin(view, line, trace)
 
-    args = re.search(r"(\w+)\(\) (missing|takes) (.+)", message)
+    args = re.search(r"(?:(\w+)\.)?(\w+)\(\) (missing|takes) (.+)", message)
     if args:
-        func = view.functions().get(args.group(1))
-        call = next((c for c in view.on_line(line, ast.Call) if text(c.func).split(".")[-1] == args.group(1)), None)
-        facts: Dict[str, Any] = {"func": args.group(1)}
+        cls_name, name = args.group(1), args.group(2)
+        func = next(
+            (n for n in ast.walk(view.tree) if isinstance(n, ast.FunctionDef) and n.name == name
+             and (not cls_name or getattr(class_of(view, n), "name", None) == cls_name)), None)
+        called = cls_name if name == "__init__" and cls_name else name
+        call = next((c for c in view.on_line(line, ast.Call) if text(c.func).split(".")[-1] == called), None)
+        facts: Dict[str, Any] = {"func": called}
         if func:
-            facts.update(wanted=len(func.args.args), params=", ".join(a.arg for a in func.args.args), def_line=func.lineno)
+            params = [a.arg for a in func.args.args]
+            if class_of(view, func) and not func.decorator_list:
+                if params[:1] not in (["self"], ["cls"]):
+                    return Diagnosis("missing_self", func.lineno, {"func": name, "used_line": line})
+                params = params[1:]
+            facts.update(wanted=len(params), params=", ".join(params) or "none", def_line=func.lineno)
+        facts["missing"] = re.findall(r"'(\w+)'", args.group(4)) if args.group(3) == "missing" else []
         if call:
             facts["given"] = len(call.args) + len(call.keywords)
         return Diagnosis("wrong_argument_count", line, facts)
@@ -279,6 +325,17 @@ def _detect_type(view: ProgramView, line: int, message: str, trace: Dict[str, An
             if info.get("type") not in ("int", None) or not exprs:
                 kind_found = re.search(r"not '?(\w+)'?$", message)
                 return Diagnosis("index_not_whole_number", line, {"coll": text(sub.value), "index": text(sub.slice), "type": info.get("type") or (kind_found.group(1) if kind_found else "text"), "value": info.get("value")})
+
+    if "does not support item" in message:
+        subs = view.on_line(line, ast.Subscript)
+        return Diagnosis("cannot_change", line, {"coll": text(subs[0].value) if subs else None, "type": {"str": "text", "tuple": "tuple"}.get(message.split("'")[1], message.split("'")[1])})
+    if "can only concatenate list" in message or "'list' object is not iterable" in message or "object is not iterable" in message:
+        for op in view.on_line(line, (ast.BinOp, ast.AugAssign)):
+            left, right = (op.left, op.right) if isinstance(op, ast.BinOp) else (op.target, op.value)
+            if isinstance(op.op, ast.Add) and exprs.get(text(left), {}).get("type") == "list":
+                return Diagnosis("list_plus_item", line, {"coll": text(left), "item": text(right)})
+    if "cannot unpack" in message:
+        return _detect_unpack(view, line, message, trace)
 
     # Two operands whose types do not fit together. In `a + b + c` the innermost pair is calculated first.
     operations = view.on_line(line, (ast.BinOp, ast.Compare, ast.AugAssign))
@@ -313,6 +370,61 @@ def _detect_type(view: ProgramView, line: int, message: str, trace: Dict[str, An
     return Diagnosis("type_other", line, {"message": message}, confidence=0.75)
 
 
+def _detect_unpack(view: ProgramView, line: int, message: str, trace: Dict[str, Any]) -> Diagnosis:
+    """`a, b = value` or `for a, b in values` where the number of parts differs."""
+    facts: Dict[str, Any] = {"line": line}
+    for n in ast.walk(view.tree):
+        target = n.target if isinstance(n, ast.For) else n.targets[0] if isinstance(n, ast.Assign) else None
+        if isinstance(target, ast.Tuple) and n.lineno == line:
+            source = n.iter if isinstance(n, ast.For) else n.value
+            info = trace.get("exprs", {}).get(text(source), {})
+            facts.update(names=text(target).strip("()"), wanted=len(target.elts), coll=text(source), coll_type=info.get("type"),
+                         kind="few" if "not enough" in message else "single" if "cannot unpack" in message else "many", loop=isinstance(n, ast.For))
+    return Diagnosis("unpack_count", line, facts)
+
+
+def _detect_value(view: ProgramView, line: int, message: str, trace: Dict[str, Any]) -> Optional[Diagnosis]:
+    if "invalid literal" in message or "could not convert string to float" in message:
+        return Diagnosis("bad_number_text", line, {"value": message.rsplit(": ", 1)[-1]})
+    if "values to unpack" in message:
+        return _detect_unpack(view, line, message, trace)
+    if "not in list" in message or "not in tuple" in message or "substring not found" in message:
+        for call in view.on_line(line, ast.Call):
+            if isinstance(call.func, ast.Attribute) and call.func.attr in ("remove", "index") and call.args:
+                return Diagnosis("value_not_found", line, {"coll": text(call.func.value), "item": text(call.args[0]), "method": call.func.attr})
+    return None
+
+
+def _detect_import(line: int, message: str) -> Diagnosis:
+    names = re.findall(r"'([\w.]+)'", message)
+    name = names[0] if names else ""
+    known = module_names(names[1]) if len(names) > 1 else [m for m in sys.stdlib_module_names if not m.startswith("_")]
+    close = difflib.get_close_matches(name, known, n=1, cutoff=0.55 if len(names) > 1 else 0.7)
+    return Diagnosis("unknown_module", line, {"name": name, "suggested": close[0] if close else None})
+
+
+def _not_stored(view: ProgramView, message: str) -> Optional[Diagnosis]:
+    """`name = name` in a method: the value is never put on the object."""
+    said = re.search(r"'(\w+)' object has no attribute '(\w+)'", message)
+    cls = next((n for n in ast.walk(view.tree) if isinstance(n, ast.ClassDef) and said and n.name == said.group(1)), None)
+    for node in ast.walk(cls) if cls else ():
+        if isinstance(node, ast.Assign) and view.enclosing(node, (ast.FunctionDef,)) and text(node.targets[0]) == said.group(2):
+            return Diagnosis("not_stored_on_object", node.lineno, {"name": said.group(2), "cls": cls.name})
+    return None
+
+
+def _skipped_block(view: ProgramView, name: str, line: int, func: Optional[ast.FunctionDef]) -> Optional[int]:
+    """Line of the earlier if/for/while/try that alone gives `name` its value, when the program can skip it."""
+    body = func.body if func else view.tree.body
+    owner = next((s for s in body if s.lineno <= line <= (s.end_lineno or s.lineno)), None)
+    earlier = body[: body.index(owner)] if owner else []
+    makes = lambda s: any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store) and n.id == name for n in ast.walk(s))
+    holders = [s for s in earlier if makes(s)]
+    if holders and all(isinstance(s, (ast.If, ast.For, ast.While, ast.Try)) for s in holders):
+        return holders[0].lineno
+    return None
+
+
 def _detect_name(view: ProgramView, line: int, message: str, unbound: bool) -> Diagnosis:
     found = re.search(r"'([^']+)'", message)
     name = found.group(1) if found else ""
@@ -321,6 +433,15 @@ def _detect_name(view: ProgramView, line: int, message: str, unbound: bool) -> D
     accumulates = any(
         isinstance(n.target, ast.Name) and n.target.id == name for n in ast.walk(view.tree) if isinstance(n, ast.AugAssign)
     ) or any(name in {x.id for x in ast.walk(a.value) if isinstance(x, ast.Name)} for a in view.assignments(name))
+    cls = class_of(view, func)
+    if cls and func and not unbound:
+        if name == "self" and [a.arg for a in func.args.args][:1] != ["self"]:
+            return Diagnosis("missing_self", func.lineno, {"func": func.name, "used_line": line})
+        if name in class_attributes(cls):
+            return Diagnosis("missing_self_prefix", line, facts)
+    skipped = _skipped_block(view, name, line, func)
+    if skipped:
+        return Diagnosis("not_always_assigned", line, {**facts, "branch_line": skipped})
     if unbound:
         top_level = {t.id for s in view.tree.body if isinstance(s, ast.Assign) for t in s.targets if isinstance(t, ast.Name)}
         facts.update(func=func.name if func else None, is_global=name in top_level)
@@ -351,6 +472,10 @@ def _detect_name(view: ProgramView, line: int, message: str, unbound: bool) -> D
 
 def _detect_attribute(view: ProgramView, line: int, message: str, trace: Dict[str, Any]) -> Optional[Diagnosis]:
     found = re.search(r"'(\w+)' object has no attribute '(\w+)'", message)
+    module = re.search(r"module '(\w+)' has no attribute '(\w+)'", message)
+    if module:
+        close_names = difflib.get_close_matches(module.group(2), module_names(module.group(1)), n=1, cutoff=0.55)
+        return Diagnosis("unknown_method", line, {"type": "module", "method": module.group(2), "coll": module.group(1), "suggested": close_names[0] if close_names else None})
     if not found:
         return Diagnosis("type_other", line, {"message": message}, confidence=0.75)
     kind, attr = found.groups()
@@ -359,6 +484,8 @@ def _detect_attribute(view: ProgramView, line: int, message: str, trace: Dict[st
     owner = next((text(n.value) for n in view.on_line(line, ast.Attribute) if n.attr == attr), None)
     cls = getattr(builtins, kind, None)
     known = [m for m in dir(cls) if not m.startswith("_")] if cls else []
+    own = next((n for n in ast.walk(view.tree) if isinstance(n, ast.ClassDef) and n.name == kind), None)
+    known = sorted(class_attributes(own) - {attr}) if own else known
     close = METHOD_WORDS.get((kind, attr)) or next(iter(difflib.get_close_matches(attr, known, n=1, cutoff=0.6)), None)
     return Diagnosis("unknown_method", line, {"type": kind, "method": attr, "coll": owner, "suggested": close})
 
@@ -470,7 +597,7 @@ def detect_python(f: Failure, err: ParsedError, trace: Dict[str, Any]) -> Option
     if kind in ("NameError", "UnboundLocalError"):
         return _detect_name(view, line, message, kind == "UnboundLocalError")
     if kind == "AttributeError":
-        return _detect_attribute(view, line, message, trace)
+        return _not_stored(view, message) or _detect_attribute(view, line, message, trace)
     if kind == "KeyError":
         return _detect_key(view, line, message, trace)
     if kind == "ZeroDivisionError":
@@ -478,7 +605,13 @@ def detect_python(f: Failure, err: ParsedError, trace: Dict[str, Any]) -> Option
     if kind == "RecursionError":
         func = view.function_at(line)
         return Diagnosis("endless_recursion", func.lineno if func else line, {"func": func.name if func else None})
-    if kind == "ValueError" and "invalid literal" in message:
-        bad = message.rsplit(": ", 1)[-1]
-        return Diagnosis("bad_number_text", line, {"value": bad})
+    if kind == "ValueError":
+        return _detect_value(view, line, message, trace)
+    if kind == "FileNotFoundError":
+        name = re.search(r"'([^']+)'\s*$", message)
+        return Diagnosis("missing_file", line, {"file": name.group(1) if name else None})
+    if kind in ("ModuleNotFoundError", "ImportError"):
+        return _detect_import(line, message)
+    if kind == "EOFError":
+        return Diagnosis("no_input", line)
     return None

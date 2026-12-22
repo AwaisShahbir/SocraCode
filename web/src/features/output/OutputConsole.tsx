@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { CircleAlert, Check, CircleCheck, Copy, LoaderCircle, Trash2 } from 'lucide-react';
+import { CircleAlert, Check, CircleCheck, Copy, Keyboard, LoaderCircle, SquareTerminal, Trash2 } from 'lucide-react';
+import { needsMoreInput } from '../../lib/runChecks';
 import { useCopy } from '../../lib/useCopy';
 import type { RunResult } from '../../types/runner';
 
@@ -11,7 +12,9 @@ interface OutputConsoleProps {
   onClear: () => void;
   stdinValue: string;
   onStdinChange: (value: string) => void;
-  /** Undefined hides the field (checking the output is available for Python). */
+  /** What the program asks for, shown next to the input field. */
+  questions?: string[];
+  /** Undefined hides the field. */
   expectedValue?: string;
   onExpectedChange?: (value: string) => void;
 }
@@ -22,22 +25,24 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   onClear,
   stdinValue,
   onStdinChange,
+  questions = [],
   expectedValue,
   onExpectedChange,
 }) => {
   // The student's choice of tab holds until the next run, which shows the most useful tab again.
   const [chosen, setChosen] = useState<{ forResult: RunResult | null; tab: Tab } | null>(null);
   const failed = Boolean(result && (result.exit_code !== 0 || result.timed_out));
-  const usual: Tab = failed && result?.stderr ? 'errors' : 'output';
+  const waiting = needsMoreInput(result);
+  const usual: Tab = waiting ? 'input' : failed && result?.stderr ? 'errors' : 'output';
   const tab = chosen && chosen.forResult === result ? chosen.tab : usual;
 
   const { copied, copy } = useCopy();
   const shownText = tab === 'output' ? result?.stdout : tab === 'errors' ? result?.stderr : '';
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: 'output', label: 'Output' },
-    { id: 'errors', label: 'Errors' },
-    { id: 'input', label: 'Input' },
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    { id: 'output', label: 'Output', icon: <SquareTerminal size={16} /> },
+    { id: 'errors', label: 'Errors', icon: <CircleAlert size={16} /> },
+    { id: 'input', label: 'Input', icon: <Keyboard size={16} /> },
   ];
 
   const moveTab = (e: React.KeyboardEvent) => {
@@ -63,8 +68,9 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
               tabIndex={tab === t.id ? 0 : -1}
               onClick={() => setChosen({ forResult: result, tab: t.id })}
             >
-              {t.label}
-              {t.id === 'errors' && result?.stderr && <CircleAlert size={14} role="img" aria-label="has messages" color="var(--color-danger)" />}
+              {t.icon} {t.label}
+              {t.id === 'errors' && result?.stderr && !waiting && <span className="tab-dot" role="img" aria-label="has messages" />}
+              {t.id === 'input' && (stdinValue || expectedValue) && <span className="tab-dot" data-tone="accent" role="img" aria-label="filled in" />}
             </button>
           ))}
         </div>
@@ -73,9 +79,9 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
             <span className="result"><LoaderCircle size={16} className="spin" /> Running</span>
           ) : (
             result && (
-              <span className="result" data-ok={!failed}>
-                {failed ? <CircleAlert size={16} /> : <CircleCheck size={16} />}
-                {result.timed_out ? 'Stopped: took too long' : failed ? 'Ended with an error' : `Finished in ${(result.duration_ms / 1000).toFixed(2)} s`}
+              <span className="result" data-ok={waiting ? undefined : !failed}>
+                {waiting ? <Keyboard size={16} /> : failed ? <CircleAlert size={16} /> : <CircleCheck size={16} />}
+                {waiting ? 'Waiting for input' : result.timed_out ? 'Stopped: took too long' : failed ? 'Ended with an error' : `Finished in ${(result.duration_ms / 1000).toFixed(2)} s`}
               </span>
             )
           )}
@@ -97,39 +103,43 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
           (result?.stdout ? (
             <pre className="output-text">{result.stdout}</pre>
           ) : (
-            <p className="muted">{result ? 'Your program did not print anything.' : 'Run your code to see what it prints.'}</p>
+            <p className="console-empty"><SquareTerminal size={24} aria-hidden="true" /> {result ? 'Your program did not print anything.' : 'Run your code to see what it prints.'}</p>
           ))}
         {tab === 'errors' &&
           (result?.stderr ? (
             <pre className="output-text">{result.stderr}</pre>
           ) : (
-            <p className="muted">{result ? 'No errors in the last run.' : 'Error messages from your program appear here.'}</p>
+            <p className="console-empty">{result ? <CircleCheck size={24} aria-hidden="true" /> : <CircleAlert size={24} aria-hidden="true" />} {result ? 'No errors in the last run.' : 'Error messages from your program appear here.'}</p>
           ))}
         {tab === 'input' && (
-          <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+          <div className="input-grid">
             <div className="field">
               <label htmlFor="program-stdin">Program input</label>
               <textarea
                 id="program-stdin"
                 rows={3}
+                spellCheck={false}
+                placeholder={'For example:\nSara\n16'}
                 value={stdinValue}
                 onChange={(e) => onStdinChange(e.target.value)}
                 aria-describedby="program-stdin-note"
               />
-              <span className="field-note" id="program-stdin-note">What a user would type while the program runs, one answer per line.</span>
+              <span className="field-note" id="program-stdin-note">{questions.length ? `One answer per line, in this order: ${questions.join(', ')}.` : 'What a user would type, one answer per line.'}</span>
             </div>
             {expectedValue !== undefined && onExpectedChange && (
               <div className="field">
                 <label htmlFor="expected-output">Expected output (optional)</label>
                 <textarea
                   id="expected-output"
-                  rows={2}
+                  rows={3}
+                  spellCheck={false}
+                  placeholder="For example: 80.0"
                   value={expectedValue}
                   onChange={(e) => onExpectedChange(e.target.value)}
                   aria-describedby="expected-output-note"
                 />
                 <span className="field-note" id="expected-output-note">
-                  Fill this in to get hints when your program runs but prints the wrong result.
+                  Fill this in to get hints when the result is wrong.
                 </span>
               </div>
             )}

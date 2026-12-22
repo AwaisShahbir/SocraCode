@@ -189,6 +189,8 @@ def _starting_value(d, code, lang):
 
 
 def _import(d, code, lang):
+    if lang == "java":
+        return _insert(code, 1, [f"import java.util.{d.facts['name']};"])
     return _insert(code, 1, [f"import {d.facts['name']}"])
 
 
@@ -209,6 +211,10 @@ def _move_up(d, code, lang):
     first = d.facts.get("assigned_line")
     if not first or first <= d.line:
         return None
+    if lang == "cpp":
+        head = re.match(r"^\s*([\w:<>& ]+\([^{;]*\))\s*\{?.*$", _row(code, first))
+        _, start = _enclosing_function(clean_lines(code), d.line)
+        return _insert(code, start, [head.group(1).strip() + ";"], "This line announces the function. Moving the whole function above `main` works too.") if head else None
     lines = code.splitlines()
     if _indent(lines[first - 1]) != _indent(lines[d.line - 1]):
         return None
@@ -222,18 +228,26 @@ def _method(d, code, lang):
     return _replace(code, d.line, re.sub(rf"\.{d.facts['method']}\b", f".{good}", _row(code, d.line))) if good else None
 
 
+def _swap(code: str, node: ast.AST, new: str, note: Optional[str] = None) -> Optional[Edit]:
+    """Replace one single-line expression, using its exact place in the source."""
+    if node.lineno != node.end_lineno:
+        return None
+    row = _row(code, node.lineno).encode()
+    return _replace(code, node.lineno, (row[: node.col_offset] + new.encode() + row[node.end_col_offset :]).decode(), note)
+
+
+def _source(code: str, node: ast.AST) -> str:
+    return ast.get_source_segment(code, node) or text(node)
+
+
 def _wrap_text(d, code, lang):
-    """Turn every part of a joined text that is not text yet into text."""
-    part = d.facts.get("number_part")
-    row = _row(code, d.line)
-    if not part or part not in row:
-        return None
-    pattern = rf"(?<![\w.(]){re.escape(part)}(?![\w.(\[])" if re.match(r"^\w+$", part) else re.escape(part)
-    matches = list(re.finditer(pattern, row)) or list(re.finditer(rf"\b{re.escape(part)}(?!\w)", row))
-    if not matches:
-        return None
-    m = matches[-1]
-    return _replace(code, d.line, row[: m.start()] + f"str({part})" + row[m.end() :])
+    """Turn the part of a joined text that is not text yet into text."""
+    part, view = d.facts.get("number_part"), ProgramView(code)
+    spots = [
+        n for n in view.on_line(d.line, ast.expr)
+        if text(n) == part and isinstance(view.parent.get(n), (ast.BinOp, ast.AugAssign, ast.Compare))
+    ]
+    return _swap(code, max(spots, key=lambda n: n.col_offset), f"str({_source(code, spots[-1])})") if spots else None
 
 
 def _to_number(d, code, lang):
@@ -533,9 +547,22 @@ def _reachable_end(d, code, lang):
 # ---------------------------------------------------------------- Java / C++ only
 
 def _brace(d, code, lang):
-    missing = code.count("{") - code.count("}")
-    if missing != 1:
+    """Close the block that its indentation shows to be open, or the outermost one."""
+    if code.count("{") - code.count("}") != 1:
         return None
+    lines, opened = clean_lines(code), []
+    for n, row in enumerate(lines, 1):
+        body = row.strip()
+        if opened and body and len(_indent(row)) <= opened[-1] and not body.startswith("}"):
+            pad = " " * opened[-1]
+            return _insert(code, n, [f"{pad}}}"], "The place follows from your indentation.")
+        if opened and body.startswith("}") and len(_indent(row)) < opened[-1]:
+            return _insert(code, n, [" " * opened[-1] + "}"], "The place follows from your indentation.")
+        for ch in body:
+            if ch == "{":
+                opened.append(len(_indent(row)))
+            elif ch == "}" and opened:
+                opened.pop()
     return Edit(code.rstrip() + "\n}\n", "Added the missing closing brace at the end of the file", "The block that was left open is the outermost one.")
 
 
@@ -585,6 +612,257 @@ def _loop_body(d, code, lang):
     return _replace(code, d.line, re.sub(r"\)\s*;\s*(\{?)\s*$", lambda m: ") " + m.group(1) if m.group(1) else ")", _row(code, d.line).rstrip()))
 
 
+def _value_before_block(d, code, lang):
+    """Give the name a value that also exists when the block is skipped."""
+    at, name = d.facts["branch_line"], d.facts["name"]
+    return _insert(code, at, [_indent(_row(code, at)) + f"{name} = None"], f"`{name}` is None when no part of the block on line {at} gives it a value. Choose another starting value if that suits your program better.")
+
+
+# ---------------------------------------------------------------- classes, calls and values
+
+def _self_parameter(d, code, lang):
+    return _replace(code, d.line, re.sub(r"(\bdef\s+\w+\s*\()\s*(\)?)", lambda m: m.group(1) + ("self)" if m.group(2) else "self, "), _row(code, d.line), count=1))
+
+
+def _self_prefix(d, code, lang):
+    view, name = ProgramView(code), d.facts["name"]
+    func = view.function_at(d.line)
+    spots = [n for n in ast.walk(func) if isinstance(n, ast.Name) and n.id == name] if func else []
+    edit = None
+    for node in sorted(spots, key=lambda n: (n.lineno, n.col_offset), reverse=True):
+        code = (edit := _swap(code, node, f"self.{name}") or edit).code
+    return edit
+
+
+def _store_on_object(d, code, lang):
+    view = ProgramView(code)
+    node = next((n for n in view.on_line(d.line, ast.Assign) if text(n.targets[0]) == d.facts["name"]), None)
+    return _swap(code, node.targets[0], f"self.{d.facts['name']}") if node else None
+
+
+ZERO = {"int": "0", "long": "0", "double": "0.0", "float": "0", "boolean": "false", "bool": "false", "char": "'a'", "String": '""', "string": '""', "std::string": '""'}
+
+
+def _arguments(d, code, lang):
+    """Give a call as many values as its function needs."""
+    note = "The added value is only an example. Replace it with the value you want."
+    if lang != "python":
+        func, types, given = d.facts["func"], d.facts["types"], d.facts["given"]
+        row = _row(code, d.line)
+        call = re.search(rf"\b{re.escape(func)}\s*\(([^()]*)\)", row)
+        if not call:
+            return None
+        args = [a.strip() for a in call.group(1).split(",") if a.strip()]
+        if given > len(types):
+            args, note = args[: len(types)], f"`{func}` has no place for the removed value."
+        else:
+            args += [ZERO[t.replace("const ", "").rstrip("& ")] for t in types[given:]]
+        return _replace(code, d.line, row[: call.start(1)] + ", ".join(args) + row[call.end(1) :], note)
+    view, name = ProgramView(code), d.facts["func"]
+    call = next(c for c in view.on_line(d.line, ast.Call) if text(c.func).split(".")[-1] == name)
+    args = [_source(code, a) for a in call.args] + [f"{k.arg}={_source(code, k.value)}" for k in call.keywords]
+    if d.facts.get("missing"):
+        func = next(n for n in ast.walk(view.tree) if isinstance(n, ast.FunctionDef) and n.lineno == d.facts["def_line"])
+        counted = {
+            x.id for n in ast.walk(func) for x in ast.walk(n) if isinstance(x, ast.Name)
+            and isinstance(n, (ast.BinOp, ast.AugAssign, ast.Compare)) and not any(isinstance(c, ast.Constant) and isinstance(c.value, str) for c in ast.walk(n))
+        } | {x.id for n in ast.walk(func) if isinstance(n, ast.Call) and text(n.func) == "range" for x in ast.walk(n) if isinstance(x, ast.Name)}
+        args += ["1" if p in counted else repr(p) for p in d.facts["missing"]]
+        note = f"The value for {', '.join(f'`{p}`' for p in d.facts['missing'])} is only an example. Replace it with the value you want."
+    else:
+        args, note = args[: d.facts["wanted"]], f"`{name}` has no place for the removed value."
+    return _swap(code, call, f"{_source(code, call.func)}({', '.join(args)})", note)
+
+
+def _changeable(d, code, lang):
+    """Tuples and text cannot be changed in place: use a list, or build a new text."""
+    view, coll = ProgramView(code), d.facts.get("coll") or ""
+    if d.facts.get("type") == "tuple":
+        for assign in reversed(view.assignments(coll)):
+            if isinstance(assign.value, ast.Tuple) and assign.lineno <= d.line:
+                inner = _source(code, assign.value).strip()
+                return _swap(code, assign.value, "[" + (inner[1:-1] if inner.startswith("(") else inner).rstrip(", ") + "]", f"`{coll}` is now a list, because a list can change.")
+        return None
+    row = _row(code, d.line)
+    m = re.match(rf"^(\s*){re.escape(coll)}\[(.+?)\]\s*=\s*(.+)$", row)
+    if d.facts.get("type") != "text" or not m or not coll:
+        return None
+    ws, at, new = m.groups()
+    after = str(int(at) + 1) if at.isdigit() else f"{at} + 1"
+    return _replace(code, d.line, f"{ws}{coll} = {coll}[:{at}] + {new} + {coll}[{after}:]")
+
+
+def _walk_backwards(d, code, lang):
+    at, coll = d.facts["loop_line"], d.facts["coll"]
+    row = _row(code, at)
+    new = re.sub(rf"\brange\(\s*(?:0\s*,\s*)?len\({re.escape(coll)}\)\s*\)", f"range(len({coll}) - 1, -1, -1)", row)
+    return _replace(code, at, new, "The loop now starts at the last item, so a removed item cannot move the ones still to come.")
+
+
+def _unpack(d, code, lang):
+    row, coll, names = _row(code, d.line), d.facts.get("coll"), d.facts.get("names")
+    if not coll:
+        return None
+    if d.facts.get("coll_type") == "dict" and d.facts.get("loop") and d.facts["wanted"] == 2:
+        return _replace(code, d.line, re.sub(rf"\bin\s+{re.escape(coll)}\s*:", f"in {coll}.items():", row))
+    if d.facts["kind"] == "single" and d.facts.get("loop") and d.facts["wanted"] == 2:
+        return _replace(code, d.line, re.sub(rf"\bin\s+{re.escape(coll)}\s*:", f"in enumerate({coll}):", row), "The first name counts the rounds and the second one holds the item.")
+    if d.facts["kind"] == "many" and names in row:
+        return _replace(code, d.line, row.replace(names, f"{names}, *rest", 1), "`rest` collects the values that have no name of their own yet.")
+    return None
+
+
+def _statement(view: ProgramView, line: int) -> Optional[ast.stmt]:
+    return next((n for n in ast.walk(view.tree) if isinstance(n, ast.stmt) and n.lineno == line), None)
+
+
+def _guard_file(d, code, lang):
+    """Run everything that needs the file only when the file can be opened."""
+    view = ProgramView(code)
+    node = _statement(view, d.line)
+    if node is None:
+        return None
+    block = next(b for b in (getattr(view.parent[node], k, None) for k in ("body", "orelse")) if b and node in b)
+    end, lines = block[-1].end_lineno or d.line, code.splitlines()
+    pad, name = _indent(_row(code, d.line)), d.facts.get("file") or "The file"
+    lines[d.line - 1 : end] = [f"{pad}try:"] + ["    " + r if r.strip() else r for r in lines[d.line - 1 : end]] + [f"{pad}except FileNotFoundError:", f'{pad}    print("{name} was not found")']
+    return Edit("\n".join(lines) + "\n", f"The lines from {d.line} on now run only when '{name}' can be opened", f"Your program prints a message when the file is missing. To read it, put {name} in the folder the program runs in.")
+
+
+def _only_when_there(d, code, lang):
+    coll, item, row = d.facts.get("coll"), d.facts.get("item"), _row(code, d.line)
+    pad = _indent(row)
+    if d.facts.get("method") == "remove" and row.strip().startswith(f"{coll}.remove"):
+        lines = code.splitlines()
+        lines[d.line - 1 : d.line] = [f"{pad}if {item} in {coll}:", "    " + row]
+        return Edit("\n".join(lines) + "\n", f"Line {d.line} now runs only when {item} is in `{coll}`", f"Nothing happens when {item} is not there.")
+    m = re.match(r"^(\s*\w+\s*=\s*)([\w.]+\.index\(.+\))\s*$", row)
+    return _replace(code, d.line, f"{m.group(1)}{m.group(2)} if {item} in {coll} else -1", f"The position is -1 when {item} is not there.") if m else None
+
+
+def _module(d, code, lang):
+    name, good = d.facts.get("name"), d.facts.get("suggested")
+    if not good:
+        return None
+    lines = code.splitlines()
+    changed = [n for n, r in enumerate(lines, 1) if re.search(rf"\b{re.escape(name)}\b", r)]
+    new = re.sub(rf"\b{re.escape(name)}\b", good, code)
+    return Edit(new, f"Line(s) {', '.join(map(str, changed))}: '{name}' -> '{good}'")
+
+
+def _list_item(d, code, lang):
+    view, item = ProgramView(code), d.facts["item"]
+    for op in view.on_line(d.line, (ast.BinOp, ast.AugAssign)):
+        right = op.right if isinstance(op, ast.BinOp) else op.value
+        if text(right) == item:
+            return _swap(code, right, f"[{_source(code, right)}]")
+    return None
+
+
+def _number_or_default(d, code, lang):
+    """Text that is no number at all: keep the program alive and use 0 instead."""
+    edit = _decimal(d, code, lang)
+    if edit:
+        return edit
+    row, note = _row(code, d.line), "The value is 0 when the text is not a number."
+    pad, lines = _indent(row), code.splitlines()
+    if lang == "python":
+        m = re.match(r"^\s*(\w+)\s*=\s*(?:int|float)\(.+\)\s*$", row)
+        new = [f"{pad}try:", "    " + row, f"{pad}except ValueError:", f"{pad}    {m.group(1)} = 0"] if m else None
+    else:
+        m = re.match(r"^\s*(int|double|long)\s+(\w+)\s*=\s*(.*parse\w+\(.+\));\s*$", row)
+        new = [f"{pad}{m.group(1)} {m.group(2)} = 0;", f"{pad}try {{", f"{pad}    {m.group(2)} = {m.group(3)};", f"{pad}}} catch (NumberFormatException e) {{", f'{pad}    System.out.println("That is not a number");', f"{pad}}}"] if m else None
+    if not new:
+        return None
+    lines[d.line - 1 : d.line] = new
+    return Edit("\n".join(lines) + "\n", f"Line {d.line} now copes with text that is not a number", note)
+
+
+def _simple_case(d, code, lang):
+    """A function that calls itself needs an input it can answer directly."""
+    if lang != "python":
+        return None
+    view = ProgramView(code)
+    func = next((n for n in ast.walk(view.tree) if isinstance(n, ast.FunctionDef) and n.lineno == d.line), None)
+    if func is None or not func.args.args:
+        return None
+    calls = [n for n in ast.walk(func) if isinstance(n, ast.Call) and text(n.func) == func.name and n.args]
+    params = [a.arg for a in func.args.args]
+    if not calls:
+        return None
+    first = func.body[0]
+    if any(isinstance(s, ast.If) and any(isinstance(n, ast.Return) for n in ast.walk(s)) for s in func.body):
+        same = next((c for c in calls if [text(a) for a in c.args] == params), None)
+        return _swap(code, same.args[0], f"{params[0]} - 1", f"Each call now works on a smaller `{params[0]}`.") if same and len(params) == 1 else None
+    name = next((p for p, a in zip(params, calls[0].args) if text(a) != p), None)
+    if name is None:
+        return None
+    step = calls[0].args[params.index(name)]
+    returned = next((n.value for n in ast.walk(func) if isinstance(n, ast.Return) and n.value is not None), None)
+    joins_text = any(isinstance(c.args[params.index(name)], ast.Constant) and isinstance(c.args[params.index(name)].value, str)
+                     for c in ast.walk(view.tree) if isinstance(c, ast.Call) and text(c.func) == func.name and len(c.args) > params.index(name) and c not in calls)
+    has_text = returned is not None and any(isinstance(n, ast.Constant) and isinstance(n.value, str) for n in ast.walk(returned))
+    multiplies = isinstance(returned, ast.BinOp) and isinstance(returned.op, ast.Mult)
+    if isinstance(step, ast.Subscript):
+        test, answer = f"not {name}", '""' if joins_text or has_text else "1" if multiplies else "0"
+    elif len(calls) > 1:
+        test, answer = f"{name} <= 1", name
+    elif multiplies:
+        test, answer = f"{name} <= {'1' if text(returned.left) == name or text(returned.right) == name else '0'}", "1"
+    else:
+        test, answer = f"{name} <= 0", '""' if has_text else "0"
+    pad = _indent(_row(code, first.lineno))
+    return _insert(code, first.lineno, [f"{pad}if {test}:", f"{pad}    return" + (f" {answer}" if returned is not None else "")], f"`{func.name}` answers {answer if returned is not None else 'nothing'} directly when `{test}`.")
+
+
+def _fit_operation(d, code, lang):
+    message, view = d.facts.get("message", ""), ProgramView(code) if lang == "python" else None
+    if view is None:
+        return None
+    for call in view.on_line(d.line, ast.Call):
+        if "has no len()" in message and text(call.func) == "len":
+            return _swap(code, call.args[0], f"str({_source(code, call.args[0])})", "You wanted to count the digits of the number.")
+        if "unsupported operand" in message and "'str'" in message and text(call.func) == "sum" and isinstance(call.args[0], ast.Name):
+            return _swap(code, call.args[0], f"int(x) for x in {call.args[0].id}", "Every text in the list is a whole number.")
+    if "'int' object is not subscriptable" in message:
+        spot = next((n for n in view.on_line(d.line, ast.Subscript) if isinstance(n.value, ast.Name)), None)
+        return _swap(code, spot.value, f"str({spot.value.id})", "You wanted one digit of the number.") if spot else None
+    return None
+
+
+def _guard_null(d, code, lang):
+    var = d.facts.get("var")
+    if not var:
+        return None
+    return _only_if(code, d.line, f"{var} != null", f"Line {d.line} now runs only when `{var}` holds a value", f"Nothing happens when `{var}` is null. If it should hold a value, give it one above this line.")
+
+
+def _static(d, code, lang):
+    name = d.facts["name"]
+    for n, row in enumerate(code.splitlines(), 1):
+        m = re.match(rf"^(\s*(?:(?:public|private|protected)\s+)?)([\w<>\[\]]+\s+{re.escape(name)}\s*[(=;].*)$", row)
+        if m and not m.group(2).startswith(("return", "static")):
+            return _replace(code, n, f"{m.group(1)}static {m.group(2)}")
+    return None
+
+
+def _variable(d, code, lang):
+    word, name = "final" if lang == "java" else "const", d.facts["name"]
+    for n, row in enumerate(code.splitlines(), 1):
+        if re.search(rf"\b{word}\b.*\b{re.escape(name)}\s*[=;,)]", row):
+            return _replace(code, n, re.sub(rf"\b{word}\s+", "", row, count=1), f"`{name}` is meant to change.")
+    return None
+
+
+def _declare_once(d, code, lang):
+    name = re.escape(d.facts["name"])
+    return _replace(code, d.line, re.sub(rf"^(\s*)[\w:<>\[\]]+\s+({name}\s*=)", r"\1\2", _row(code, d.line)))
+
+
+def _double_quotes(d, code, lang):
+    return _replace(code, d.line, re.sub(r"'([^'\\]{2,})'", r'"\1"', _row(code, d.line)))
+
+
 _PROPOSERS: Dict[str, Callable[[Diagnosis, str, str], Optional[Edit]]] = {
     "missing_colon": _colon, "missing_semicolon": _semicolon, "unclosed_bracket": _close_bracket,
     "extra_bracket": _extra_bracket, "unclosed_text": _close_text, "assign_in_condition": _equality,
@@ -596,13 +874,17 @@ _PROPOSERS: Dict[str, Callable[[Diagnosis, str, str], Optional[Edit]]] = {
     "used_before_assigned": _move_up, "missing_std": _std, "missing_type": _declare, "unknown_method": _method,
     "text_plus_number": _wrap_text, "number_stored_as_text": _to_number, "input_is_text": _to_number,
     "round_brackets_for_index": _square, "index_not_whole_number": _whole_index, "number_not_iterable": _use_range,
-    "missing_key": _key, "bad_number_text": _decimal, "method_gives_none": _keep_list,
+    "missing_key": _key, "bad_number_text": _number_or_default, "method_gives_none": _keep_list,
     "wrong_value_type": _fit_type, "loses_decimals": _wider, "loop_past_end": _loop_stop,
     "neighbour_access": _loop_stop, "empty_collection": _guard_empty, "index_equals_length": _last_item,
     "fixed_index_too_large": _shift_index, "divide_by_zero": _guard_zero, "missing_return": _return_result,
     "result_thrown_away": _store_result, "counter_never_changes": _move_counter, "moves_away": _turn_around,
     "empty_loop_body": _loop_body, "never_defined": _quote_word, "not_a_function": _free_builtin,
-    "loop_never_ends": _reachable_end,
+    "loop_never_ends": _reachable_end, "not_stored_on_object": _store_on_object, "not_always_assigned": _value_before_block, "missing_self": _self_parameter, "missing_self_prefix": _self_prefix,
+    "wrong_argument_count": _arguments, "cannot_change": _changeable, "changes_while_looping": _walk_backwards,
+    "unpack_count": _unpack, "missing_file": _guard_file, "value_not_found": _only_when_there, "unknown_module": _module,
+    "list_plus_item": _list_item, "endless_recursion": _simple_case, "type_other": _fit_operation, "none_value": _guard_null,
+    "needs_static": _static, "changes_constant": _variable, "declared_twice": _declare_once, "quote_kind": _double_quotes,
 }
 
 

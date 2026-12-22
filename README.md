@@ -1,3 +1,5 @@
+<img src="web/public/favicon.svg" alt="" width="64" height="64">
+
 # SocraCode: Socratic AI Debugging Tutor
 
 SocraCode is an educational AI tutor for beginner programmers learning **Python, Java, and C++**. Instead of handing over completed fixes, SocraCode delivers graded hints through a strict **five-level hint ladder**, guiding students to diagnose their own bugs and master programming concepts.
@@ -18,6 +20,7 @@ SocraCode is an educational AI tutor for beginner programmers learning **Python,
   - *Instructor Mode*: Course assignments with hidden reference solutions and class struggle dashboards.
   - *Free-Practice Mode*: Independent coding with personal diagnostic history and concept tracking.
 - **Zero External AI Services**: No LLM API calls; all diagnosis is performed by custom models, rule systems, and syntax parsers trained from scratch.
+- **Accounts**: Writing and running code is open to everyone; hints and progress need an account.
 - **Sandboxed Execution**: Isolated runner with strict CPU, memory, and execution timeouts.
 
 ---
@@ -31,10 +34,11 @@ socraCode/
 │   └── tests/
 ├── web/              # React + TypeScript + Vite web portal
 │   └── src/
+├── extension/        # VS Code extension
 ├── ml/               # Bug injection dataset generator, model training, evaluation
 │   ├── data/
 │   └── scripts/
-├── docs/             # Architecture, API contracts, datasets, HCI evaluation
+├── docs/             # Architecture, API contracts, datasets
 ├── sandbox/          # Docker sandbox specifications
 ├── DECISIONS.md      # Architecture and design decision log
 └── CHANGELOG.md      # Chronological release log

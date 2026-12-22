@@ -6,10 +6,10 @@ which output they expected, to find the edit that really produces that output.
 """
 
 import ast
-from dataclasses import dataclass
-from typing import List, Optional
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional
 
-from app.diagnosis.python_detector import ProgramView, text
+from app.diagnosis.python_detector import ProgramView, removes_from, text
 
 
 @dataclass
@@ -19,6 +19,9 @@ class Candidate:
     code: str
     before: str
     after: str
+    summary: str = ""  # used when the change is more than one replaced line
+    facts: Dict[str, Any] = field(default_factory=dict)
+    first: Optional["Candidate"] = None  # an earlier edit this one builds on
 
 
 _OPPOSITE = {ast.Lt: ">", ast.Gt: "<", ast.LtE: ">=", ast.GtE: "<=", ast.Eq: "!=", ast.NotEq: "=="}
@@ -71,7 +74,7 @@ def list_candidates(code: str) -> List[Candidate]:
     found: List[Candidate] = []
     seen = {code.rstrip()}
 
-    def add(mistake: str, line: int, new_code: Optional[str]) -> None:
+    def add(mistake: str, line: int, new_code: Optional[str], summary: str = "", facts: Optional[Dict[str, Any]] = None) -> None:
         if not new_code or new_code.rstrip() in seen:
             return
         try:
@@ -80,7 +83,7 @@ def list_candidates(code: str) -> List[Candidate]:
             return
         seen.add(new_code.rstrip())
         new_lines = new_code.splitlines()
-        found.append(Candidate(mistake, line, new_code, lines[line - 1].strip(), new_lines[line - 1].strip() if line <= len(new_lines) else ""))
+        found.append(Candidate(mistake, line, new_code, lines[line - 1].strip(), new_lines[line - 1].strip() if line <= len(new_lines) else "", summary, facts or {}))
 
     for node in ast.walk(view.tree):
         if isinstance(node, ast.Compare) and len(node.ops) == 1:
@@ -136,6 +139,8 @@ def list_candidates(code: str) -> List[Candidate]:
                 lines_new[node.lineno - 1] = " " * loops[0].col_offset + lines[node.lineno - 1].strip()
                 add("return_in_loop", node.lineno, "\n".join(lines_new))
 
+    _wider_edits(view, code, add)
+
     # A different variable of the same function used in one place
     functions = view.functions()
     for node in ast.walk(view.tree):
@@ -150,3 +155,132 @@ def list_candidates(code: str) -> List[Candidate]:
             if len(found) < 240:
                 add("wrong_variable", node.lineno, _swap(code, node, other))
     return found
+
+
+# ---------------------------------------------------------------- edits beyond one swapped symbol
+
+FUNCTION_SWAPS = {"min": ["max"], "max": ["min"]}
+METHOD_SWAPS = {
+    "upper": ["lower", "title"], "lower": ["upper", "title"], "title": ["upper", "capitalize"], "capitalize": ["title", "upper"],
+    "startswith": ["endswith"], "endswith": ["startswith"], "keys": ["values"], "values": ["keys"],
+}
+TEXT_ACTIONS = {"upper", "lower", "strip", "replace", "title", "capitalize"}
+
+
+def _is_number(node: ast.AST) -> bool:
+    return isinstance(node, ast.Constant) and type(node.value) in (int, float)
+
+
+def _shift(code: str, first: int, last: int, by: int) -> List[str]:
+    """All lines, with lines first..last moved right (or left) by some spaces."""
+    lines = code.splitlines()
+    for n in range(first - 1, last):
+        lines[n] = " " * by + lines[n] if by > 0 else lines[n][-by:]
+    return lines
+
+
+def _wider_edits(view: ProgramView, code: str, add: Callable[..., None]) -> None:
+    lines = code.splitlines()
+    source = lambda n: ast.get_source_segment(code, n) or text(n)
+
+    for node in ast.walk(view.tree):
+        if isinstance(node, ast.BinOp):
+            numbers = [n for n in ast.walk(node) if _is_number(n)]
+            if len(numbers) == 2 and numbers[0].value != numbers[1].value and not isinstance(view.parent.get(node), ast.BinOp) and node.lineno == node.end_lineno:
+                early, late = sorted(numbers, key=lambda n: n.col_offset)
+                step = _swap(code, late, source(early))
+                add("swapped_numbers", node.lineno, _swap(step, early, source(late)) if step else None)
+            if isinstance(node.op, (ast.Add, ast.Sub, ast.Div)) and not (_is_number(node.left) and _is_number(node.right)) and not isinstance(node.left, ast.BinOp):
+                sign = _ARITHMETIC[type(node.op)]
+                add("wrong_order", node.lineno, _swap(code, node, f"{source(node.right)} {sign} {source(node.left)}"))
+            if isinstance(node.op, (ast.Add, ast.Sub)) and _is_number(node.right) and node.right.value == 1:
+                add("off_by_one", node.lineno, _swap(code, node, source(node.left)))
+        elif isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Add) and isinstance(node.target, ast.Name):
+            add("wrong_order", node.lineno, _swap(code, node, f"{node.target.id} = {source(node.value)} + {node.target.id}"))
+        elif isinstance(node, ast.Compare) and len(node.ops) == 1 and _is_number(node.comparators[0]) and node.comparators[0].value in (0, 1, 2):
+            for number in {0, 1, 2} - {node.comparators[0].value}:
+                add("wrong_value", node.lineno, _swap(code, node.comparators[0], str(number)))
+        elif isinstance(node, ast.Return) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, bool):
+            add("wrong_value", node.lineno, _swap(code, node.value, str(not node.value.value)))
+        elif isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Slice) and node.slice.step is None:
+            low, high = node.slice.lower, node.slice.upper
+            start, stop = (source(low) if low else ""), (source(high) if high else "")
+            starts = {start} | ({str(int(start) - 1), str(int(start) + 1)} if start.isdigit() else {"1"} if not start else set())
+            stops = {stop} | ({str(int(stop) - 1), str(int(stop) + 1)} if stop.isdigit() else {f"{stop} + 1", f"{stop} - 1"} if stop and not stop.startswith("-") else set())
+            for a in sorted(starts):
+                for b in sorted(stops):
+                    if (a, b) != (start, stop) and not a.startswith("-") and (a == start or b == stop):
+                        add("slice_limits", node.lineno, _swap(code, node.slice, f"{a}:{b}"))
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                for other in FUNCTION_SWAPS.get(node.func.id, []):
+                    add("wrong_function", node.lineno, _swap(code, node.func, other))
+                if node.func.id == "sorted" and len(node.args) == 1 and not node.keywords:
+                    add("wrong_function", node.lineno, _swap(code, node, f"sorted({source(node.args[0])}, reverse=True)"))
+            elif isinstance(node.func, ast.Attribute):
+                for other in METHOD_SWAPS.get(node.func.attr, []):
+                    add("wrong_function", node.lineno, _swap(code, node.func, f"{source(node.func.value)}.{other}"))
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
+            owner = node.value.func.value
+            if node.value.func.attr in TEXT_ACTIONS and isinstance(owner, ast.Name):
+                add("result_ignored", node.lineno, _swap(code, node, f"{owner.id} = {source(node)}"))
+        elif isinstance(node, ast.For):
+            coll = text(node.iter)
+            if isinstance(node.iter, ast.Name) and removes_from(view, node, coll):
+                add("changes_while_looping", node.lineno, _swap(code, node.iter, f"{coll}[:]"), facts={"coll": coll, "loop_line": node.lineno})
+            swaps = [
+                n for n in ast.walk(node) if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Tuple)
+                and all(isinstance(t, ast.Subscript) for t in n.targets[0].elts)
+            ]
+            if swaps and not view.enclosing(node, (ast.For, ast.While)):
+                new = _shift(code, node.lineno, node.end_lineno or node.lineno, 4)
+                new.insert(node.lineno - 1, " " * node.col_offset + f"for _ in range(len({text(swaps[0].targets[0].elts[0].value)})):")
+                add("repeat_loop", node.lineno, "\n".join(new), f"The loop on line {node.lineno} now runs once for every item, inside a second loop")
+
+        for block in (getattr(node, "body", None), getattr(node, "orelse", None)):
+            if isinstance(block, list):
+                _block_edits(view, code, lines, block, node, add)
+
+    # Typed numbers that were never converted
+    reads = [n for n in ast.walk(view.tree) if isinstance(n, ast.Call) and text(n.func) == "input" and isinstance(view.parent.get(n), ast.Assign)]
+    for kind in ("int", "float") if reads else ():
+        new: Optional[str] = code
+        for call in sorted(reads, key=lambda n: (n.lineno, n.col_offset), reverse=True):
+            new = _swap(new, call, f"{kind}({source(call)})") if new else None
+        add("input_is_text", reads[0].lineno, new, f"The typed values are turned into numbers with {kind}(...)", {"var": text(view.parent[reads[0]].targets[0])})
+
+    # Functions that work out a value and never hand it back
+    from app.diagnosis.models import Diagnosis
+    from app.diagnosis.repairs import propose
+    from app.diagnosis.python_detector import returns_value
+    for func in view.functions().values():
+        if func.name != "__init__" and not returns_value(func):
+            edit = propose(Diagnosis("missing_return", func.lineno, {"func": func.name}), code, "python")
+            if edit:
+                add("missing_return", func.lineno, edit.code, edit.summary, {"func": func.name})
+
+
+def _block_edits(view: ProgramView, code: str, lines: List[str], block: List[ast.stmt], owner: ast.AST, add: Callable[..., None]) -> None:
+    """Edits that need two neighbouring statements of one block."""
+    for one, two in zip(block, block[1:]):
+        # a = b, then b = a + b: the second line needs the old value of a
+        if all(isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name) and s.lineno == s.end_lineno for s in (one, two)):
+            a, b = one.targets[0].id, two.targets[0].id
+            if a != b and a in {n.id for n in ast.walk(two.value) if isinstance(n, ast.Name)} and b in {n.id for n in ast.walk(one.value) if isinstance(n, ast.Name)}:
+                new = list(lines)
+                new[one.lineno - 1 : two.lineno] = [" " * one.col_offset + f"{a}, {b} = {text(one.value)}, {text(two.value)}"]
+                add("old_value_lost", two.lineno, "\n".join(new), f"Lines {one.lineno} and {two.lineno} became one line: '{a}, {b} = {text(one.value)}, {text(two.value)}'")
+        # the statement after a block belongs inside it
+        if isinstance(one, (ast.For, ast.While, ast.If)) and not one.orelse and not isinstance(two, (ast.FunctionDef, ast.ClassDef)):
+            by = one.body[0].col_offset - two.col_offset
+            add("wrong_indent", two.lineno, "\n".join(_shift(code, two.lineno, two.end_lineno or two.lineno, by)), f"Line {two.lineno} ('{lines[two.lineno - 1].strip()}') now belongs to the block above it")
+    # the last statement of a block belongs after it
+    if isinstance(owner, (ast.For, ast.While, ast.If)) and block is owner.body and len(block) > 1 and not owner.orelse:
+        last = block[-1]
+        by, row = owner.col_offset - last.col_offset, lines[last.lineno - 1].strip()
+        moved = _shift(code, last.lineno, last.end_lineno or last.lineno, by)
+        add("return_in_loop" if isinstance(last, ast.Return) and not isinstance(owner, ast.If) else "wrong_indent", last.lineno, "\n".join(moved), f"Line {last.lineno} ('{row}') now stands after the block instead of inside it")
+        if isinstance(owner, ast.For) and any(isinstance(n, ast.Break) for n in ast.walk(owner)) and not isinstance(last, ast.If):
+            tested = list(moved)
+            tested[last.lineno - 1 : (last.end_lineno or last.lineno)] = [" " * owner.col_offset + "else:"] + lines[last.lineno - 1 : (last.end_lineno or last.lineno)]
+            add("wrong_indent", last.lineno, "\n".join(tested), f"Line {last.lineno} ('{row}') now runs only when the loop ended without 'break'")

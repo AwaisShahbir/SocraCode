@@ -1,4 +1,3 @@
-import pytest
 from app.parser.java_parser import JavaErrorParser
 
 

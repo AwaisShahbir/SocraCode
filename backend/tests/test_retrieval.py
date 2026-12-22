@@ -1,4 +1,3 @@
-import pytest
 from app.categories import BugCategory
 from app.retrieval.tfidf_matcher import retrieve_worked_example
 from app.retrieval.examples_library import WORKED_EXAMPLES

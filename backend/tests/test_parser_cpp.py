@@ -1,4 +1,3 @@
-import pytest
 from app.parser.cpp_parser import CppErrorParser
 
 

@@ -3,6 +3,38 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Unreleased] - More mistakes, wrong results in all languages, retrained models - 2026-12-23
+
+### Added
+- Exact hints and repairs for more mistakes: missing `self`, values not stored on the object, changing a tuple or text, removing items during a loop, unpacking, missing files, recursion without an end, non-static methods, constants, null and more.
+- Wrong results in Java and C++, using the expected output. For Python, also programs with two mistakes.
+- The full solution corrects calculations that contradict the program's own labels, such as `print("Addition =", a - b)`.
+
+### Changed
+- A program that waits for input is no longer shown as an error. The Input tab opens and lists the questions.
+- Errors outside the catalogue get a neutral hint instead of a misleading one.
+- Classifier and repair ranker retrained on 122 programs in three languages and measured on unseen programs. The earlier 100% score was wrong and is gone (see `docs/datasets.md`).
+- A full solution says that only the given input was tested.
+
+### Fixed
+- Line numbers were doubled for programs with Windows line endings (line 34 was reported as line 67).
+
+## [Unreleased] - Logo and clean-up - 2026-12-22
+
+### Added
+- Logo: an S made of the code brackets `<` and `>`, in the header, footer, browser tab and VS Code sidebar.
+
+### Changed
+- New colour scheme for both themes: navy header, footer and output console, green Run button, and a colour for each hint level. Code inside hints is shown as code.
+- Redesigned code area: separate rounded panels, Run in the toolbar, a status bar, a helpful empty editor, matching editor colours, and program input beside expected output.
+- Both dashboards use the shared design system instead of inline styles. The web API client uses one request helper.
+- An ended session is now noticed on every signed-in request.
+- `requirements.txt` is UTF-8, and `pyproject.toml` lists the machine learning packages the backend needs.
+
+### Removed
+- Unused starter files and styles, the old ladder preview, unused imports and functions.
+- `docker-compose.yml`, which referred to Dockerfiles that do not exist. The code sandbox (`sandbox/Dockerfile`) is not affected.
+
 ## [Unreleased] - Sign-in for hints and new interface - 2026-12-22
 
 ### Changed

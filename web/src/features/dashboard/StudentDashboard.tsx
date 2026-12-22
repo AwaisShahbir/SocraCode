@@ -1,31 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  ArrowRight,
-  BarChart3,
-  BookOpen,
-  CheckCircle2,
-  Clock,
-  Flame,
-  HelpCircle,
-  Loader2,
-  Plus,
-  Table as TableIcon,
-  TrendingUp,
-  Users,
-} from 'lucide-react';
-import {
-  fetchAssignments,
-  fetchClasses,
-  fetchMyProgress,
-  joinClass,
-} from '../../lib/api';
-import type {
-  Assignment,
-  ClassSummary,
-  ProgressDashboard,
-  User,
-} from '../../types/runner';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, CircleAlert, CircleCheck, Clock, Flame, Lightbulb, LoaderCircle, Plus, TrendingUp } from 'lucide-react';
+import { fetchAssignments, fetchClasses, fetchMyProgress, joinClass } from '../../lib/api';
+import { languageLabel } from '../../lib/languages';
+import { plural } from '../../lib/plural';
+import type { Assignment, ClassSummary, ConceptPracticeItem, ProgressDashboard, User } from '../../types/runner';
+import { Bar, Card, DataTable, ViewSwitch, type Tone, type View } from './parts';
 
 interface StudentDashboardProps {
   user: User;
@@ -34,26 +13,20 @@ interface StudentDashboardProps {
   onGoToPractice: () => void;
 }
 
-function formatDuration(seconds: number | null): string {
-  if (seconds === null || seconds === undefined) return '—';
-  if (seconds < 60) return `${Math.round(seconds)}s`;
-  const mins = Math.floor(seconds / 60);
-  const rem = Math.round(seconds % 60);
-  return `${mins}m ${rem}s`;
+function formatDuration(seconds: number | null | undefined): string {
+  if (seconds == null) return '—';
+  const total = Math.round(seconds);
+  return total < 60 ? `${total}s` : `${Math.floor(total / 60)}m ${total % 60}s`;
 }
 
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
-}
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+const STATUS: Record<string, { tone: Tone; icon: React.ReactNode }> = {
+  'Needs practice': { tone: 'warning', icon: <Flame size={14} /> },
+  Improving: { tone: 'accent', icon: <TrendingUp size={14} /> },
+};
+const STEADY = { tone: 'success' as Tone, icon: <CircleCheck size={14} /> };
 
 export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   user,
@@ -64,560 +37,187 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const [progress, setProgress] = useState<ProgressDashboard | null>(null);
   const [classes, setClasses] = useState<ClassSummary[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
-  const [viewMode, setViewMode] = useState<'chart' | 'table'>('chart');
-  const [joinCode, setJoinCode] = useState('');
-  const [joinError, setJoinError] = useState<string | null>(null);
-  const [joinSuccess, setJoinSuccess] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [view, setView] = useState<View>('chart');
+  const [joinCode, setJoinCode] = useState('');
+  const [joinMessage, setJoinMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
-  const loadData = useCallback(async () => {
-    try {
-      const prog = await fetchMyProgress();
-      setProgress(prog);
-      const [clsList, asgList] = await Promise.all([fetchClasses(), fetchAssignments()]);
-      setClasses(clsList);
-      setAssignments(asgList);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  // Counting up loads everything again, for example after joining a class.
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    void fetchMyProgress()
-      .then(async (prog) => {
-        if (cancelled) return;
-        setProgress(prog);
-        const [clsList, asgList] = await Promise.all([fetchClasses(), fetchAssignments()]);
-        if (!cancelled) {
-          setClasses(clsList);
-          setAssignments(asgList);
-        }
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
+    void Promise.all([fetchMyProgress(), fetchClasses(), fetchAssignments()]).then(([myProgress, myClasses, myAssignments]) => {
+      if (cancelled) return;
+      setProgress(myProgress);
+      setClasses(myClasses);
+      setAssignments(myAssignments);
+      setIsLoading(false);
+    });
     return () => {
       cancelled = true;
     };
-  }, [user.id]);
+  }, [version, user.id]);
 
   const handleJoinClass = async (e: React.FormEvent) => {
     e.preventDefault();
-    setJoinError(null);
-    setJoinSuccess(null);
-    if (!joinCode.trim()) {
-      setJoinError('Enter a class join code.');
+    const code = joinCode.trim();
+    if (!code) {
+      setJoinMessage({ text: 'Enter a class join code.', ok: false });
       return;
     }
-    const res = await joinClass(joinCode.trim().toUpperCase());
-    if (res.error || !res.data) {
-      setJoinError(res.error || 'Could not join class.');
+    const { data, error } = await joinClass(code);
+    if (!data) {
+      setJoinMessage({ text: error ?? 'Could not join class.', ok: false });
       return;
     }
-    setJoinSuccess(`Joined ${res.data.name}.`);
+    setJoinMessage({ text: `Joined ${data.name}.`, ok: true });
     setJoinCode('');
-    loadData();
+    setVersion((v) => v + 1);
   };
 
   if (isLoading) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '10px', color: 'var(--color-text-muted)' }}>
-        <Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} />
-        <span>Loading your learning progress...</span>
-      </div>
-    );
+    return <p className="page muted loading" role="status"><LoaderCircle size={16} className="spin" /> Loading your progress</p>;
   }
 
   const summary = progress?.summary;
-  const concepts = progress?.concepts_to_practise || [];
-  const attempts = progress?.recent_attempts || [];
-  const maxScore = Math.max(1, ...concepts.map((c) => c.practice_score));
+  const concepts = progress?.concepts_to_practise ?? [];
+  const attempts = progress?.recent_attempts ?? [];
+  const maxScore = Math.max(...concepts.map((c) => c.practice_score));
+
+  const stats = [
+    { label: 'Bugs fixed this week', level: 5, icon: <CircleCheck size={20} />, value: summary?.bugs_fixed_this_week ?? 0, note: summary?.bugs_fixed_delta_text },
+    { label: 'Average hints per bug', level: 2, icon: <Lightbulb size={20} />, value: summary?.avg_hints_per_bug ?? 0, note: summary?.avg_hints_delta_text },
+    { label: 'Average time to fix', level: 4, icon: <Clock size={20} />, value: formatDuration(summary?.avg_time_to_fix_seconds), note: summary?.avg_time_delta_text },
+  ];
+
+  const practise = (item: ConceptPracticeItem) => (
+    <button
+      type="button"
+      className="btn btn-small"
+      aria-label={`Practise ${item.display_name}`}
+      onClick={() => onPracticeCategory(item.recommended_category)}
+    >
+      Practise this
+    </button>
+  );
 
   return (
-    <div style={{ height: '100%', overflowY: 'auto', padding: 'var(--space-6)' }}>
-      <div style={{ maxWidth: '1160px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
-        {/* Header Row */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)' }}>
-          <div>
-            <h1 style={{ fontSize: '24px', fontWeight: 600, letterSpacing: '-0.4px', margin: 0 }}>
-              My progress
-            </h1>
-            <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '4px', maxWidth: '72ch' }}>
-              See what you fixed, which concepts need practice, and your class assignments.
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            <button
-              type="button"
-              onClick={onGoToPractice}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '9px 16px',
-                borderRadius: 'var(--radius-control)',
-                border: 'none',
-                background: 'var(--color-accent)',
-                color: 'var(--color-on-accent)',
-                fontSize: '14px',
-                fontWeight: 600,
-              }}
-            >
-              <span>Go to practice</span>
-              <ArrowRight size={14} />
-            </button>
-          </div>
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>My progress</h1>
+          <p>See what you fixed, which concepts need practice, and your class assignments.</p>
         </div>
-
-        {/* Top 3 Summary Cards (Section 9.4) */}
-        <section aria-label="Weekly summary figures" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 'var(--space-4)' }}>
-          <div style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--color-text-muted)', fontSize: '14px', fontWeight: 600 }}>
-              <span>Bugs fixed this week</span>
-              <CheckCircle2 size={16} color="var(--color-success)" />
-            </div>
-            <div style={{ fontSize: '24px', fontWeight: 600, marginTop: '8px' }}>
-              {summary?.bugs_fixed_this_week ?? 0}
-            </div>
-            <div style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
-              {summary?.bugs_fixed_delta_text || 'No bugs fixed yet this week'}
-            </div>
-          </div>
-
-          <div style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--color-text-muted)', fontSize: '14px', fontWeight: 600 }}>
-              <span>Average hints per bug</span>
-              <HelpCircle size={16} color="var(--color-accent)" />
-            </div>
-            <div style={{ fontSize: '24px', fontWeight: 600, marginTop: '8px' }}>
-              {summary?.avg_hints_per_bug ?? 0}
-            </div>
-            <div style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
-              {summary?.avg_hints_delta_text || 'No hints recorded yet'}
-            </div>
-          </div>
-
-          <div style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-container)', padding: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--color-text-muted)', fontSize: '14px', fontWeight: 600 }}>
-              <span>Average time to fix</span>
-              <Clock size={16} color="var(--color-warning)" />
-            </div>
-            <div style={{ fontSize: '24px', fontWeight: 600, marginTop: '8px' }}>
-              {formatDuration(summary?.avg_time_to_fix_seconds ?? null)}
-            </div>
-            <div style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
-              {summary?.avg_time_delta_text || 'Resolve an attempt to measure'}
-            </div>
-          </div>
-        </section>
-
-        {/* Concepts to Practise (Chart + Table Toggle) */}
-        <section
-          aria-label="Concepts to practise"
-          style={{
-            backgroundColor: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-container)',
-            padding: 'var(--space-5)',
-          }}
-        >
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <TrendingUp size={18} color="var(--color-accent)" />
-              <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Concepts to practise</h2>
-            </div>
-
-            <div role="group" aria-label="View mode" style={{ display: 'inline-flex', backgroundColor: 'var(--color-surface-raised)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-control)', padding: '2px', gap: '2px' }}>
-              <button
-                type="button"
-                onClick={() => setViewMode('chart')}
-                aria-pressed={viewMode === 'chart'}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  minHeight: '36px', padding: '0 12px',
-                  border: 'none',
-                  borderRadius: '6px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  backgroundColor: viewMode === 'chart' ? 'var(--color-surface)' : 'transparent',
-                  color: viewMode === 'chart' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-                }}
-              >
-                <BarChart3 size={13} />
-                <span>Chart view</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                aria-pressed={viewMode === 'table'}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  minHeight: '36px', padding: '0 12px',
-                  border: 'none',
-                  borderRadius: '6px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  backgroundColor: viewMode === 'table' ? 'var(--color-surface)' : 'transparent',
-                  color: viewMode === 'table' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-                }}
-              >
-                <TableIcon size={13} />
-                <span>Table view</span>
-              </button>
-            </div>
-          </div>
-
-          {concepts.length === 0 ? (
-            <div style={{ padding: 'var(--space-6)', textAlign: 'center', color: 'var(--color-text-muted)', border: '1px dashed var(--color-border)', borderRadius: 'var(--radius-control)' }}>
-              <p style={{ fontSize: '14px', marginBottom: '12px' }}>
-                No attempts yet. Run some code and ask for a hint.
-              </p>
-              <button
-                type="button"
-                onClick={onGoToPractice}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 'var(--radius-control)',
-                  border: 'none',
-                  background: 'var(--color-accent)',
-                  color: 'var(--color-on-accent)',
-                  fontSize: '14px',
-                  fontWeight: 600,
-                }}
-              >
-                Go to practice
-              </button>
-            </div>
-          ) : viewMode === 'chart' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {concepts.map((item) => {
-                const widthPct = Math.max(8, Math.round((item.practice_score / maxScore) * 100));
-                const isNeedsPractice = item.status_label === 'Needs practice';
-                const isImproving = item.status_label === 'Improving';
-                const statusColor = isNeedsPractice
-                  ? 'var(--color-warning)'
-                  : isImproving
-                  ? 'var(--color-accent)'
-                  : 'var(--color-success)';
-
-                return (
-                  <div
-                    key={item.concept}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'minmax(180px, 1.2fr) minmax(160px, 2fr) auto',
-                      alignItems: 'center',
-                      gap: 'var(--space-3)',
-                      padding: '10px 12px',
-                      borderRadius: 'var(--radius-control)',
-                      backgroundColor: 'var(--color-surface-raised)',
-                      border: '1px solid var(--color-border)',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: '14px', fontWeight: 600 }}>{item.display_name}</div>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 600, color: statusColor, marginTop: '2px' }}>
-                        {isNeedsPractice ? <Flame size={12} /> : isImproving ? <TrendingUp size={12} /> : <CheckCircle2 size={12} />}
-                        <span>{item.status_label}</span>
-                        <span style={{ color: 'var(--color-text-muted)', fontWeight: 500 }}>
-                          • {item.attempts} {item.attempts === 1 ? 'attempt' : 'attempts'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <div style={{ flex: 1, height: '10px', borderRadius: '999px', backgroundColor: 'var(--color-border)', overflow: 'hidden' }}>
-                        <div
-                          style={{
-                            width: `${widthPct}%`,
-                            height: '100%',
-                            backgroundColor: statusColor,
-                            borderRadius: '999px',
-                          }}
-                        />
-                      </div>
-                      <span style={{ fontSize: '12px', fontWeight: 600, fontFamily: 'var(--font-mono)', minWidth: '64px', textAlign: 'right' }}>
-                        {item.avg_hints} hints
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onPracticeCategory(item.recommended_category)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        minHeight: '36px', padding: '0 12px',
-                        borderRadius: 'var(--radius-control)',
-                        border: '1px solid var(--color-border)',
-                        backgroundColor: 'var(--color-surface)',
-                        color: 'var(--color-accent)',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                      }}
-                    >
-                      <span>Practise this</span>
-                      <ArrowRight size={12} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                    <th style={{ padding: '10px 8px' }}>Concept</th>
-                    <th style={{ padding: '10px 8px' }}>Status</th>
-                    <th style={{ padding: '10px 8px' }}>Attempts</th>
-                    <th style={{ padding: '10px 8px' }}>Average hints</th>
-                    <th style={{ padding: '10px 8px' }}>Fixed</th>
-                    <th style={{ padding: '10px 8px' }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {concepts.map((item) => (
-                    <tr key={item.concept} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '10px 8px', fontWeight: 600 }}>{item.display_name}</td>
-                      <td style={{ padding: '10px 8px' }}>{item.status_label}</td>
-                      <td style={{ padding: '10px 8px' }}>{item.attempts}</td>
-                      <td style={{ padding: '10px 8px' }}>{item.avg_hints}</td>
-                      <td style={{ padding: '10px 8px' }}>{item.resolved_count}</td>
-                      <td style={{ padding: '10px 8px' }}>
-                        <button
-                          type="button"
-                          onClick={() => onPracticeCategory(item.recommended_category)}
-                          style={{
-                            minHeight: '36px', padding: '0 12px',
-                            borderRadius: 'var(--radius-control)',
-                            border: '1px solid var(--color-border)',
-                            backgroundColor: 'var(--color-surface-raised)',
-                            color: 'var(--color-accent)',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                          }}
-                        >
-                          Practise this
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        {/* Classes & Assignments (Signed-in students) */}
-        {user.role === 'student' && (
-          <section
-            aria-label="Enrolled classes and assignments"
-            style={{
-              backgroundColor: 'var(--color-surface)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-container)',
-              padding: 'var(--space-5)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-4)',
-            }}
-          >
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Users size={18} color="var(--color-accent)" />
-                <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Classes and assignments</h2>
-              </div>
-
-              <form onSubmit={handleJoinClass} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
-                  type="text"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  placeholder="Join code (e.g. A7K9P2)"
-                  aria-label="Class join code"
-                  style={{
-                    minHeight: '36px', padding: '0 12px',
-                    borderRadius: 'var(--radius-control)',
-                    border: '1px solid var(--color-border)',
-                    backgroundColor: 'var(--color-code-bg)',
-                    color: 'var(--color-text)',
-                    fontSize: '14px',
-                    fontFamily: 'var(--font-mono)',
-                  }}
-                />
-                <button
-                  type="submit"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    minHeight: '36px', padding: '0 12px',
-                    borderRadius: 'var(--radius-control)',
-                    border: 'none',
-                    backgroundColor: 'var(--color-accent)',
-                    color: 'var(--color-on-accent)',
-                    fontSize: '14px',
-                    fontWeight: 600,
-                  }}
-                >
-                  <Plus size={14} />
-                  <span>Join class</span>
-                </button>
-              </form>
-            </div>
-
-            {joinError && <div style={{ color: 'var(--color-danger)', fontSize: '14px', fontWeight: 600 }}>{joinError}</div>}
-            {joinSuccess && <div style={{ color: 'var(--color-success)', fontSize: '14px', fontWeight: 600 }}>{joinSuccess}</div>}
-
-            {classes.length === 0 ? (
-              <p style={{ fontSize: '14px', color: 'var(--color-text-muted)' }}>
-                You haven&apos;t joined a class yet. Ask your instructor for a 6-character join code, or continue practising on your own.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {classes.map((cls) => (
-                  <span
-                    key={cls.id}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: 'var(--radius-pill)',
-                      backgroundColor: 'var(--color-surface-raised)',
-                      border: '1px solid var(--color-border)',
-                      fontSize: '14px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {cls.name} {cls.instructor_name ? `• ${cls.instructor_name}` : ''}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {assignments.length > 0 && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 'var(--space-3)' }}>
-                {assignments.map((asg) => (
-                  <div
-                    key={asg.id}
-                    style={{
-                      padding: 'var(--space-4)',
-                      borderRadius: 'var(--radius-control)',
-                      backgroundColor: 'var(--color-surface-raised)',
-                      border: '1px solid var(--color-border)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                        <span style={{ fontSize: '14px', fontWeight: 600 }}>{asg.title}</span>
-                        <span style={{ fontSize: '12px', fontWeight: 600, textTransform: 'uppercase', color: 'var(--color-accent)' }}>
-                          {asg.language}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
-                        {asg.class_name || 'Class'} • Max hint level {asg.max_level_allowed}
-                      </div>
-                      <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginTop: '8px', lineHeight: 1.5 }}>
-                        {asg.description}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenAssignment(asg)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                        padding: '8px 12px',
-                        borderRadius: 'var(--radius-control)',
-                        border: 'none',
-                        backgroundColor: 'var(--color-accent)',
-                        color: 'var(--color-on-accent)',
-                        fontSize: '14px',
-                        fontWeight: 600,
-                      }}
-                    >
-                      <BookOpen size={13} />
-                      <span>Open assignment</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* Recent Attempts Table (Section 9.4) */}
-        <section
-          aria-label="Recent attempts"
-          style={{
-            backgroundColor: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-container)',
-            padding: 'var(--space-5)',
-          }}
-        >
-          <h2 style={{ fontSize: '16px', fontWeight: 600, margin: '0 0 14px 0' }}>Recent attempts</h2>
-          {attempts.length === 0 ? (
-            <p style={{ fontSize: '14px', color: 'var(--color-text-muted)' }}>
-              Your debugging attempts will appear here after your first failing run.
-            </p>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                    <th style={{ padding: '10px 8px' }}>Date</th>
-                    <th style={{ padding: '10px 8px' }}>Language</th>
-                    <th style={{ padding: '10px 8px' }}>Concept</th>
-                    <th style={{ padding: '10px 8px' }}>Hints used</th>
-                    <th style={{ padding: '10px 8px' }}>Time</th>
-                    <th style={{ padding: '10px 8px' }}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {attempts.map((att) => (
-                    <tr key={att.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '10px 8px', color: 'var(--color-text-muted)' }}>{formatDate(att.started_at)}</td>
-                      <td style={{ padding: '10px 8px', fontWeight: 600, textTransform: 'uppercase' }}>{att.language}</td>
-                      <td style={{ padding: '10px 8px', fontWeight: 600 }}>{att.concept_label}</td>
-                      <td style={{ padding: '10px 8px' }}>{att.hints_used}</td>
-                      <td style={{ padding: '10px 8px' }}>{formatDuration(att.time_to_fix_seconds)}</td>
-                      <td style={{ padding: '10px 8px' }}>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            fontSize: '12px',
-                            fontWeight: 600,
-                            color: att.status === 'Fixed' ? 'var(--color-success)' : 'var(--color-warning)',
-                          }}
-                        >
-                          {att.status === 'Fixed' ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
-                          <span>{att.status}</span>
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        <button type="button" className="btn btn-primary" onClick={onGoToPractice}>Go to practice <ArrowRight size={16} /></button>
       </div>
+
+      <section className="tile-grid" aria-label="This week">
+        {stats.map(({ label, level, icon, value, note }) => (
+          <div key={label} className="card stat">
+            <span className="stat-icon" data-level={level} aria-hidden="true">{icon}</span>
+            <h2>{label}</h2>
+            <strong>{value}</strong>
+            <p>{note}</p>
+          </div>
+        ))}
+      </section>
+
+      <Card title="Concepts to practise" actions={concepts.length > 0 && <ViewSwitch view={view} onChange={setView} />}>
+        {concepts.length === 0 ? (
+          <p className="muted">Nothing here yet. Run some code and ask for a hint.</p>
+        ) : view === 'chart' ? (
+          <ul className="bar-list">
+            {concepts.map((item) => {
+              const { tone, icon } = STATUS[item.status_label] ?? STEADY;
+              return (
+                <li key={item.concept}>
+                  <div>
+                    <strong>{item.display_name}</strong>
+                    <span className="step-note"><span className="tone" data-tone={tone}>{icon} {item.status_label}</span> {plural(item.attempts, 'attempt')}</span>
+                  </div>
+                  <Bar value={item.practice_score} max={maxScore} tone={tone} />
+                  <span className="muted">Average hints: {item.avg_hints}</span>
+                  {practise(item)}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <DataTable head={['Concept', 'Status', 'Attempts', 'Average hints', 'Fixed', 'Practise']}>
+            {concepts.map((item) => (
+              <tr key={item.concept}>
+                <th scope="row">{item.display_name}</th>
+                <td>{item.status_label}</td>
+                <td>{item.attempts}</td>
+                <td>{item.avg_hints}</td>
+                <td>{item.resolved_count}</td>
+                <td>{practise(item)}</td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </Card>
+
+      {user.role === 'student' && (
+        <Card
+          title="Classes and assignments"
+          actions={
+            <form className="field row" onSubmit={handleJoinClass}>
+              <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="Join code" aria-label="Class join code" />
+              <button type="submit" className="btn"><Plus size={16} /> Join class</button>
+            </form>
+          }
+        >
+          {joinMessage && <p className="tone" data-tone={joinMessage.ok ? 'success' : 'danger'} role="status">{joinMessage.text}</p>}
+          {classes.length === 0 ? (
+            <p className="muted">You have not joined a class yet. Ask your instructor for a join code, or keep practising on your own.</p>
+          ) : (
+            <p className="muted">
+              {classes.map((c) => (c.instructor_name ? `${c.name} (${c.instructor_name})` : c.name)).join(', ')}
+            </p>
+          )}
+          {assignments.length > 0 && (
+            <ul className="tile-grid">
+              {assignments.map((item) => (
+                <li key={item.id} className="example-card">
+                  <h3>{item.title}</h3>
+                  <p>{item.description}</p>
+                  <div className="example-foot">
+                    <span className="step-note">{languageLabel(item.language)} · Hints up to level {item.max_level_allowed}</span>
+                    <button type="button" className="btn btn-small" aria-label={`Open assignment: ${item.title}`} onClick={() => onOpenAssignment(item)}>
+                      Open
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      <Card title="Recent attempts">
+        {attempts.length === 0 ? (
+          <p className="muted">Your attempts appear here after your first run with a problem.</p>
+        ) : (
+          <DataTable head={['Date', 'Language', 'Concept', 'Hints used', 'Time', 'Status']}>
+            {attempts.map((item) => (
+              <tr key={item.id}>
+                <td>{formatDate(item.started_at)}</td>
+                <td>{languageLabel(item.language)}</td>
+                <th scope="row">{item.concept_label}</th>
+                <td>{item.hints_used}</td>
+                <td>{formatDuration(item.time_to_fix_seconds)}</td>
+                <td>
+                  <span className="tone" data-tone={item.status === 'Fixed' ? 'success' : 'warning'}>
+                    {item.status === 'Fixed' ? <CircleCheck size={14} /> : <CircleAlert size={14} />} {item.status}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </Card>
     </div>
   );
 };

@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.api.rate_limit import enforce_run_rate_limit
 from app.runner import get_runner, RunResult
+from app.text import ProgramText
 
 router = APIRouter(tags=["Code Execution"])
 
@@ -13,11 +14,11 @@ class RunRequest(BaseModel):
         default="python",
         description="Programming language identifier (e.g. 'python')",
     )
-    code: str = Field(
+    code: ProgramText = Field(
         ...,
         description="Source code to execute",
     )
-    stdin: Optional[str] = Field(
+    stdin: Optional[ProgramText] = Field(
         default=None,
         description="Optional standard input string",
     )
