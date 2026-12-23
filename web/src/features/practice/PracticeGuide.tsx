@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowUp, ChevronRight } from 'lucide-react';
+import { ArrowUp, ChevronRight, ExternalLink } from 'lucide-react';
 import { Logo } from '../../components/Logo';
 import { LANGUAGE_IDS, LANGUAGES } from '../../lib/languages';
 import { useShortcuts } from '../../lib/shortcuts';
@@ -12,6 +12,8 @@ interface PracticeGuideProps {
   onOpenExample: (example: PracticeExample) => void;
   onOpenTour: () => void;
 }
+
+const EXTENSION_URL = 'https://marketplace.visualstudio.com/items?itemName=AwaisShabbir.socracode-vscode';
 
 const QUESTIONS = [
   {
@@ -80,6 +82,23 @@ export const PracticeGuide: React.FC<PracticeGuideProps> = ({ language, onOpenEx
         </ul>
       </section>
 
+      <section className="guide-section" aria-labelledby="extension-title">
+        <div className="guide-head">
+          <div>
+            <h2 id="extension-title">Use SocraCode in VS Code</h2>
+            <p>Get the same hints next to your own files. The extension is free and uses the account you have here.</p>
+          </div>
+          <a className="btn btn-primary" href={EXTENSION_URL} target="_blank" rel="noreferrer">
+            Get the extension <ExternalLink size={16} aria-label="(opens in a new tab)" />
+          </a>
+        </div>
+        <ol className="extension-steps">
+          <li><strong>Install it</strong> from the VS Code Marketplace, or search for "SocraCode" under Extensions in VS Code.</li>
+          <li><strong>Sign in</strong> in the SocraCode panel with your account from this website.</li>
+          <li><strong>Open your program</strong> and choose Help me. It runs on your computer, so Python, Java or a C++ compiler must be installed.</li>
+        </ol>
+      </section>
+
       <div className="guide-columns">
         <section className="guide-section" aria-labelledby="questions-title">
           <h2 id="questions-title">Common questions</h2>
@@ -109,6 +128,7 @@ export const PracticeGuide: React.FC<PracticeGuideProps> = ({ language, onOpenEx
         <Logo size={24} />
         <div className="row">
           <button type="button" className="btn btn-quiet btn-small" onClick={onOpenTour}>Take the tour</button>
+          <a className="btn btn-quiet btn-small" href={EXTENSION_URL} target="_blank" rel="noreferrer">VS Code extension</a>
           <button type="button" className="btn btn-quiet btn-small" onClick={() => window.scrollTo({ top: 0 })}>
             <ArrowUp size={16} /> Back to the editor
           </button>

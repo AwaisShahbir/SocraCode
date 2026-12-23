@@ -14,6 +14,12 @@ describe('PracticeGuide', () => {
     expect(screen.getByText('List the scores')).toBeTruthy();
   });
 
+  it('links to the VS Code extension', () => {
+    render(<PracticeGuide language="python" onOpenExample={vi.fn()} onOpenTour={vi.fn()} />);
+    const link = screen.getByRole('link', { name: /Get the extension/ });
+    expect(link.getAttribute('href')).toContain('itemName=AwaisShabbir.socracode-vscode');
+  });
+
   it('opens the chosen program', () => {
     const onOpenExample = vi.fn();
     render(<PracticeGuide language="cpp" onOpenExample={onOpenExample} onOpenTour={vi.fn()} />);
