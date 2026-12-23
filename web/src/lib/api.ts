@@ -86,9 +86,10 @@ const asJson = <T>(response: Response): Promise<T> => response.json();
 const asDone = async (): Promise<true> => true;
 
 /** Send a form. Returns the server's own message when it refuses. */
-async function submit<T>(path: string, body: object, refused: string): Promise<Result<T>> {
+async function submit<T>(path: string, body: object | undefined, refused: string, method = 'POST'): Promise<Result<T>> {
   try {
-    const response = await send(path, body);
+    const response = await send(path, body, method);
+    if (method !== 'POST') noticeEndedSession(response);
     const answer = await response.json().catch(() => ({}));
     if (response.ok) return { data: answer as T };
     return { error: typeof answer.detail === 'string' ? answer.detail : refused };
@@ -203,6 +204,16 @@ export async function fetchCurrentUser(): Promise<User | null> {
   }
 }
 
+/** Both answer with a message when it did not work. */
+export const deleteHistory = async (): Promise<string | undefined> =>
+  (await submit('/me/history', undefined, 'Your history was not deleted. Try again.', 'DELETE')).error;
+
+export async function deleteAccount(password: string): Promise<string | undefined> {
+  const { error } = await submit('/me/delete', { password }, 'Your account was not deleted. Try again.');
+  if (!error) signedIn = false;
+  return error;
+}
+
 export const fetchMyProgress = () => authed<ProgressDashboard>(() => send('/me/progress'), asJson);
 
 // --- Classes and assignments ---
@@ -217,8 +228,7 @@ export const joinClass = (joinCode: string) =>
 export const fetchAssignments = async (classId?: string) =>
   (await authed<Assignment[]>(async () => send(`/assignments${classId ? `?class_id=${idSegment(classId)}` : ''}`), asJson)) ?? [];
 
-export const createAssignment = (form: {
-  class_id: string;
+export interface AssignmentContent {
   title: string;
   language: string;
   description: string;
@@ -226,7 +236,16 @@ export const createAssignment = (form: {
   reference_solution?: string;
   constraints: string;
   max_level_allowed: number;
-}) => submit<Assignment>('/assignments', form, 'Could not save assignment.');
+}
+
+export const createAssignment = (classId: string, form: AssignmentContent) =>
+  submit<Assignment>('/assignments', { ...form, class_id: classId }, 'Could not save assignment.');
+
+export const updateAssignment = (id: string, form: AssignmentContent & { remove_solution: boolean }) =>
+  submit<Assignment>(`/assignments/${idSegment(id)}`, form, 'Could not save assignment.', 'PUT');
+
+export const deleteAssignment = async (id: string): Promise<string | undefined> =>
+  (await submit(`/assignments/${idSegment(id)}`, undefined, 'The assignment was not deleted. Try again.', 'DELETE')).error;
 
 export const fetchClassDashboard = (classId: string) =>
   authed<ClassDashboard>(async () => send(`/classes/${idSegment(classId)}/dashboard`), asJson);

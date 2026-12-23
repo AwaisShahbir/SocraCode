@@ -118,11 +118,20 @@ Registration, sign-in, sign-out and the current profile.
 
 `POST /runs` and `POST /runs/live` answer 503 when the sandbox is not ready. `POST /attempts` answers 403 when `assignment_id` belongs to a class the user is not in.
 
+### `DELETE /me/history`
+Deletes all attempts, hints and statistics of the signed-in person. The account stays. Answers 204.
+
+### `POST /me/delete`
+Body: `password`. Deletes the account and everything in it, for an instructor also the classes and assignments. Attempts of their students stay as free practice. Answers 204, or 403 when the password is wrong (limited like sign-in).
+
 ### `POST /classes`, `GET /classes`, `POST /classes/join`
 Instructor class creation with unique join codes, class listing, and student enrollment.
 
 ### `POST /assignments`, `GET /assignments`, `GET /assignments/{id}`
 Assignment creation and retrieval. `reference_solution` is stored server-side only and never returned in API responses.
+
+### `PUT /assignments/{id}`, `DELETE /assignments/{id}`
+Only for the instructor of the class. `PUT` takes the same fields as `POST` without `class_id`. Without `reference_solution` the saved one stays; `remove_solution: true` removes it. It is never sent back. A new `max_level_allowed` also counts for unfinished attempts. `DELETE` keeps the students' attempts as free practice.
 
 ### `GET /classes/{id}/dashboard`, `GET /classes/{id}/attempts/{attempt_id}`, `GET /classes/{id}/export`
 Instructor class analytics (students, concept heat summary, attempt metadata without source code), explicit single-attempt source drill-down, and CSV export.

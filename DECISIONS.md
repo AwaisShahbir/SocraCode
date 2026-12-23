@@ -48,3 +48,6 @@ Format: `YYYY-MM-DD | Decision | Reason`
 - 2026-12-23 | Instructor accounts need a code from the server owner | Anyone could register as an instructor. A code needs no email service and no administrator pages.
 - 2026-12-23 | Web sessions only as an HttpOnly cookie; only the extension gets a token | A script on the page could read the token in localStorage. VS Code keeps its token in SecretStorage.
 - 2026-12-23 | Failed sign-ins are limited per email and address, not all sign-ins | A whole class shares one address and must still be able to sign in.
+- 2026-12-23 | Deleting an account keeps nothing, but students keep their own work when an instructor or assignment goes | The attempts belong to the student. They become free practice.
+- 2026-12-23 | Time to fix is shown as the median | One program left open overnight would spoil an average.
+- 2026-12-23 | A saved reference solution is not shown again when editing | It never leaves the server (constraint 6), so the form offers keep, replace or remove.

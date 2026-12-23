@@ -3,6 +3,20 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Unreleased] - Settings and complete instructor pages - 2026-12-23
+
+### Added
+- Settings page: theme, editor text size, changeable keyboard shortcuts (with a check for keys that are already used), privacy statement, delete my history, delete my account.
+- Instructors can edit and delete assignments, open a page per student, and see the time to fix per student, attempt and assignment, also in the CSV file.
+
+### Changed
+- A new hint limit also counts for students who are already working on the assignment.
+- Shortcuts work in the whole practice page. Tooltips, the tour and the guide show the chosen keys.
+- On small screens the theme is chosen in the settings.
+
+### Security
+- Names in the CSV file cannot become spreadsheet formulas.
+
 ## [Unreleased] - More mistakes, wrong results in all languages, retrained models - 2026-12-23
 
 ### Added

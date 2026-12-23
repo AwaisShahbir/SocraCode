@@ -13,7 +13,6 @@ interface CodeEditorProps {
   onChange: (value: string) => void;
   resolvedTheme: 'light' | 'dark';
   language: string;
-  onRunShortcut: () => void;
   highlight: LineHighlight | null;
   fontSize: number;
 }
@@ -56,20 +55,14 @@ const defineThemes: BeforeMount = (monaco) => {
   });
 };
 
-export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolvedTheme, language, onRunShortcut, highlight, fontSize }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolvedTheme, language, highlight, fontSize }) => {
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const marksRef = useRef<ReturnType<Parameters<OnMount>[0]['createDecorationsCollection']> | null>(null);
   const [isReady, setIsReady] = useState(false);
-  // The editor keeps the first shortcut it is given, so it must read the newest handler from here.
-  const runRef = useRef(onRunShortcut);
-  useEffect(() => {
-    runRef.current = onRunShortcut;
-  }, [onRunShortcut]);
 
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
     marksRef.current = editor.createDecorationsCollection();
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current());
     // Tab writes a tab in the editor, so Escape is the keyboard way out (WCAG 2.1.2).
     editor.addCommand(
       monaco.KeyCode.Escape,

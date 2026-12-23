@@ -1,6 +1,8 @@
 import csv
 import io
 from collections import defaultdict
+from datetime import datetime
+from statistics import median
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
@@ -39,6 +41,7 @@ class ClassStudentRow(BaseModel):
     attempts_count: int
     resolved_count: int
     avg_hints: float
+    median_seconds_to_fix: Optional[int] = None
     last_active: Optional[str] = None
 
 
@@ -65,6 +68,16 @@ class ClassAttemptSummary(BaseModel):
     current_level: int
     resolved_at: Optional[str] = None
     started_at: str
+    seconds_to_fix: Optional[int] = None
+
+
+class AssignmentResult(BaseModel):
+    assignment_id: str
+    students_started: int
+    attempts: int
+    resolved_count: int
+    avg_hints: float
+    median_seconds_to_fix: Optional[int] = None
 
 
 class ClassDashboardResponse(BaseModel):
@@ -72,6 +85,7 @@ class ClassDashboardResponse(BaseModel):
     students: List[ClassStudentRow]
     concept_heat: List[ClassConceptHeat]
     attempts: List[ClassAttemptSummary]
+    assignment_results: List[AssignmentResult]
 
 
 class AttemptDetailResponse(BaseModel):
@@ -89,6 +103,28 @@ class AttemptDetailResponse(BaseModel):
     started_at: str
     resolved_at: Optional[str] = None
     hint_events: List[Dict[str, Any]]
+
+
+def _seconds_to_fix(attempt: Dict[str, Any]) -> Optional[int]:
+    if not attempt.get("resolved_at"):
+        return None
+    spent = datetime.fromisoformat(attempt["resolved_at"]) - datetime.fromisoformat(attempt["started_at"])
+    return max(1, int(spent.total_seconds()))
+
+
+def _results(attempts: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The median, because one program that was left open overnight would spoil an average."""
+    times = [t for t in map(_seconds_to_fix, attempts) if t is not None]
+    return {
+        "resolved_count": len(times),
+        "avg_hints": round(sum(int(a.get("current_level", 0)) for a in attempts) / len(attempts), 1) if attempts else 0.0,
+        "median_seconds_to_fix": int(median(times)) if times else None,
+    }
+
+
+def _spreadsheet_safe(text: str) -> str:
+    """A name like "=1+1" must stay text when the file is opened in a spreadsheet."""
+    return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
 def _require_owned_class(class_id: str, instructor: Dict[str, Any]) -> Dict[str, Any]:
@@ -191,21 +227,13 @@ def get_class_dashboard(
                 current_level=int(att.get("current_level", 0)),
                 resolved_at=att.get("resolved_at"),
                 started_at=att["started_at"],
+                seconds_to_fix=_seconds_to_fix(att),
             )
         )
 
     student_rows: List[ClassStudentRow] = []
     for stu in enrolled:
         s_attempts = student_buckets.get(stu["id"], [])
-        resolved_cnt = sum(1 for a in s_attempts if a.get("resolved_at"))
-        avg_hints = (
-            round(
-                sum(int(a.get("current_level", 0)) for a in s_attempts) / len(s_attempts),
-                1,
-            )
-            if s_attempts
-            else 0.0
-        )
         last_active = s_attempts[0]["started_at"] if s_attempts else stu.get("enrolled_at")
         student_rows.append(
             ClassStudentRow(
@@ -213,8 +241,7 @@ def get_class_dashboard(
                 name=stu["name"],
                 email=stu["email"],
                 attempts_count=len(s_attempts),
-                resolved_count=resolved_cnt,
-                avg_hints=avg_hints,
+                **_results(s_attempts),
                 last_active=last_active,
             )
         )
@@ -225,7 +252,16 @@ def get_class_dashboard(
         reverse=True,
     )
 
+    by_assignment: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for att in raw_attempts:
+        if att.get("assignment_id"):
+            by_assignment[att["assignment_id"]].append(att)
+
     return ClassDashboardResponse(
+        assignment_results=[
+            AssignmentResult(assignment_id=key, students_started=len({a["user_id"] for a in found}), attempts=len(found), **_results(found))
+            for key, found in by_assignment.items()
+        ],
         class_info=ClassSummary(
             **cls,
             student_count=len(enrolled),
@@ -296,15 +332,16 @@ def export_class_csv(
             "resolved",
             "started_at",
             "resolved_at",
+            "seconds_to_fix",
         ]
     )
     for att in raw_attempts:
         writer.writerow(
             [
                 att["id"],
-                att.get("student_name") or "",
-                att.get("student_email") or "",
-                att.get("assignment_title") or "Free Practice",
+                _spreadsheet_safe(att.get("student_name") or ""),
+                _spreadsheet_safe(att.get("student_email") or ""),
+                _spreadsheet_safe(att.get("assignment_title") or "Free Practice"),
                 att["language"],
                 att["category"],
                 att["concept"],
@@ -312,6 +349,7 @@ def export_class_csv(
                 "yes" if att.get("resolved_at") else "no",
                 att["started_at"],
                 att.get("resolved_at") or "",
+                _seconds_to_fix(att) or "",
             ]
         )
 

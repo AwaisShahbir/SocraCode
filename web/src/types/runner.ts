@@ -158,6 +158,8 @@ export interface ClassStudentRow {
   attempts_count: number;
   resolved_count: number;
   avg_hints: number;
+  /** The middle value, so one program left open overnight does not distort it. */
+  median_seconds_to_fix: number | null;
   last_active: string | null;
 }
 
@@ -182,6 +184,16 @@ export interface ClassAttemptSummary {
   current_level: number;
   resolved_at: string | null;
   started_at: string;
+  seconds_to_fix: number | null;
+}
+
+export interface AssignmentResult {
+  assignment_id: string;
+  students_started: number;
+  attempts: number;
+  resolved_count: number;
+  avg_hints: number;
+  median_seconds_to_fix: number | null;
 }
 
 export interface ClassDashboard {
@@ -189,6 +201,7 @@ export interface ClassDashboard {
   students: ClassStudentRow[];
   concept_heat: ClassConceptHeat[];
   attempts: ClassAttemptSummary[];
+  assignment_results: AssignmentResult[];
 }
 
 export interface ClassAttemptDetail {

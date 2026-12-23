@@ -3,6 +3,7 @@ import { AArrowDown, AArrowUp, BookOpen, Check, CircleAlert, CircleCheck, Code2,
 import { LANGUAGE_IDS, LANGUAGES } from './lib/languages';
 import { useLadderWidth } from './lib/ladderWidth';
 import { useTheme } from './lib/theme';
+import { keysOf, useShortcuts } from './lib/shortcuts';
 import { useCopy } from './lib/useCopy';
 import { useLiveRun } from './lib/useLiveRun';
 import { detectLanguageMismatch } from './lib/languageDetect';
@@ -19,6 +20,7 @@ import { AuthModal } from './features/auth/AuthModal';
 import { OnboardingTour } from './features/auth/OnboardingTour';
 import { SignInGate } from './features/auth/SignInGate';
 import { StudentDashboard } from './features/dashboard/StudentDashboard';
+import { SettingsPage } from './features/settings/SettingsPage';
 import { InstructorDashboard } from './features/instructor/InstructorDashboard';
 import {
   createAttempt,
@@ -64,7 +66,7 @@ export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<AppView>('practice');
   const [user, setUser] = useState<User | null>(null);
   // While a saved session is being checked, do not show "Sign in" to someone who is signed in.
-  const [isCheckingUser, setIsCheckingUser] = useState(() => Boolean(isSignedIn()));
+  const [isCheckingUser, setIsCheckingUser] = useState(true);
   const [auth, setAuth] = useState<{ mode: 'login' | 'register'; reason: string | null } | null>(null);
   const [tourOpen, setTourOpen] = useState(() => {
     try {
@@ -101,6 +103,7 @@ export const App: React.FC = () => {
   const lastAnswers = useRef('');
   const ladder = useLadderWidth();
   const { copied, copy } = useCopy();
+  const shortcuts = useShortcuts();
   const [fontSize, setFontSize] = useState(() => {
     try {
       const saved = Number(localStorage.getItem('socracode_font_size'));
@@ -151,9 +154,7 @@ export const App: React.FC = () => {
     }
   };
 
-  const changeFontSize = (step: 1 | -1) => {
-    const next = FONT_SIZES[FONT_SIZES.indexOf(fontSize) + step];
-    if (!next) return;
+  const changeFontSize = (next: number) => {
     setFontSize(next);
     try {
       localStorage.setItem('socracode_font_size', String(next));
@@ -427,14 +428,18 @@ export const App: React.FC = () => {
     else setStatus({ text: `Signed in as ${signedIn.name}.`, kind: 'success' });
   };
 
-  const handleSignOut = async () => {
-    await logoutUser().catch(() => undefined);
+  const leaveAccount = (message: string) => {
     setUser(null);
     clearAttempt();
     setFailedProgram(null);
     setActiveAssignment(null);
     setActiveView('practice');
-    setStatus({ text: 'Signed out. You can still write and run code.', kind: 'info' });
+    setStatus({ text: message, kind: 'info' });
+  };
+
+  const handleSignOut = async () => {
+    await logoutUser().catch(() => undefined);
+    leaveAccount('Signed out. You can still write and run code.');
   };
 
   const finishAttempt = async (note: string) => {
@@ -448,17 +453,22 @@ export const App: React.FC = () => {
     );
   };
 
-  // The shortcut follows the same rule as the button: level 5 needs its confirmation dialog.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
-        e.preventDefault();
-        if (activeAttempt?.current_level !== 4) void handleGetNextHint();
-      }
+      const keys = keysOf(e);
+      if (activeView !== 'practice' || (keys !== shortcuts.run && keys !== shortcuts.hint)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      if (keys === shortcuts.run) void handleRun();
+      // The same rule as the button: level 5 needs its confirmation dialog.
+      else if (activeAttempt?.current_level !== 4) void handleGetNextHint();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeAttempt, handleGetNextHint]);
+    // Before the editor sees the keys, because it has its own use for some of them.
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeView, activeAttempt, handleGetNextHint, handleRun, shortcuts]);
 
   const shownFile =
     fileName ??
@@ -510,6 +520,27 @@ export const App: React.FC = () => {
               <SignInGate title="Instructor dashboard" text="Sign in with an instructor account to manage your classes." onOpenAuth={openAuth} />
             )
           )}
+        </main>
+      )}
+
+      {activeView === 'settings' && (
+        <main id="main-content">
+          <SettingsPage
+            user={user}
+            themeMode={mode}
+            onThemeChange={setMode}
+            fontSize={fontSize}
+            fontSizes={FONT_SIZES}
+            onFontSizeChange={changeFontSize}
+            onOpenAuth={openAuth}
+            onHistoryDeleted={() => {
+              // The open hints belonged to a deleted attempt.
+              clearAttempt();
+              setFailedProgram(null);
+              setStatus(START);
+            }}
+            onAccountDeleted={() => leaveAccount('Your account is deleted. You can still write and run code.')}
+          />
         </main>
       )}
 
@@ -577,7 +608,7 @@ export const App: React.FC = () => {
                     aria-label="Smaller text"
                     title="Smaller text"
                     disabled={fontSize === FONT_SIZES[0]}
-                    onClick={() => changeFontSize(-1)}
+                    onClick={() => changeFontSize(FONT_SIZES[FONT_SIZES.indexOf(fontSize) - 1])}
                   >
                     <AArrowDown size={18} />
                   </button>
@@ -587,7 +618,7 @@ export const App: React.FC = () => {
                     aria-label="Larger text"
                     title="Larger text"
                     disabled={fontSize === FONT_SIZES[FONT_SIZES.length - 1]}
-                    onClick={() => changeFontSize(1)}
+                    onClick={() => changeFontSize(FONT_SIZES[FONT_SIZES.indexOf(fontSize) + 1])}
                   >
                     <AArrowUp size={18} />
                   </button>
@@ -598,7 +629,7 @@ export const App: React.FC = () => {
                   className="btn btn-primary btn-run"
                   onClick={() => void handleRun()}
                   disabled={isRunning}
-                  title="Ctrl + Enter"
+                  title={shortcuts.run}
                 >
                   <Play size={16} fill="currentColor" /> {isRunning ? 'Running' : 'Run'}
                 </button>
@@ -611,7 +642,6 @@ export const App: React.FC = () => {
                 onChange={setCode}
                 resolvedTheme={resolvedTheme}
                 language={language}
-                onRunShortcut={() => void handleRun()}
                 highlight={highlight}
                 fontSize={fontSize}
               />
@@ -635,7 +665,7 @@ export const App: React.FC = () => {
                   <span>{status.text}</span>
                   {undo && <button type="button" className="link-btn" onClick={handleUndo}>Undo</button>}
                 </div>
-                <span className="status-tip"><kbd>Ctrl</kbd> <kbd>Enter</kbd> to run</span>
+                <span className="status-tip"><kbd>{shortcuts.run}</kbd> to run</span>
               </div>
             </div>
             <OutputConsole

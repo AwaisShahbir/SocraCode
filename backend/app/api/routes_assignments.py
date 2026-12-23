@@ -11,8 +11,7 @@ assignment_repo = AssignmentRepository()
 class_repo = ClassRepository()
 
 
-class CreateAssignmentRequest(BaseModel):
-    class_id: str = Field(..., min_length=1)
+class AssignmentContent(BaseModel):
     title: str = Field(..., min_length=1, max_length=120)
     language: str = Field(default="python")
     description: str = Field(..., min_length=1, max_length=4000)
@@ -23,6 +22,16 @@ class CreateAssignmentRequest(BaseModel):
     )
     constraints: str = Field(default="")
     max_level_allowed: int = Field(default=4, ge=1, le=5)
+
+
+class CreateAssignmentRequest(AssignmentContent):
+    class_id: str = Field(..., min_length=1)
+
+
+class UpdateAssignmentRequest(AssignmentContent):
+    """Without `reference_solution`, the saved one stays. The page cannot send it back, because it never gets it."""
+
+    remove_solution: bool = False
 
 
 class AssignmentPublic(BaseModel):
@@ -133,3 +142,41 @@ def get_assignment(
     cls = assert_can_access_class(item["class_id"], user)
     item["class_name"] = cls["name"]
     return AssignmentPublic(**item)
+
+
+def _own_assignment(assignment_id: str, instructor: Dict[str, Any]) -> Dict[str, Any]:
+    item = assignment_repo.get_public_assignment(assignment_id)
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found.")
+    item["class_name"] = assert_can_access_class(item["class_id"], instructor)["name"]
+    return item
+
+
+@router.put("/assignments/{assignment_id}", response_model=AssignmentPublic)
+def update_assignment(
+    assignment_id: str,
+    req: UpdateAssignmentRequest,
+    instructor: Dict[str, Any] = Depends(require_instructor),
+) -> AssignmentPublic:
+    """Change an assignment. A new hint limit also counts for students who are working on it."""
+    before = _own_assignment(assignment_id, instructor)
+    changes: Dict[str, Any] = {
+        "title": req.title.strip(),
+        "language": _normalize_language(req.language),
+        "description": req.description.strip(),
+        "starter_code": req.starter_code,
+        "constraints": req.constraints.strip(),
+        "max_level_allowed": req.max_level_allowed,
+    }
+    if req.remove_solution:
+        changes["reference_solution"] = None
+    elif req.reference_solution and req.reference_solution.strip():
+        changes["reference_solution"] = req.reference_solution
+    return AssignmentPublic(**assignment_repo.update_assignment(assignment_id, changes), class_name=before["class_name"])
+
+
+@router.delete("/assignments/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_assignment(assignment_id: str, instructor: Dict[str, Any] = Depends(require_instructor)) -> None:
+    """Delete an assignment. The attempts of the students stay."""
+    _own_assignment(assignment_id, instructor)
+    assignment_repo.delete_assignment(assignment_id)

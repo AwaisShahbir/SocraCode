@@ -212,3 +212,29 @@ def logout(response: Response) -> Dict[str, str]:
 def get_me(user: Dict[str, Any] = Depends(require_current_user)) -> UserPublic:
     """Return the authenticated user's profile."""
     return UserPublic(**user)
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+@router.delete("/me/history", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_history(user: Dict[str, Any] = Depends(require_current_user)) -> None:
+    """Delete all programs, hints and progress of the signed-in person. The account stays."""
+    user_repo.delete_history(user["id"])
+
+
+@router.post("/me/delete", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_account(
+    req: DeleteAccountRequest, request: Request, response: Response, user: Dict[str, Any] = Depends(require_current_user)
+) -> None:
+    """Delete the account and everything in it. The password proves that it is really the owner."""
+    pair = f"{client_key(request)} {user['email']}"
+    refuse_if_blocked(sign_in_failures.wait_seconds(pair))
+    stored = user_repo.get_by_id(user["id"])
+    if not stored or not verify_password(req.password, stored["password_hash"]):
+        sign_in_failures.check(pair)
+        # Not 401: the session itself is fine, so the page must not sign the person out.
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="The password is not correct. Nothing was deleted.")
+    user_repo.delete_account(user["id"])
+    response.delete_cookie(key=settings.cookie_name, path="/")

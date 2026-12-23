@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, CircleAlert, CircleCheck, Clock, Flame, Lightbulb, LoaderCircle, Plus, TrendingUp } from 'lucide-react';
 import { fetchAssignments, fetchClasses, fetchMyProgress, joinClass } from '../../lib/api';
+import { formatDate, formatDuration } from '../../lib/format';
 import { languageLabel } from '../../lib/languages';
 import { plural } from '../../lib/plural';
 import type { Assignment, ClassSummary, ConceptPracticeItem, ProgressDashboard, User } from '../../types/runner';
@@ -12,15 +13,6 @@ interface StudentDashboardProps {
   onOpenAssignment: (assignment: Assignment) => void;
   onGoToPractice: () => void;
 }
-
-function formatDuration(seconds: number | null | undefined): string {
-  if (seconds == null) return '—';
-  const total = Math.round(seconds);
-  return total < 60 ? `${total}s` : `${Math.floor(total / 60)}m ${total % 60}s`;
-}
-
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 const STATUS: Record<string, { tone: Tone; icon: React.ReactNode }> = {
   'Needs practice': { tone: 'warning', icon: <Flame size={14} /> },

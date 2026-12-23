@@ -1,9 +1,9 @@
 import React from 'react';
-import { CircleHelp, LogOut } from 'lucide-react';
+import { CircleHelp, LogOut, Settings } from 'lucide-react';
 import { Logo } from './Logo';
 import type { ThemeMode, User } from '../types/runner';
 
-export type AppView = 'practice' | 'dashboard' | 'instructor';
+export type AppView = 'practice' | 'dashboard' | 'instructor' | 'settings';
 
 interface HeaderProps {
   themeMode: ThemeMode;
@@ -53,6 +53,16 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="header-actions">
         <button type="button" className="btn btn-quiet btn-small" onClick={onOpenTour} aria-label="Help" title="How SocraCode works">
           <CircleHelp size={20} />
+        </button>
+        <button
+          type="button"
+          className="btn btn-quiet btn-small"
+          onClick={() => onNavigate('settings')}
+          aria-label="Settings"
+          aria-current={activeView === 'settings' ? 'page' : undefined}
+          title="Settings"
+        >
+          <Settings size={20} />
         </button>
         <label>
           <span className="visually-hidden">Theme</span>

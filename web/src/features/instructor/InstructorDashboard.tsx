@@ -1,28 +1,33 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Download, Plus } from 'lucide-react';
+import { Check, Copy, Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import {
   createClass,
+  deleteAssignment,
   downloadClassCsv,
   fetchAssignments,
   fetchClassAttemptDetail,
   fetchClassDashboard,
   fetchClasses,
 } from '../../lib/api';
+import { formatDuration } from '../../lib/format';
 import { languageLabel } from '../../lib/languages';
 import { plural } from '../../lib/plural';
 import { useCopy } from '../../lib/useCopy';
 import type { Assignment, ClassAttemptDetail, ClassDashboard, ClassSummary } from '../../types/runner';
 import { Bar, Card, DataTable, ViewSwitch, type View } from '../dashboard/parts';
 import { AssignmentForm } from './AssignmentForm';
+import { AttemptsTable } from './AttemptsTable';
+import { StudentDetail } from './StudentDetail';
 
-type SortKey = 'name' | 'attempts_count' | 'resolved_count' | 'avg_hints';
+type SortKey = 'name' | 'attempts_count' | 'resolved_count' | 'avg_hints' | 'median_seconds_to_fix';
 
 const SORTABLE: { key: SortKey; label: string }[] = [
   { key: 'name', label: 'Student' },
   { key: 'attempts_count', label: 'Attempts' },
   { key: 'resolved_count', label: 'Fixed' },
   { key: 'avg_hints', label: 'Average hints' },
+  { key: 'median_seconds_to_fix', label: 'Time to fix' },
 ];
 
 /** Classes, assignments and progress. Shown only to a signed-in instructor. */
@@ -33,7 +38,14 @@ export const InstructorDashboard: React.FC = () => {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [newClassName, setNewClassName] = useState('');
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
-  const [showForm, setShowForm] = useState(false);
+  // The open form: a new assignment, or the one that is being changed.
+  const [form, setForm] = useState<'new' | Assignment | null>(null);
+  const [deleting, setDeleting] = useState<Assignment | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [studentId, setStudentId] = useState<string | null>(null);
+  // Counts up to fetch the class again after a change.
+  const [version, setVersion] = useState(0);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({ key: 'name', ascending: true });
   const [view, setView] = useState<View>('chart');
@@ -58,7 +70,7 @@ export const InstructorDashboard: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [classId]);
+  }, [classId, version]);
 
   const students = useMemo(() => {
     const text = query.trim().toLowerCase();
@@ -67,9 +79,39 @@ export const InstructorDashboard: React.FC = () => {
       .filter((s) => `${s.name}\n${s.email}`.toLowerCase().includes(text))
       .sort((a, b) => {
         const [x, y] = [a[sort.key], b[sort.key]];
+        // Students without a value come last in both directions.
+        if (x === null || y === null) return Number(x === null) - Number(y === null);
         return direction * (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y));
       });
   }, [dashboard, query, sort]);
+
+  const openClass = (id: string) => {
+    setClassId(id);
+    setForm(null);
+    setStudentId(null);
+  };
+
+  const handleDelete = async () => {
+    if (!deleting) return;
+    setIsDeleting(true);
+    const problem = await deleteAssignment(deleting.id);
+    setIsDeleting(false);
+    if (problem) {
+      setDeleteError(problem);
+      return;
+    }
+    if (typeof form === 'object' && form?.id === deleting.id) setForm(null);
+    setMessage({ text: `Deleted the assignment "${deleting.title}".`, ok: true });
+    setDeleting(null);
+    setVersion((n) => n + 1);
+  };
+
+  const handleBackFromStudent = () => {
+    const id = studentId;
+    setStudentId(null);
+    // Back to the row the instructor came from.
+    window.setTimeout(() => document.getElementById(`student-${id}`)?.focus());
+  };
 
   const handleCreateClass = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,7 +126,7 @@ export const InstructorDashboard: React.FC = () => {
       return;
     }
     setClasses((prev) => [data, ...(prev ?? [])]);
-    setClassId(data.id);
+    openClass(data.id);
     setNewClassName('');
     setMessage({ text: `Created ${data.name}. Give students the join code ${data.join_code}.`, ok: true });
   };
@@ -104,6 +146,7 @@ export const InstructorDashboard: React.FC = () => {
   const selected = classes?.find((c) => c.id === classId);
   const concepts = dashboard?.concept_heat ?? [];
   const attempts = dashboard?.attempts ?? [];
+  const student = dashboard?.students.find((s) => s.student_id === studentId);
 
   return (
     <div className="page">
@@ -121,12 +164,22 @@ export const InstructorDashboard: React.FC = () => {
       {message && <p className="tone" data-tone={message.ok ? 'success' : 'danger'} role="status">{message.text}</p>}
       {classes?.length === 0 && <p className="card muted">No classes yet. Create your first class to get a join code for your students.</p>}
 
-      {selected && (
+      {selected && student && (
+        <StudentDetail
+          student={student}
+          attempts={attempts.filter((a) => a.student_id === student.student_id)}
+          assignments={assignments}
+          onBack={handleBackFromStudent}
+          onViewAttempt={(id) => void handleViewAttempt(id)}
+        />
+      )}
+
+      {selected && !student && (
         <>
           <div className="card row">
             <label className="row muted">
               Class
-              <select className="select" value={classId} onChange={(e) => setClassId(e.target.value)}>
+              <select className="select" value={classId} onChange={(e) => openClass(e.target.value)}>
                 {classes?.map((c) => <option key={c.id} value={c.id}>{c.name} ({plural(c.student_count, 'student')})</option>)}
               </select>
             </label>
@@ -135,20 +188,22 @@ export const InstructorDashboard: React.FC = () => {
             </button>
             <div className="toolbar-end">
               <button type="button" className="btn" onClick={() => void handleExport(selected)}><Download size={16} /> Export CSV</button>
-              <button type="button" className="btn btn-primary" aria-expanded={showForm} onClick={() => setShowForm(!showForm)}>
+              <button type="button" className="btn btn-primary" aria-expanded={form === 'new'} onClick={() => setForm(form === 'new' ? null : 'new')}>
                 <Plus size={16} /> New assignment
               </button>
             </div>
           </div>
 
-          {showForm && (
-            <Card title="New assignment">
+          {form && (
+            <Card title={form === 'new' ? 'New assignment' : `Edit "${form.title}"`}>
               <AssignmentForm
+                key={form === 'new' ? 'new' : form.id}
+                editing={form === 'new' ? undefined : form}
                 classId={classId}
-                onCancel={() => setShowForm(false)}
+                onCancel={() => setForm(null)}
                 onSaved={(saved) => {
-                  setAssignments((prev) => [saved, ...prev]);
-                  setShowForm(false);
+                  setVersion((n) => n + 1);
+                  setForm(null);
                   setMessage({ text: `Saved the assignment "${saved.title}".`, ok: true });
                 }}
               />
@@ -158,13 +213,35 @@ export const InstructorDashboard: React.FC = () => {
           {assignments.length > 0 && (
             <Card title="Assignments">
               <ul className="tile-grid">
-                {assignments.map((item) => (
+                {assignments.map((item) => {
+                  const result = dashboard?.assignment_results.find((r) => r.assignment_id === item.id);
+                  return (
                   <li key={item.id} className="example-card">
                     <h3>{item.title}</h3>
                     <p>{languageLabel(item.language)} · Hints up to level {item.max_level_allowed}</p>
                     <span className="step-note">{item.has_reference_solution ? 'Your solution is saved' : 'No solution added'}</span>
+                    <p>
+                      {result
+                        ? `${plural(result.students_started, 'student')} needed help · ${result.resolved_count} of ${plural(result.attempts, 'attempt')} fixed · Average hint level ${result.avg_hints} · Time to fix ${formatDuration(result.median_seconds_to_fix)}`
+                        : 'No attempts yet'}
+                    </p>
+                    <div className="row">
+                      <button type="button" className="btn btn-small" aria-label={`Edit ${item.title}`} onClick={() => setForm(item)}><Pencil size={16} /> Edit</button>
+                      <button
+                        type="button"
+                        className="btn btn-small btn-danger"
+                        aria-label={`Delete ${item.title}`}
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleting(item);
+                        }}
+                      >
+                        <Trash2 size={16} /> Delete
+                      </button>
+                    </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </Card>
           )}
@@ -227,10 +304,11 @@ export const InstructorDashboard: React.FC = () => {
               >
                 {students.map((s) => (
                   <tr key={s.student_id}>
-                    <th scope="row">{s.name}</th>
+                    <th scope="row"><button type="button" id={`student-${s.student_id}`} className="link-btn" title="Open this student" onClick={() => setStudentId(s.student_id)}>{s.name}</button></th>
                     <td>{s.attempts_count}</td>
                     <td>{s.resolved_count}</td>
                     <td>{s.avg_hints}</td>
+                    <td>{formatDuration(s.median_seconds_to_fix)}</td>
                     <td>{s.email}</td>
                   </tr>
                 ))}
@@ -242,22 +320,23 @@ export const InstructorDashboard: React.FC = () => {
             {attempts.length === 0 ? (
               <p className="muted">No attempts in this class yet.</p>
             ) : (
-              <DataTable head={['Student', 'Assignment', 'Language', 'Concept', 'Hint level', 'Status', 'Code']}>
-                {attempts.map((item) => (
-                  <tr key={item.id}>
-                    <th scope="row">{item.student_name}</th>
-                    <td>{item.assignment_title ?? 'Free practice'}</td>
-                    <td>{languageLabel(item.language)}</td>
-                    <td>{item.concept_label}</td>
-                    <td>{item.current_level}</td>
-                    <td><span className="tone" data-tone={item.resolved_at ? 'success' : 'warning'}>{item.resolved_at ? 'Fixed' : 'In progress'}</span></td>
-                    <td><button type="button" className="btn btn-small" onClick={() => void handleViewAttempt(item.id)}>View attempt</button></td>
-                  </tr>
-                ))}
-              </DataTable>
+              <AttemptsTable attempts={attempts} showStudent onView={(id) => void handleViewAttempt(id)} />
             )}
           </Card>
         </>
+      )}
+
+      {deleting && (
+        <Dialog title={`Delete "${deleting.title}"?`} onClose={() => setDeleting(null)}>
+          <p>Students can no longer open this assignment, and your saved solution is removed. Their attempts stay, listed as free practice. It cannot be undone.</p>
+          {deleteError && <p className="alert" role="alert">{deleteError}</p>}
+          <div className="dialog-actions">
+            <button type="button" className="btn" data-autofocus onClick={() => setDeleting(null)}>Keep it</button>
+            <button type="button" className="btn btn-danger" disabled={isDeleting} onClick={() => void handleDelete()}>
+              {isDeleting ? 'Deleting' : 'Delete assignment'}
+            </button>
+          </div>
+        </Dialog>
       )}
 
       {detail && (
