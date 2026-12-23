@@ -2,7 +2,7 @@
   "name": "socracode-vscode",
   "displayName": "SocraCode",
   "description": "Socratic debugging tutor for Python, Java, and C++ with a backend-enforced 5-level hint ladder.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "socracode",
   "engines": {
     "vscode": "^1.90.0"
@@ -50,6 +50,11 @@
         "icon": "$(arrow-down)"
       },
       {
+        "command": "socracode.openAssignment",
+        "title": "SocraCode: Open an assignment",
+        "icon": "$(book)"
+      },
+      {
         "command": "socracode.signIn",
         "title": "SocraCode: Sign in"
       },
@@ -78,6 +83,18 @@
         {
           "command": "socracode.helpMe",
           "when": "view == socracode.hintView",
+          "group": "navigation"
+        },
+        {
+          "command": "socracode.openAssignment",
+          "when": "view == socracode.hintView",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "socracode.helpMe",
+          "when": "editorLangId == python || editorLangId == java || editorLangId == cpp",
           "group": "navigation"
         }
       ]
@@ -119,8 +136,8 @@
         },
         "socracode.privacyNotice": {
           "type": "string",
-          "default": "Local-first privacy: SocraCode runs your code locally on your own machine and sends only the active editor code, language, and captured error text to the configured SocraCode backend when you request hints.",
-          "markdownDescription": "**Privacy statement (read-only notice):** SocraCode executes your program **on your own machine**. Only the active file's source code, language, and captured compiler/runtime error text are sent to your configured `socracode.backendUrl` (`source=\"extension\"`). Other workspace files and environment secrets are never read or transmitted.",
+          "default": "SocraCode runs your code on your own computer. When you ask for help, it sends the open file's code, its language, what the program printed or its error, and the input and correct output you typed in the panel.",
+          "markdownDescription": "**Privacy statement (read-only notice):** SocraCode runs your program **on your own computer**. When you ask for help, it sends the open file's code, its language, what the program printed or its error, and the input and correct output you typed in the panel to `#socracode.backendUrl#`. Your ratings and notes are sent when you save them. Folder names, other files and environment secrets are never sent.",
           "scope": "application"
         }
       }
@@ -129,11 +146,21 @@
   "scripts": {
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "test": "npm run compile && node --test out/test/*.test.js"
+    "test": "npm run compile && node --test out/test/*.test.js",
+    "vscode:prepublish": "npm run compile",
+    "test:vscode": "npm run compile && node out/test/vscode/launch.js",
+    "package": "npx --yes @vscode/vsce@4.1.1 package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
     "@types/vscode": "^1.90.0",
     "typescript": "~5.8.3"
+  },
+  "private": true,
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AwaisShahbir/SocraCode.git",
+    "directory": "extension"
   }
 }

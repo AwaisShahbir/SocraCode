@@ -6,6 +6,8 @@ import type { LocalRunResult, LocalRunnerOptions, SupportedLanguage } from './ty
 
 const DEFAULT_TIMEOUT_MS = 5000;
 const DEFAULT_MAX_OUTPUT_BYTES = 65536;
+/** Compilers need seconds even for a small program, more so on their first start. */
+const COMPILE_TIMEOUT_MS = 30000;
 
 interface CommandOutcome {
   stdout: string;
@@ -55,6 +57,7 @@ async function runCommand(params: {
   timeoutMs: number;
   maxOutputBytes: number;
   stdin?: string;
+  env?: NodeJS.ProcessEnv;
 }): Promise<CommandOutcome> {
   return new Promise<CommandOutcome>((resolve) => {
     let stdout = '';
@@ -75,6 +78,7 @@ async function runCommand(params: {
     try {
       child = spawn(params.executable, params.args, {
         cwd: params.cwd,
+        env: { ...process.env, ...params.env },
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
       });
@@ -156,6 +160,8 @@ async function runCommand(params: {
       });
     });
 
+    // A program may end without reading all its input. That is not an error.
+    child.stdin?.on('error', () => undefined);
     if (params.stdin !== undefined && child.stdin) {
       child.stdin.write(params.stdin);
     }
@@ -168,6 +174,11 @@ export function extractJavaClassName(code: string): string {
   return match?.[1] ?? 'Solution';
 }
 
+/** Error text goes to the server, so it must not contain folder names, which often hold the user's name. */
+export function withoutFolders(text: string, folders: (string | undefined)[]): string {
+  return folders.reduce<string>((rest, folder) => (folder ? rest.split(folder + path.sep).join('') : rest), text);
+}
+
 /**
  * Run Python, Java, or C++ code locally inside a temporary working directory on the student's machine.
  * Constraint 7: Extension runs student code locally and sends only code + error text to the backend.
@@ -177,6 +188,21 @@ export async function runCodeLocally(
   code: string,
   options: LocalRunnerOptions = {}
 ): Promise<LocalRunResult> {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'socracode-ext-'));
+  try {
+    const result = await runInFolder(tempDir, language, code, options);
+    return { ...result, stderr: withoutFolders(result.stderr, [tempDir, options.workingDir]) };
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+async function runInFolder(
+  tempDir: string,
+  language: SupportedLanguage,
+  code: string,
+  options: LocalRunnerOptions
+): Promise<LocalRunResult> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
   const pythonPath = options.pythonPath || 'python';
@@ -185,83 +211,42 @@ export async function runCodeLocally(
   const gppPath = options.gppPath || 'g++';
 
   const startedAt = Date.now();
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'socracode-ext-'));
+  const stdin = options.stdin && !options.stdin.endsWith('\n') ? `${options.stdin}\n` : options.stdin;
+  // The unsaved text is what runs, so it lives in a temporary folder, but it runs where the student's file is.
+  const runDir = options.workingDir ?? tempDir;
 
-  try {
-    if (language === 'python') {
-      const filePath = path.join(tempDir, 'solution.py');
-      await fs.writeFile(filePath, code, 'utf8');
-      const runOut = await runCommand({
-        executable: pythonPath,
-        args: ['solution.py'],
-        cwd: tempDir,
-        timeoutMs,
-        maxOutputBytes,
-        stdin: options.stdin,
-      });
-      return {
-        stdout: runOut.stdout,
-        stderr: runOut.stderr,
-        exit_code: runOut.exitCode,
-        duration_ms: Date.now() - startedAt,
-        timed_out: runOut.timedOut,
-        phase: runOut.spawnError ? 'spawn_error' : 'run',
-      };
-    }
+  if (language === 'python') {
+    const filePath = path.join(tempDir, 'solution.py');
+    await fs.writeFile(filePath, code, 'utf8');
+    const runOut = await runCommand({
+      executable: pythonPath,
+      args: [filePath],
+      cwd: runDir,
+      env: { PYTHONPATH: [options.workingDir, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter), PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' },
+      timeoutMs,
+      maxOutputBytes,
+      stdin,
+    });
+    return {
+      stdout: runOut.stdout,
+      stderr: runOut.stderr,
+      exit_code: runOut.exitCode,
+      duration_ms: Date.now() - startedAt,
+      timed_out: runOut.timedOut,
+      phase: runOut.spawnError ? 'spawn_error' : 'run',
+    };
+  }
 
-    if (language === 'java') {
-      const className = extractJavaClassName(code);
-      const sourceName = `${className}.java`;
-      await fs.writeFile(path.join(tempDir, sourceName), code, 'utf8');
-
-      const compileOut = await runCommand({
-        executable: javacPath,
-        args: ['-encoding', 'UTF-8', sourceName],
-        cwd: tempDir,
-        timeoutMs,
-        maxOutputBytes,
-      });
-
-      if (compileOut.spawnError || compileOut.timedOut || compileOut.exitCode !== 0) {
-        return {
-          stdout: compileOut.stdout,
-          stderr: compileOut.stderr,
-          exit_code: compileOut.exitCode,
-          duration_ms: Date.now() - startedAt,
-          timed_out: compileOut.timedOut,
-          phase: compileOut.spawnError ? 'spawn_error' : 'compile',
-        };
-      }
-
-      const runOut = await runCommand({
-        executable: javaPath,
-        args: [className],
-        cwd: tempDir,
-        timeoutMs,
-        maxOutputBytes,
-        stdin: options.stdin,
-      });
-      return {
-        stdout: runOut.stdout,
-        stderr: runOut.stderr,
-        exit_code: runOut.exitCode,
-        duration_ms: Date.now() - startedAt,
-        timed_out: runOut.timedOut,
-        phase: runOut.spawnError ? 'spawn_error' : 'run',
-      };
-    }
-
-    // C++ compile + execute
-    const cppName = 'solution.cpp';
-    const exeName = process.platform === 'win32' ? 'solution.exe' : 'solution';
-    const exePath = path.join(tempDir, exeName);
-    await fs.writeFile(path.join(tempDir, cppName), code, 'utf8');
+  if (language === 'java') {
+    const className = extractJavaClassName(code);
+    const sourceName = `${className}.java`;
+    await fs.writeFile(path.join(tempDir, sourceName), code, 'utf8');
 
     const compileOut = await runCommand({
-      executable: gppPath,
-      args: ['-std=c++17', cppName, '-o', exeName],
+      executable: javacPath,
+      args: ['-encoding', 'UTF-8', '-d', '.', ...(options.workingDir ? ['-sourcepath', options.workingDir] : []), sourceName],
       cwd: tempDir,
-      timeoutMs,
+      timeoutMs: COMPILE_TIMEOUT_MS,
       maxOutputBytes,
     });
 
@@ -277,12 +262,12 @@ export async function runCodeLocally(
     }
 
     const runOut = await runCommand({
-      executable: exePath,
-      args: [],
-      cwd: tempDir,
+      executable: javaPath,
+      args: ['-cp', tempDir, className],
+      cwd: runDir,
       timeoutMs,
       maxOutputBytes,
-      stdin: options.stdin,
+      stdin,
     });
     return {
       stdout: runOut.stdout,
@@ -292,7 +277,49 @@ export async function runCodeLocally(
       timed_out: runOut.timedOut,
       phase: runOut.spawnError ? 'spawn_error' : 'run',
     };
-  } finally {
-    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
   }
+
+  // C++ compile + execute
+  const cppName = 'solution.cpp';
+  const exeName = process.platform === 'win32' ? 'solution.exe' : 'solution';
+  const exePath = path.join(tempDir, exeName);
+  await fs.writeFile(path.join(tempDir, cppName), code, 'utf8');
+
+  const compileOut = await runCommand({
+    executable: gppPath,
+    args: ['-std=c++17', ...(options.workingDir ? ['-I', options.workingDir] : []), cppName, '-o', exeName],
+    cwd: tempDir,
+    timeoutMs: COMPILE_TIMEOUT_MS,
+    maxOutputBytes,
+  });
+
+  if (compileOut.spawnError || compileOut.timedOut || compileOut.exitCode !== 0) {
+    return {
+      stdout: compileOut.stdout,
+      stderr: compileOut.stderr,
+      exit_code: compileOut.exitCode,
+      duration_ms: Date.now() - startedAt,
+      timed_out: compileOut.timedOut,
+      phase: compileOut.spawnError ? 'spawn_error' : 'compile',
+    };
+  }
+
+  const runOut = await runCommand({
+    executable: exePath,
+    args: [],
+    cwd: runDir,
+    timeoutMs,
+    maxOutputBytes,
+    stdin,
+  });
+  return {
+    stdout: runOut.stdout,
+    stderr: runOut.spawnError
+      ? 'Your program compiled, but this computer did not allow it to start (for example Windows Application Control). Run it on the SocraCode website instead.'
+      : runOut.stderr,
+    exit_code: runOut.exitCode,
+    duration_ms: Date.now() - startedAt,
+    timed_out: runOut.timedOut,
+    phase: runOut.spawnError ? 'blocked' : 'run',
+  };
 }

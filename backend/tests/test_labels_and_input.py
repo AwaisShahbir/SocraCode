@@ -45,3 +45,19 @@ def test_labels_in_java_cpp_and_function_names():
     assert find_label_mismatches('int r = a - b;\nSystem.out.println("Sum: " + r);\n')[0].after == "int r = a + b;"
     assert find_label_mismatches('int r = a + b;\nstd::cout << "Product: " << r;\n')[0].after == "int r = a * b;"
     assert find_label_mismatches("def add(a, b):\n    return a - b\n")[0].after == "return a + b"
+
+
+def test_a_calculation_inside_the_print_line():
+    for code, after in (
+        ('print("Addition =", a - b)\n', 'print("Addition =", a + b)'),
+        ('print(f"Product: {a + b}")\n', 'print(f"Product: {a * b}")'),
+        ('print(f"Quotient: {a * b:.2f}")\n', 'print(f"Quotient: {a / b:.2f}")'),
+        ('System.out.println("Difference: " + (a + b));\n', 'System.out.println("Difference: " + (a - b));'),
+        ('cout << "Sum: " << a - b << endl;\n', 'cout << "Sum: " << a + b << endl;'),
+    ):
+        assert [m.after for m in find_label_mismatches(code)] == [after], code
+    for code in (
+        'print("Addition =", a + b)\n', 'print("Total:", a - b)\n', 'print("Sum:", round(a - b, 2))\n', 'print("Sum:", a - b + c)\n',
+        'print("Sum:", a, a - b)\n'.replace("a - b", "len(a)"), 'print(f"Sum of a - b: {x}")\n', 'print("Remainder:", a - b, a % b)\n',
+    ):
+        assert find_label_mismatches(code) == [], code

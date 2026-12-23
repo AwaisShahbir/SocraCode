@@ -1,5 +1,5 @@
 import { buildPrivacySafeAttemptPayload } from './privacy';
-import type { Attempt, AuthResponse, SupportedLanguage, UnlockedHint, User } from './types';
+import type { Assignment, Attempt, AuthResponse, SupportedLanguage, UnlockedHint, User } from './types';
 
 export interface TokenStore {
   getToken(): Promise<string | undefined>;
@@ -135,6 +135,15 @@ export class SocraCodeApiClient {
     }
   }
 
+  /** Assignments of the student's classes. The server never includes the reference solution. */
+  async listAssignments(): Promise<Assignment[]> {
+    return this.requestJson<Assignment[]>('/assignments');
+  }
+
+  async joinClass(joinCode: string): Promise<{ name: string }> {
+    return this.requestJson<{ name: string }>('/classes/join', { method: 'POST', body: { join_code: joinCode } });
+  }
+
   async createAttempt(params: {
     language: SupportedLanguage;
     code: string;
@@ -142,6 +151,9 @@ export class SocraCodeApiClient {
     timedOut: boolean;
     assignmentId?: string;
     previousAttemptId?: string;
+    stdin?: string;
+    expectedOutput?: string;
+    contradictsLabel?: boolean;
   }): Promise<Attempt> {
     const payload = buildPrivacySafeAttemptPayload({
       language: params.language,
@@ -149,6 +161,9 @@ export class SocraCodeApiClient {
       errorText: params.errorText,
       timedOut: params.timedOut,
       assignmentId: params.assignmentId,
+      stdin: params.stdin,
+      expectedOutput: params.expectedOutput,
+      contradictsLabel: params.contradictsLabel,
     });
     // An edited program with the same mistake keeps its hint level; the backend decides.
     const path = params.previousAttemptId

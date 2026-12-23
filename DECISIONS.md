@@ -51,3 +51,6 @@ Format: `YYYY-MM-DD | Decision | Reason`
 - 2026-12-23 | Deleting an account keeps nothing, but students keep their own work when an instructor or assignment goes | The attempts belong to the student. They become free practice.
 - 2026-12-23 | Time to fix is shown as the median | One program left open overnight would spoil an average.
 - 2026-12-23 | A saved reference solution is not shown again when editing | It never leaves the server (constraint 6), so the form offers keep, replace or remove.
+- 2026-12-23 | The extension also sends typed input, expected output and printed output | Extends constraint 7 ("only code and error text"): without them the server cannot explain a wrong result. Only what the student typed for this purpose, only on "Help me", and named in every privacy text.
+- 2026-12-23 | Input in VS Code is typed before the run, not during it | The panel runs the program again for every hint, so the answers must be repeatable.
+- 2026-12-23 | The extension is packaged with `npx @vscode/vsce`, pinned but not a dependency | It is Microsoft's packaging tool and is only used to build the file. Nothing is added to the product.

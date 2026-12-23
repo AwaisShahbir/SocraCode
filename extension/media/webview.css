@@ -283,7 +283,8 @@ summary:focus-visible {
   font-size: 12.5px;
 }
 
-.reflection-input {
+.reflection-input,
+.text-input {
   width: 100%;
   min-height: 64px;
   padding: 6px 8px;
@@ -293,6 +294,57 @@ summary:focus-visible {
   background-color: var(--vscode-input-background);
   color: var(--vscode-input-foreground);
   resize: vertical;
+}
+
+/* With high contrast themes, VS Code draws control borders instead of fills. */
+.btn {
+  border-color: var(--vscode-contrastBorder, transparent);
+}
+
+.assignment {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border));
+  border-left: 3px solid var(--vscode-focusBorder);
+  border-radius: 6px;
+  background-color: var(--vscode-editor-background);
+}
+
+.assignment .hint-text {
+  margin-top: 4px;
+}
+
+.field {
+  margin-top: 8px;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.text-input {
+  min-height: 0;
+  margin-bottom: 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.inline-code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background-color: var(--vscode-textCodeBlock-background, var(--vscode-sideBar-background));
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.hint-heading {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+}
+
+.apply-btn {
+  margin-top: 6px;
 }
 
 .run-details {

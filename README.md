@@ -68,7 +68,7 @@ uvicorn app.main:app --reload --port 8000
 ```
 Server runs at `http://127.0.0.1:8000`. Swagger API docs available at `http://127.0.0.1:8000/docs`.
 
-**Instructor accounts** need a code that you choose. Set it before you start the server (PowerShell):
+**Instructor accounts** need a code that you choose yourself and give only to teachers. It is not sent by email and there is no default. Set it before you start the server (PowerShell):
 ```powershell
 $env:SOCRA_INSTRUCTOR_CODE = "choose-a-code"
 ```
@@ -86,3 +86,15 @@ npm install
 npm run dev
 ```
 Web app runs at `http://localhost:5173`.
+
+### VS Code extension
+
+```powershell
+cd extension
+npm install
+npm run package
+code --install-extension socracode-vscode-0.2.0.vsix
+```
+Then set **SocraCode > Backend Url** in the VS Code settings to the address of your server. See `extension/README.md` for how to use it.
+
+Tests: `npm test`, and `npm run test:vscode` for the end-to-end test. It opens a separate VS Code window for about a minute and needs the backend's virtual environment and Docker.

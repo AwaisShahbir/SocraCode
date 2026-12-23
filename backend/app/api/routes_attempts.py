@@ -83,6 +83,18 @@ def _described_error(req: CreateAttemptRequest) -> str:
     return f"{WRONG_LABEL}\n{req.error_text}" if req.contradicts_label else req.error_text
 
 
+def _refuse_correct_program(req: CreateAttemptRequest) -> None:
+    """A client that says "the result is wrong" must be right about it, or a working program would get hints."""
+    if req.expected_output is not None and not req.timed_out:
+        if normalise(req.expected_output) == normalise(req.error_text):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="The program already prints the expected output.",
+            )
+    elif req.contradicts_label and not find_label_mismatches(req.code):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Every calculation matches its label.")
+
+
 @router.post(
     "/attempts",
     response_model=AttemptResponse,
@@ -117,17 +129,11 @@ def create_attempt(
         assert_can_access_class(assignment["class_id"], current_user)
         max_level_allowed = int(assignment["max_level_allowed"])
 
+    _refuse_correct_program(req)
+
     # Always the signed-in account, never an ID sent by the client.
     effective_user_id = current_user["id"]
 
-    if req.expected_output is not None and not req.timed_out:
-        if normalise(req.expected_output) == normalise(req.error_text):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="The program already prints the expected output.",
-            )
-    elif req.contradicts_label and not find_label_mismatches(req.code):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Every calculation matches its label.")
     error_text = _described_error(req)
 
     # 0. Exact mistake in this code, found from its AST, its error and its real values
@@ -230,6 +236,7 @@ def update_attempt_code(
     Different mistake: a new attempt starts at level 0, so no level is ever skipped.
     """
     attempt = _own_attempt(attempt_id, current_user)
+    _refuse_correct_program(req)
 
     changed = dict(attempt)
     changed.update(code=req.code, stdin=req.stdin, expected_output=req.expected_output, error_text=_described_error(req))

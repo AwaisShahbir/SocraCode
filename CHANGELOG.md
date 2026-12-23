@@ -3,6 +3,22 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Unreleased] - Complete VS Code extension - 2026-12-23
+
+### Added
+- Extension: open assignments and join a class, programs that ask for input, wrong results (with the correct output or a contradicting label), the hinted line marked in the code, "Use this code in my file", the instructor's solution at level 5.
+- Extension: installable package (`npm run package`), a guide, and an end-to-end test in a real VS Code (`npm run test:vscode`).
+
+### Changed
+- Extension: programs run in the folder of their file, so they find the files next to it.
+- Extension: with the correct output or the input you typed, these are sent too when you ask for help. The privacy texts say so.
+
+### Fixed
+- Extension: a slow compiler is no longer taken for an endless loop, and typed text is kept when the panel changes.
+- Extension: folder names are removed from error text before it is sent.
+- A calculation inside the print line, such as `print("Addition =", a - b)`, is now compared with its label.
+- A program that already works can no longer get hints through an earlier attempt.
+
 ## [Unreleased] - Settings and complete instructor pages - 2026-12-23
 
 ### Added

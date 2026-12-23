@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
 import type {
+  RunInput,
   ExtensionToWebviewMessage,
   WebviewState,
   WebviewToExtensionMessage,
@@ -18,6 +19,10 @@ export interface SidebarCallbacks {
   onSendFeedback: (hintId: string, helpful: boolean) => Promise<void>;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  onSetRunInput: (fileKey: string, input: RunInput) => void;
+  onOpenAssignment: () => Promise<void>;
+  onCloseAssignment: () => Promise<void>;
+  onApplySolution: (hintId: string, teacher: boolean) => Promise<void>;
   onGoToLine: (lineNumber: number) => Promise<void>;
 }
 
@@ -110,6 +115,18 @@ export class SocraCodeSidebarProvider implements vscode.WebviewViewProvider {
         return;
       case 'signOut':
         await this.callbacks.onSignOut();
+        return;
+      case 'setRunInput':
+        this.callbacks.onSetRunInput(msg.fileKey, { stdin: msg.stdin, expected: msg.expected });
+        return;
+      case 'openAssignment':
+        await this.callbacks.onOpenAssignment();
+        return;
+      case 'closeAssignment':
+        await this.callbacks.onCloseAssignment();
+        return;
+      case 'applySolution':
+        await this.callbacks.onApplySolution(msg.hintId, msg.teacher);
         return;
       case 'openSettings':
         await vscode.commands.executeCommand('workbench.action.openSettings', 'socracode.');

@@ -32,4 +32,10 @@ test('buildPrivacySafeAttemptPayload strictly excludes file paths and workspace 
   assert.equal(payload.source, 'extension');
   assert.match(EXTENSION_PRIVACY_SUMMARY, /runs locally/i);
   assert.match(EXTENSION_PRIVACY_SUMMARY, /only your active file code/i);
+
+  // What the student typed for this purpose is the only addition, and only when it is there.
+  const full = buildPrivacySafeAttemptPayload({
+    language: 'python', code: 'x', errorText: '7', timedOut: false, stdin: '3', expectedOutput: '12', contradictsLabel: false,
+  });
+  assert.deepEqual([full.stdin, full.expected_output, 'contradicts_label' in full], ['3', '12', false]);
 });

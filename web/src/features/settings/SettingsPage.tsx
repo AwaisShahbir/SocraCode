@@ -229,7 +229,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <p>Your program runs on the SocraCode server. Without an account, it is not saved.</p>
         <p>When you are signed in and a run has a problem, the server saves the program, its input, the error, the hints you open, your ratings and your notes. This makes hints and your progress page work.</p>
         <h3>In VS Code</h3>
-        <p>Your program runs on your own computer. When you ask for help, the extension sends the open file's code, its language and the error text. It never sends other files. Your ratings and notes are sent when you save them.</p>
+        <p>Your program runs on your own computer. When you ask for help, the extension sends the open file's code, its language, what the program printed or its error, and the input and correct output you typed. It never sends other files. Your ratings and notes are sent when you save them.</p>
         <h3>Who can see it</h3>
         <p>If you join a class, its instructor sees your name, email and attempts, including your free practice, and can open the code of an attempt. Other students see nothing.</p>
         <h3>Outside services</h3>
