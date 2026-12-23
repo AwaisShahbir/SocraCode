@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.api.rate_limit import client_key, enforce_run_rate_limit
 from app.diagnosis.labels import find_label_mismatches
-from app.runner import get_runner, RunResult
+from app.runner import get_runner, RunResult, sandbox_problem
 from app.runner.live import LiveRun, live_programs
 from app.text import ProgramText
 
@@ -43,6 +43,12 @@ def _language(name: str) -> str:
     return normalized_lang
 
 
+def require_sandbox() -> None:
+    problem = sandbox_problem()
+    if problem:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=problem)
+
+
 def _with_label_check(code: str, result: RunResult) -> RunResult:
     """A program can finish and still calculate something other than what it says."""
     if result.exit_code == 0 and not result.timed_out:
@@ -54,7 +60,7 @@ def _with_label_check(code: str, result: RunResult) -> RunResult:
     "/runs",
     response_model=RunResult,
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(enforce_run_rate_limit)],
+    dependencies=[Depends(enforce_run_rate_limit), Depends(require_sandbox)],
 )
 def run_code(req: RunRequest) -> RunResult:
     """
@@ -103,7 +109,7 @@ def _state(run: LiveRun, after: int) -> LiveState:
     return LiveState(id=run.id, events=events, next=max(0, after) + len(events), waiting=run.waiting, result=_with_label_check(run.code, result) if result else None)
 
 
-@router.post("/runs/live", response_model=LiveState, status_code=status.HTTP_201_CREATED, dependencies=[Depends(enforce_run_rate_limit)])
+@router.post("/runs/live", response_model=LiveState, status_code=status.HTTP_201_CREATED, dependencies=[Depends(enforce_run_rate_limit), Depends(require_sandbox)])
 def start_live_run(req: RunRequest, request: Request) -> LiveState:
     """Start a program that asks for input. Follow it with GET, answer it with POST .../input."""
     run = live_programs.start(get_runner(), _language(req.language), req.code, client_key(request), req.stdin or "")

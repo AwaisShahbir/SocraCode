@@ -13,18 +13,18 @@ interface AuthModalProps {
 }
 
 type Path = 'solo' | 'join_class' | 'instructor';
-type FieldName = 'name' | 'joinCode' | 'email' | 'password';
+type FieldName = 'name' | 'joinCode' | 'instructorCode' | 'email' | 'password';
 
 const PATHS: { id: Path; label: string; note: string }[] = [
   { id: 'solo', label: 'Practise on my own', note: 'Hints and a personal progress page' },
   { id: 'join_class', label: 'Join a class', note: 'You need the code from your instructor' },
-  { id: 'instructor', label: 'I am an instructor', note: 'Create classes and assignments' },
+  { id: 'instructor', label: 'I am an instructor', note: 'You need the instructor code of this server' },
 ];
 
 export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', reason, onClose, onAuthenticated }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [path, setPath] = useState<Path>('solo');
-  const [values, setValues] = useState<Record<FieldName, string>>({ name: '', joinCode: '', email: '', password: '' });
+  const [values, setValues] = useState<Record<FieldName, string>>({ name: '', joinCode: '', instructorCode: '', email: '', password: '' });
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -35,6 +35,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', rea
     const found: Partial<Record<FieldName, string>> = {};
     if (!isLogin && !values.name.trim()) found.name = 'Enter your name.';
     if (!isLogin && path === 'join_class' && !values.joinCode.trim()) found.joinCode = 'Enter the class code from your instructor.';
+    if (!isLogin && path === 'instructor' && !values.instructorCode.trim()) found.instructorCode = 'Enter the instructor code.';
     if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) found.email = 'Enter an email address like name@example.com.';
     if (!values.password) found.password = 'Enter your password.';
     else if (!isLogin && values.password.length < 6) found.password = 'Use at least 6 characters.';
@@ -61,6 +62,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', rea
           name: values.name.trim(),
           role: path === 'instructor' ? 'instructor' : 'student',
           join_code: path === 'join_class' ? values.joinCode.trim().toUpperCase() : undefined,
+          instructor_code: path === 'instructor' ? values.instructorCode.trim() : undefined,
         });
     setIsSubmitting(false);
     if (res.error || !res.data) {
@@ -115,6 +117,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', rea
         )}
         {!isLogin && field('name', 'Name', { type: 'text', autoComplete: 'name' })}
         {!isLogin && path === 'join_class' && field('joinCode', 'Class code', { type: 'text', autoComplete: 'off' }, '6 letters and numbers')}
+        {!isLogin && path === 'instructor' && field('instructorCode', 'Instructor code', { type: 'password', autoComplete: 'off' }, 'Ask the person who runs this SocraCode server')}
         {field('email', 'Email', { type: 'email', autoComplete: 'email', ...(isLogin ? { 'data-autofocus': true } : {}) } as React.InputHTMLAttributes<HTMLInputElement>)}
         {field(
           'password',

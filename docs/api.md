@@ -111,7 +111,12 @@ Retrieves student weekly summary figures, ranked concepts to practise, and recen
 ## 4. Authentication, Classes & Instructor Views (Step 5)
 
 ### `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /me`
-Account registration (`student` | `instructor`, optional `join_code`), login issuing HttpOnly session cookie + Bearer token, logout, and current profile lookup.
+Registration, sign-in, sign-out and the current profile.
+- `role: "instructor"` also needs `instructor_code`. It must match `SOCRA_INSTRUCTOR_CODE`, otherwise the answer is 403.
+- The session is an HttpOnly cookie and `access_token` is `null`. Only requests with the header `X-SocraCode-Client: extension` get a Bearer token instead.
+- 429 with `Retry-After` after 8 wrong passwords in 15 minutes for one email from one address.
+
+`POST /runs` and `POST /runs/live` answer 503 when the sandbox is not ready. `POST /attempts` answers 403 when `assignment_id` belongs to a class the user is not in.
 
 ### `POST /classes`, `GET /classes`, `POST /classes/join`
 Instructor class creation with unique join codes, class listing, and student enrollment.

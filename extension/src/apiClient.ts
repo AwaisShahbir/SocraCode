@@ -51,6 +51,8 @@ export class SocraCodeApiClient {
     const token = await this.tokenStore.getToken();
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      // Asks for a token, which is kept in VS Code's secret storage. Web pages get a cookie instead.
+      'X-SocraCode-Client': 'extension',
     };
     if (token && init.requireAuthHeader !== false) {
       headers.Authorization = `Bearer ${token}`;

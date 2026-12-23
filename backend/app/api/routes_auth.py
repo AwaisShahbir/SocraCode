@@ -1,7 +1,9 @@
+import hmac
 from typing import Any, Dict, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
+from app.api.rate_limit import address_failures, client_key, refuse_if_blocked, registration_limiter, sign_in_failures
 from app.auth.security import (
     create_session_token,
     hash_password,
@@ -12,6 +14,7 @@ from app.config import settings
 from app.db.repository import ClassRepository, UserRepository
 
 router = APIRouter(tags=["Authentication"])
+_NO_ACCOUNT_HASH = hash_password("no account has this password")
 user_repo = UserRepository()
 class_repo = ClassRepository()
 
@@ -22,6 +25,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=128)
     role: Literal["student", "instructor"] = Field(default="student")
     join_code: Optional[str] = Field(default=None, description="Optional class join code")
+    instructor_code: Optional[str] = Field(default=None, max_length=128, description="Needed for the instructor role")
 
 
 class LoginRequest(BaseModel):
@@ -39,9 +43,26 @@ class UserPublic(BaseModel):
 
 class AuthResponse(BaseModel):
     user: UserPublic
-    access_token: str
+    # Only for the VS Code extension. A web page gets the session as a cookie that its scripts cannot read.
+    access_token: Optional[str] = None
     token_type: str = "bearer"
     joined_class_id: Optional[str] = None
+
+
+def _for_extension(request: Request) -> bool:
+    return request.headers.get("X-SocraCode-Client", "") == "extension"
+
+
+def _check_instructor_code(req: RegisterRequest, address: str) -> None:
+    if not settings.instructor_code:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Instructor accounts are closed on this server. Whoever runs it can open them with SOCRA_INSTRUCTOR_CODE.",
+        )
+    given = (req.instructor_code or "").strip()
+    if not hmac.compare_digest(given.encode("utf-8"), settings.instructor_code.encode("utf-8")):
+        address_failures.check(address)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="The instructor code is not correct.")
 
 
 def _extract_token(request: Request) -> Optional[str]:
@@ -102,9 +123,27 @@ def _set_session_cookie(response: Response, token: str) -> None:
     )
 
 
+def _open_session(user: Dict[str, Any], request: Request, response: Response, joined_class_id: Optional[str] = None) -> AuthResponse:
+    token = create_session_token(user_id=user["id"], role=user["role"])
+    for_extension = _for_extension(request)
+    if not for_extension:
+        _set_session_cookie(response, token)
+    return AuthResponse(
+        user=UserPublic(**UserRepository.to_public_dict(user)),
+        access_token=token if for_extension else None,
+        joined_class_id=joined_class_id,
+    )
+
+
 @router.post("/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-def register(req: RegisterRequest, response: Response) -> AuthResponse:
+def register(req: RegisterRequest, request: Request, response: Response) -> AuthResponse:
     """Register a student or instructor account and open a session."""
+    address = client_key(request)
+    refuse_if_blocked(address_failures.wait_seconds(address))
+    allowed, waits = registration_limiter.check(address)
+    refuse_if_blocked(0 if allowed else waits)
+    if req.role == "instructor":
+        _check_instructor_code(req, address)
     if "@" not in req.email or "." not in req.email.split("@")[-1]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -138,31 +177,28 @@ def register(req: RegisterRequest, response: Response) -> AuthResponse:
         class_repo.enroll_student(target_class["id"], user["id"])
         joined_class_id = target_class["id"]
 
-    token = create_session_token(user_id=user["id"], role=user["role"])
-    _set_session_cookie(response, token)
-    return AuthResponse(
-        user=UserPublic(**UserRepository.to_public_dict(user)),
-        access_token=token,
-        joined_class_id=joined_class_id,
-    )
+    return _open_session(user, request, response, joined_class_id)
 
 
 @router.post("/auth/login", response_model=AuthResponse)
-def login(req: LoginRequest, response: Response) -> AuthResponse:
+def login(req: LoginRequest, request: Request, response: Response) -> AuthResponse:
     """Authenticate an existing account and issue an HTTP-only session cookie + token."""
+    address = client_key(request)
+    pair = f"{address} {req.email.strip().lower()}"
+    refuse_if_blocked(max(sign_in_failures.wait_seconds(pair), address_failures.wait_seconds(address)))
     user = user_repo.get_by_email(req.email)
-    if not user or not verify_password(req.password, user["password_hash"]):
+    # An unknown email takes as long as a wrong password, so the time does not tell which emails exist.
+    correct = verify_password(req.password, user["password_hash"] if user else _NO_ACCOUNT_HASH)
+    if not user or not correct:
+        sign_in_failures.check(pair)
+        address_failures.check(address)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
+    sign_in_failures.forget(pair)
 
-    token = create_session_token(user_id=user["id"], role=user["role"])
-    _set_session_cookie(response, token)
-    return AuthResponse(
-        user=UserPublic(**UserRepository.to_public_dict(user)),
-        access_token=token,
-    )
+    return _open_session(user, request, response)
 
 
 @router.post("/auth/logout")

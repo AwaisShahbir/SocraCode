@@ -85,6 +85,16 @@ class DockerRunner(CodeRunner):
             return f"{truncated}\n... [output truncated at {self.max_output_bytes} bytes]"
         return text
 
+    # For starting the container and compiling, which do not count as the student's time.
+    PREPARE_SECONDS = 15.0
+
+    def _limit(self, timeout_seconds: Optional[float]) -> float:
+        return timeout_seconds or self.timeout_seconds
+
+    def _timed(self, timeout_seconds: Optional[float]) -> str:
+        """Put before the student's program: stops it when its own time is over."""
+        return f"timeout -k 1 {self._limit(timeout_seconds):.1f}"
+
     def is_ready(self) -> bool:
         """Is Docker running, and is the sandbox image there?"""
         docker_bin = find_docker_executable()
@@ -111,6 +121,8 @@ class DockerRunner(CodeRunner):
             "--memory-swap=256m",
             "--cpus=1.0",
             "--pids-limit=64",
+            "--ulimit",
+            "fsize=20000000",
             "--tmpfs",
             "/tmp:rw,noexec,nosuid,size=32m",
             "-v",
@@ -139,7 +151,7 @@ class DockerRunner(CodeRunner):
                 timed_out=False,
             )
 
-        timeout = timeout_seconds or self.timeout_seconds
+        timeout = self._limit(timeout_seconds)
         container_name = f"socracode-run-{uuid.uuid4().hex[:12]}"
         cmd = self._container_command(docker_bin, container_name, tmpdir, container_cmd)
 
@@ -152,20 +164,23 @@ class DockerRunner(CodeRunner):
         try:
             proc = subprocess.run(
                 cmd,
-                input=stdin or "",
+                # Bytes: in text mode Windows would end each line with "\r\n", which a Linux program reads as part of the answer.
+                input=unix_lines(stdin or "").encode("utf-8"),
                 capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
+                timeout=timeout + self.PREPARE_SECONDS,
             )
-            stdout = proc.stdout or ""
-            stderr = proc.stderr or ""
+            stdout = proc.stdout.decode("utf-8", "replace")
+            stderr = proc.stderr.decode("utf-8", "replace")
             exit_code = proc.returncode
+            # `timeout` answers 124 when it stopped the program, or 137 when the program ignored that and was killed.
+            if exit_code == 124 or (exit_code == 137 and time.perf_counter() - start_time > timeout + 1):
+                timed_out = True
+                stderr = "\n".join(part for part in [stderr.strip(), f"Execution timed out after {timeout:.1f}s and was stopped."] if part)
+                exit_code = -1
         except subprocess.TimeoutExpired as exc:
             timed_out = True
-            stdout = (exc.stdout or "") if isinstance(exc.stdout, str) else ""
-            stderr = (exc.stderr or "") if isinstance(exc.stderr, str) else ""
+            stdout = (exc.stdout or b"").decode("utf-8", "replace")
+            stderr = (exc.stderr or b"").decode("utf-8", "replace")
             timeout_note = f"Execution timed out after {timeout:.1f}s and was stopped."
             stderr = "\n".join(part for part in [stderr.strip(), timeout_note] if part)
             exit_code = -1
@@ -229,7 +244,7 @@ class DockerRunner(CodeRunner):
                 f.write(unix_lines(code))
             return self._run_in_container(
                 tmpdir=tmpdir,
-                container_cmd=["python3", "-u", "-I", "/sandbox/work/solution.py"],
+                container_cmd=[*self._timed(timeout_seconds).split(), "python3", "-u", "-I", "/sandbox/work/solution.py"],
                 stdin=stdin,
                 timeout_seconds=timeout_seconds,
             )
@@ -246,7 +261,7 @@ class DockerRunner(CodeRunner):
             file_path = os.path.join(tmpdir, f"{class_name}.java")
             with open(file_path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(unix_lines(code))
-            shell_cmd = f"javac -encoding UTF-8 {class_name}.java && java -Xmx128m {class_name}"
+            shell_cmd = f"javac -encoding UTF-8 {class_name}.java && {self._timed(timeout_seconds)} java -Xmx128m {class_name}"
             return self._run_in_container(
                 tmpdir=tmpdir,
                 container_cmd=["sh", "-c", shell_cmd],
@@ -264,7 +279,7 @@ class DockerRunner(CodeRunner):
             file_path = os.path.join(tmpdir, "solution.cpp")
             with open(file_path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(unix_lines(code))
-            shell_cmd = "g++ -std=c++17 -O2 solution.cpp -o solution && ./solution"
+            shell_cmd = f"g++ -std=c++17 -O2 solution.cpp -o solution && {self._timed(timeout_seconds)} ./solution"
             return self._run_in_container(
                 tmpdir=tmpdir,
                 container_cmd=["sh", "-c", shell_cmd],

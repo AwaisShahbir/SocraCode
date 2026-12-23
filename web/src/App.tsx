@@ -24,7 +24,7 @@ import {
   createAttempt,
   executeRun,
   fetchCurrentUser,
-  getStoredToken,
+  isSignedIn,
   logoutUser,
   requestNextHint,
   resolveAttempt,
@@ -64,7 +64,7 @@ export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<AppView>('practice');
   const [user, setUser] = useState<User | null>(null);
   // While a saved session is being checked, do not show "Sign in" to someone who is signed in.
-  const [isCheckingUser, setIsCheckingUser] = useState(() => Boolean(getStoredToken()));
+  const [isCheckingUser, setIsCheckingUser] = useState(() => Boolean(isSignedIn()));
   const [auth, setAuth] = useState<{ mode: 'login' | 'register'; reason: string | null } | null>(null);
   const [tourOpen, setTourOpen] = useState(() => {
     try {
@@ -259,11 +259,11 @@ export const App: React.FC = () => {
       setStatus({ text: 'Looking for the problem', kind: 'busy' });
       // Editing the code keeps the hint level as long as it is still the same mistake.
       const attempt = previous
-        ? ((await updateAttemptCode(previous.id, failed.request)) ?? (getStoredToken() ? await createAttempt(failed.request) : null))
+        ? ((await updateAttemptCode(previous.id, failed.request)) ?? (isSignedIn() ? await createAttempt(failed.request) : null))
         : await createAttempt(failed.request);
       if (!attempt) {
         // When the session ended, that message is already shown.
-        if (getStoredToken()) {
+        if (isSignedIn()) {
           setStatus({ text: 'The server could not analyse your code. Your code is still here. Run it again.', kind: 'error' });
         }
         return null;
@@ -405,7 +405,7 @@ export const App: React.FC = () => {
       if (attempt.current_level >= attempt.max_level_allowed) return;
       const hint = await requestNextHint(attempt.id);
       if (!hint) {
-        if (getStoredToken()) {
+        if (isSignedIn()) {
           setStatus({ text: 'The server did not send a hint. Your code is still here. Try again.', kind: 'error' });
         }
         return;

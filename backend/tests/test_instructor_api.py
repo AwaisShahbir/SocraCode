@@ -1,9 +1,11 @@
 import uuid
 from fastapi.testclient import TestClient
 
+from app.config import settings
 from app.main import app
 
-client = TestClient(app)
+# The extension header: this test needs several sessions at once, so it uses tokens instead of the cookie.
+client = TestClient(app, headers={"X-SocraCode-Client": "extension"})
 
 
 def _register_user(name: str, role: str, join_code: str | None = None):
@@ -13,6 +15,7 @@ def _register_user(name: str, role: str, join_code: str | None = None):
         "email": email,
         "password": "Password123!",
         "role": role,
+        "instructor_code": "test-code",
     }
     if join_code:
         payload["join_code"] = join_code
@@ -21,7 +24,8 @@ def _register_user(name: str, role: str, join_code: str | None = None):
     return resp.json()
 
 
-def test_instructor_assignment_reference_solution_never_leaves_server_and_drilldown_works():
+def test_instructor_assignment_reference_solution_never_leaves_server_and_drilldown_works(monkeypatch):
+    monkeypatch.setattr(settings, "instructor_code", "test-code")
     # 1. Register instructor and create class
     inst = _register_user("Prof Ada", "instructor")
     inst_headers = {"Authorization": f"Bearer {inst['access_token']}"}

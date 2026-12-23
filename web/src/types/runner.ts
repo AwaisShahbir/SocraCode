@@ -77,8 +77,6 @@ export interface User {
 
 export interface AuthResponse {
   user: User;
-  access_token: string;
-  token_type: string;
   joined_class_id?: string | null;
 }
 

@@ -44,3 +44,7 @@ Format: `YYYY-MM-DD | Decision | Reason`
 - 2026-12-23 | A missing value in a call is filled with an example value and marked as a choice | The project owner asked for a full solution for as many problems as possible. The hint states that the student must replace the value.
 - 2026-12-23 | Labels decide which operator is meant | Only when the label is nothing but the name of a calculation, so that ordinary text never changes a program.
 - 2026-12-23 | Programs keep running while the student answers, instead of being restarted with all answers | A restart would change random numbers and repeat output. Processor time is limited rather than clock time, so thinking about an answer costs nothing while endless loops still stop. Uses long polling, so no new dependency.
+- 2026-12-23 | Docker sandbox is the default and there is no silent fallback | A stopped Docker or a misspelled setting used to mean unprotected runs on the server. The time limit now covers only the student's program, not the container start or compiling.
+- 2026-12-23 | Instructor accounts need a code from the server owner | Anyone could register as an instructor. A code needs no email service and no administrator pages.
+- 2026-12-23 | Web sessions only as an HttpOnly cookie; only the extension gets a token | A script on the page could read the token in localStorage. VS Code keeps its token in SecretStorage.
+- 2026-12-23 | Failed sign-ins are limited per email and address, not all sign-ins | A whole class shares one address and must still be able to sign in.

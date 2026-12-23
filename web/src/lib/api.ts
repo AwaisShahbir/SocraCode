@@ -14,8 +14,18 @@ import type {
   UserRole,
 } from '../types/runner';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
-const TOKEN_KEY = 'socracode_token';
+/**
+ * localhost and 127.0.0.1 are the same computer, but a browser treats them as different sites and
+ * then holds back the session cookie. So on this computer the server gets the name the page has.
+ */
+export function apiBaseFor(address: string, pageHost: string): string {
+  const url = new URL(address);
+  const local = ['localhost', '127.0.0.1'];
+  if (local.includes(url.hostname) && local.includes(pageHost)) url.hostname = pageHost;
+  return url.origin;
+}
+
+const API_BASE_URL = apiBaseFor(import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000', window.location.hostname);
 const NO_SERVER = 'The server did not respond. Check that the backend is running.';
 
 /** Fired when the server says the saved session is no longer valid. */
@@ -24,21 +34,14 @@ export const SESSION_ENDED_EVENT = 'socracode:session-ended';
 /** Either the data, or a message that can be shown to the user. */
 type Result<T> = { data?: T; error?: string };
 
-export function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
+// The session itself is a cookie that scripts cannot read. This only remembers whether there is one.
+let signedIn = false;
+export const isSignedIn = (): boolean => signedIn;
 
-export function setStoredToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // Private browsing: the session lasts until the page closes.
-  }
+try {
+  localStorage.removeItem('socracode_token'); // earlier versions kept the session here
+} catch {
+  // Private browsing: there is nothing to remove.
 }
 
 // --- Requests ---
@@ -52,11 +55,10 @@ function idSegment(value: string): string {
 
 /** Send a request to our own server, with the session. A body makes it a POST. */
 async function send(path: string, body?: object, method = body ? 'POST' : 'GET'): Promise<Response> {
-  const token = getStoredToken();
   return fetch(new URL(path, API_BASE_URL), {
     method,
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    headers: { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
   });
 }
@@ -64,7 +66,7 @@ async function send(path: string, body?: object, method = body ? 'POST' : 'GET')
 /** Forget an ended session, so the interface can ask the student to sign in again. */
 function noticeEndedSession(response: Response): void {
   if (response.status === 401) {
-    setStoredToken(null);
+    signedIn = false;
     window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
   }
 }
@@ -172,11 +174,11 @@ export const sendHintFeedback = async (hintId: string, helpful: boolean): Promis
 
 async function startSession(path: string, form: object, refused: string): Promise<Result<AuthResponse>> {
   const result = await submit<AuthResponse>(path, form, refused);
-  if (result.data) setStoredToken(result.data.access_token);
+  if (result.data) signedIn = true;
   return result;
 }
 
-export const registerUser = (form: { name: string; email: string; password: string; role: UserRole; join_code?: string }) =>
+export const registerUser = (form: { name: string; email: string; password: string; role: UserRole; join_code?: string; instructor_code?: string }) =>
   startSession('/auth/register', form, 'Could not create account.');
 
 export const loginUser = (form: { email: string; password: string }) =>
@@ -186,18 +188,16 @@ export async function logoutUser(): Promise<void> {
   try {
     await send('/auth/logout', undefined, 'POST');
   } finally {
-    setStoredToken(null);
+    signedIn = false;
   }
 }
 
 export async function fetchCurrentUser(): Promise<User | null> {
-  if (!getStoredToken()) return null;
   try {
     const response = await send('/me');
-    if (response.ok) return await response.json();
-    // Opening the page with an old session is normal, so this does not report an ended session.
-    if (response.status === 401) setStoredToken(null);
-    return null;
+    // Opening the page without a session is normal, so this does not report an ended session.
+    signedIn = response.ok;
+    return response.ok ? await response.json() : null;
   } catch {
     return null;
   }

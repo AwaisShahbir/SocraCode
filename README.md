@@ -48,7 +48,14 @@ socraCode/
 
 ## Quickstart (Step 1)
 
-### 1. Backend Setup
+### 1. Code sandbox
+Student programs run in Docker. Start Docker Desktop, then build the sandbox once:
+```bash
+docker build -t socracode-sandbox:latest sandbox
+```
+Without it, the site opens but refuses to run programs. For your own code only, you can switch the sandbox off with `RUNNER_TYPE=local`.
+
+### 2. Backend Setup
 ```bash
 # Navigate to backend
 cd backend
@@ -61,7 +68,15 @@ uvicorn app.main:app --reload --port 8000
 ```
 Server runs at `http://127.0.0.1:8000`. Swagger API docs available at `http://127.0.0.1:8000/docs`.
 
-### 2. Frontend Setup
+**Instructor accounts** need a code that you choose. Set it before you start the server (PowerShell):
+```powershell
+$env:SOCRA_INSTRUCTOR_CODE = "choose-a-code"
+```
+Without it, nobody can register as an instructor. All settings are listed in `.env.example`.
+
+**On a public server** also set `SOCRA_ENV=production` and `SOCRA_AUTH_SECRET` (at least 32 random characters). The server refuses to start without a safe key or with the sandbox switched off.
+
+### 3. Frontend Setup
 ```bash
 # Navigate to web portal
 cd web

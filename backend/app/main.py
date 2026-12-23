@@ -4,12 +4,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.api import api_router
+from app.auth.security import check_production_settings
 from app.db.database import init_db
 from app.runner.live import live_programs
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    check_production_settings()
     # Initialize SQLite database schema
     init_db()
     yield

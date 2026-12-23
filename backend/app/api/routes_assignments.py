@@ -51,7 +51,7 @@ def _normalize_language(lang: str) -> str:
     return norm
 
 
-def _assert_can_access_class(class_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
+def assert_can_access_class(class_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
     cls = class_repo.get_class(class_id)
     if not cls:
         raise HTTPException(
@@ -111,7 +111,7 @@ def list_assignments(
 ) -> List[AssignmentPublic]:
     """List assignments visible to the signed-in user without reference solutions."""
     if class_id:
-        cls = _assert_can_access_class(class_id, user)
+        cls = assert_can_access_class(class_id, user)
         items = assignment_repo.list_public_assignments_for_class(class_id)
         for item in items:
             item["class_name"] = cls["name"]
@@ -130,6 +130,6 @@ def get_assignment(
     item = assignment_repo.get_public_assignment(assignment_id)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found.")
-    cls = _assert_can_access_class(item["class_id"], user)
+    cls = assert_can_access_class(item["class_id"], user)
     item["class_name"] = cls["name"]
     return AssignmentPublic(**item)

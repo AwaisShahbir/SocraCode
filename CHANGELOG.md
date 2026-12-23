@@ -13,6 +13,15 @@ The format is based on Keep a Changelog.
 - Programs that ask for input run like in a terminal: the question appears in the Output tab, the student types the answer there, and the program continues. With Stop and "No more input".
 - Hints for programs that run without an error but whose calculation contradicts its own label.
 
+### Security
+- Programs run in the Docker sandbox by default. Without Docker they do not run at all.
+- Only members of a class can get hints for its assignments.
+- Instructor accounts need `SOCRA_INSTRUCTOR_CODE`.
+- Wrong passwords are limited (8 in 15 minutes), and so are new accounts. Invented `X-Forwarded-For` addresses no longer avoid any limit.
+- No built-in signing key: a random one is made, and production needs its own. Everybody has to sign in again once.
+- The website no longer keeps the session where scripts can read it.
+- Typed input reaches sandboxed programs unchanged on Windows servers.
+
 ### Changed
 - C++ runs in the Docker sandbox by itself when Windows blocks compiled programs and the sandbox is available.
 - Short Python programs are recognised when another language is selected.

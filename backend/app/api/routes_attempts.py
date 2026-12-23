@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.api.rate_limit import enforce_attempt_rate_limit, enforce_hint_rate_limit
+from app.api.routes_assignments import assert_can_access_class
 from app.api.routes_auth import require_current_user
 from app.categories import get_category_metadata
 from app.parser import parse_error
@@ -112,6 +113,8 @@ def create_attempt(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Assignment '{req.assignment_id}' not found.",
             )
+        # Level 5 can show the instructor's solution, so outsiders must not get hints here.
+        assert_can_access_class(assignment["class_id"], current_user)
         max_level_allowed = int(assignment["max_level_allowed"])
 
     # Always the signed-in account, never an ID sent by the client.
