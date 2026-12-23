@@ -666,6 +666,16 @@ MISTAKES: Dict[str, Mistake] = {
         "This line divides by `{divisor}`. What do you know about its value just before?",
         "The zero case is handled before the division.", "Test with a zero and a non-zero value.",
     ),
+    "counter_stays_zero": _m(
+        "a counter keeps its starting value", C.WRONG_VARIABLE,
+        "Your program divided by `{divisor}`, which was still 0 at that moment.",
+        ["What should `{divisor}` stand for when the loop has finished?", "Which value does `{divisor}` have after the first round of the loop, and after the second?"],
+        "A counter only knows how many items there were if the program updates it while it goes through them.",
+        "`{divisor}` starts at 0 on line {start_line} and still has that value when line {used_line} divides by it.",
+        "This line divides by `{divisor}`. Go back to the loop on line {loop_line} and follow `{total}` and `{divisor}` through one round. Which of them changes?",
+        "`{divisor}` now counts every value that is added to `{total}`, so the division uses the real number of values.",
+        "Print `{divisor}` after the loop and compare it with the number of values you expect.",
+    ),
     # ------------------------------------------------------------ returns
     "missing_return": _m(
         "a function gives nothing back", C.MISSING_RETURN,

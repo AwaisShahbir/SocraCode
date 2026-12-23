@@ -13,6 +13,7 @@ The format is based on Keep a Changelog.
 - `python -m app.admin`: backup and new password for someone who forgot it.
 - `/health` tells whether the trained model is loaded.
 - The website shows how to get the VS Code extension.
+- Hints recognise a counter that starts at 0 and never goes up (Python, Java and C++). Level 5 now adds the counting instead of a check for zero.
 
 ### Changed
 - The public site brings its own copy of the code editor and has a Content-Security-Policy.

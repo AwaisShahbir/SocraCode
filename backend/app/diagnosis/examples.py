@@ -476,6 +476,20 @@ if children == 0:
 else:
     print(sweets / children)
 """, "The zero case is handled first."),
+    _py("counter_stays_zero", "Average rainfall", """
+rain = 0
+days = 0
+for amount in [4, 0, 11]:
+    rain += amount
+print(rain / days)
+""", """
+rain = 0
+days = 0
+for amount in [4, 0, 11]:
+    rain += amount
+    days += 1
+print(rain / days)
+""", "The number of days grows together with the amount of rain."),
     _py("missing_return", "Converting minutes", """
 def to_seconds(minutes):
     seconds = minutes * 60
@@ -727,6 +741,7 @@ print(change(20, 13))
     _java("empty_collection", "Reading a first score", "int[] scores = new int[0];\nSystem.out.println(scores[0]);", 'int[] scores = new int[0];\nif (scores.length == 0) {\n    System.out.println("No scores");\n} else {\n    System.out.println(scores[0]);\n}', "The empty case is handled first."),
     _java("index_other", "Jumping through a list", "int[] seats = {7, 8, 9};\nint seat = 5;\nSystem.out.println(seats[seat]);", "int[] seats = {7, 8, 9};\nint seat = 5;\nSystem.out.println(seats[seat % seats.length]);", "The position is kept inside the valid range."),
     _java("divide_by_zero", "Splitting a bill", "int bill = 60;\nint people = 0;\nSystem.out.println(bill / people);", 'int bill = 60;\nint people = 0;\nif (people == 0) {\n    System.out.println("Nobody pays");\n} else {\n    System.out.println(bill / people);\n}', "The zero case is handled first."),
+    _java("counter_stays_zero", "Filling buckets", "int litres = 0;\nint buckets = 0;\nfor (int i = 1; i <= 3; i++) {\n    litres += i * 5;\n}\nSystem.out.println(litres / buckets);", "int litres = 0;\nint buckets = 0;\nfor (int i = 1; i <= 3; i++) {\n    litres += i * 5;\n    buckets++;\n}\nSystem.out.println(litres / buckets);", "The number of buckets grows together with the amount of water."),
     _java("bad_number_text", "Reading a size", 'String size = "9.5";\nSystem.out.println(Integer.parseInt(size));', 'String size = "9.5";\nSystem.out.println(Double.parseDouble(size));', "The conversion fits the content of the text."),
     _java("none_value", "Measuring a nickname", "String nickname = null;\nSystem.out.println(nickname.length());", 'String nickname = null;\nif (nickname == null) {\n    System.out.println("No nickname");\n} else {\n    System.out.println(nickname.length());\n}', "The empty value is checked before it is used."),
     _java("missing_return", "Doubling a stake", "static int twice(int stake) {\n    int result = stake * 2;\n}\npublic static void main(String[] args) {\n    System.out.println(twice(4));\n}", "static int twice(int stake) {\n    int result = stake * 2;\n    return result;\n}\npublic static void main(String[] args) {\n    System.out.println(twice(4));\n}", "The method hands back the value it promised.", methods=True),
@@ -737,6 +752,7 @@ print(change(20, 13))
     _java("endless_recursion", "Counting down", 'static String countdown(int n) {\n    return countdown(n - 1);\n}\npublic static void main(String[] args) {\n    System.out.println(countdown(3));\n}', 'static String countdown(int n) {\n    if (n == 0) {\n        return "Go";\n    }\n    return countdown(n - 1);\n}\npublic static void main(String[] args) {\n    System.out.println(countdown(3));\n}', "One case answers directly.", methods=True),
     _java("other_syntax", "Calculating a tip", "int bill = 40;\nint tip = bill * / 10;\nSystem.out.println(tip);", "int bill = 40;\nint tip = bill / 10;\nSystem.out.println(tip);", "An operator needs a value on both sides."),
     # ---------------------------------------------------------------- C++
+    _cpp("counter_stays_zero", "Filling buckets", "int litres = 0;\nint buckets = 0;\nfor (int i = 1; i <= 3; i++) {\n    litres += i * 5;\n}\nstd::cout << litres / buckets;", "int litres = 0;\nint buckets = 0;\nfor (int i = 1; i <= 3; i++) {\n    litres += i * 5;\n    buckets++;\n}\nstd::cout << litres / buckets;", "The number of buckets grows together with the amount of water."),
     _cpp("missing_semicolon", "Storing a year", "int year = 2024\nstd::cout << year;", "int year = 2024;\nstd::cout << year;", "Every C++ statement ends with the same mark."),
     _cpp("stream_gap", "Printing two scores", "int home = 2, away = 1;\nstd::cout << home <<  << away;", 'int home = 2, away = 1;\nstd::cout << home << " : " << away;', "Every operator in the chain has its own value."),
     _cpp("unclosed_bracket", "Checking a queue", "int people = 4;\nif ((people > 2) {\n    std::cout << people;\n}", "int people = 4;\nif ((people > 2)) {\n    std::cout << people;\n}", "Every opened bracket is closed."),
