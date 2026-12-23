@@ -126,7 +126,7 @@ test('requestNextHint throws helpful ApiClientError on unreachable server', asyn
 
   await assert.rejects(
     () => client.requestNextHint('att-1'),
-    (err: unknown) => err instanceof ApiClientError && /Your code stays on your machine/i.test(err.message)
+    (err: unknown) => err instanceof ApiClientError && /did not respond\. Check your internet connection/i.test(err.message)
   );
 });
 
