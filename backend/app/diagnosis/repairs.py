@@ -442,6 +442,29 @@ def _guard_zero(d, code, lang):
     return _replace(code, d.line, f"{m.group(1)}({divisor} != 0) ? {m.group(2)} : 0;", f"The result is 0 when `{divisor}` is 0.") if m else None
 
 
+def _count_items(d, code, lang):
+    """Count next to the line that adds, so a value that is skipped is not counted either."""
+    n, name = d.facts["adds_line"], d.facts["divisor"]
+    row, note = _row(code, n), f"`{name}` goes up by 1 each time line {n} adds something to `{d.facts['total']}`."
+    if lang == "python":
+        if re.match(r"^\s*(for|while|if|elif|else)\b.*:\s*\S", row):  # everything on one line
+            body, comment = _split_comment(row, "#")
+            return _replace(code, n, f"{body}; {name} += 1{comment}", note)
+        start = next(x.lineno for x in ast.walk(ast.parse(code)) if isinstance(x, (ast.Assign, ast.AugAssign)) and x.end_lineno == n)
+        new = f"{_indent(_row(code, start))}{name} += 1"
+    else:
+        lines = clean_lines(code)
+        before = next((x.rstrip() for x in reversed(lines[: n - 1]) if x.strip()), "")
+        total = re.escape(d.facts["total"])
+        add = re.search(rf"\b{total}\s*(?:\+=|=\s*{total}\s*\+)[^;]*;", row)
+        if lines[n - 1].strip() != add.group(0) or not before.endswith(("{", "}", ";", ":")):  # the loop has no braces yet
+            return _replace(code, n, f"{row[: add.start()]}{{ {add.group(0)} {name}++; }}{row[add.end():]}", note)
+        new = f"{_indent(row)}{name}++;"
+    edit = _insert(code, n + 1, [new], note)
+    edit.summary = f"Added after line {n}: '{new.strip()}'"
+    return edit
+
+
 def _return_result(d, code, lang):
     if lang != "python":
         lines = clean_lines(code)
@@ -886,7 +909,7 @@ _PROPOSERS: Dict[str, Callable[[Diagnosis, str, str], Optional[Edit]]] = {
     "missing_key": _key, "bad_number_text": _number_or_default, "method_gives_none": _keep_list,
     "wrong_value_type": _fit_type, "loses_decimals": _wider, "loop_past_end": _loop_stop, "starts_past_end": _start_at_last,
     "neighbour_access": _loop_stop, "empty_collection": _guard_empty, "index_equals_length": _last_item,
-    "fixed_index_too_large": _shift_index, "divide_by_zero": _guard_zero, "missing_return": _return_result,
+    "fixed_index_too_large": _shift_index, "divide_by_zero": _guard_zero, "counter_stays_zero": _count_items, "missing_return": _return_result,
     "result_thrown_away": _store_result, "counter_never_changes": _move_counter, "moves_away": _turn_around,
     "empty_loop_body": _loop_body, "never_defined": _quote_word, "not_a_function": _free_builtin,
     "loop_never_ends": _reachable_end, "not_stored_on_object": _store_on_object, "not_always_assigned": _value_before_block, "missing_self": _self_parameter, "missing_self_prefix": _self_prefix,

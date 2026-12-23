@@ -195,6 +195,49 @@ def _enclosing_function(lines: List[str], line: int) -> Tuple[Optional[str], int
     return None, line
 
 
+def _loop_end(lines: List[str], start: int) -> int:
+    """Last line of the loop that begins on `start`, with or without braces."""
+    for n in range(start, len(lines) + 1):
+        row = lines[n - 1].strip()
+        if "{" in row:
+            return block_end(lines, n)
+        if row.endswith(";"):
+            return n
+    return len(lines)
+
+
+def forgotten_counter(lines: List[str], line: int) -> Optional[Diagnosis]:
+    """`total / count` on this line, where a loop adds to `total`, but nothing ever changes `count = 0`."""
+    _, first = _enclosing_function(lines, line)
+    body = range(first, block_end(lines, first) + 1)
+    for m in re.finditer(rf"/\s*(?:\(\s*\w+\s*\)\s*)?({IDENT})\b(?!\s*[(\[.])", lines[line - 1]):
+        name = m.group(1)
+        change = re.compile(rf"\b{name}\s*(?:[-+*/%]?=(?!=)|\+\+|--)|(?:\+\+|--|>>|&)\s*{name}\b")
+        changes = [n for n in body for _ in change.finditer(lines[n - 1])]
+        if len(changes) != 1 or not re.search(rf"\b{name}\s*=\s*0(?:\.0)?\s*[;,]", lines[changes[0] - 1]):
+            continue
+        divided = set(re.findall(IDENT, lines[line - 1][: m.start()]))
+        loops = [(n, _loop_end(lines, n)) for n in body if n > changes[0] and re.search(r"\b(?:for|while)\s*\(|\bdo\b", lines[n - 1])]
+        for n in range(changes[0] + 1, line):
+            add = re.search(rf"\b({IDENT})\s*(?:\+=|=\s*\1\s*\+(?!\+))[^;]*;", lines[n - 1])
+            around = [start for start, end in loops if start <= n <= end]
+            if add and around and add.group(1) in divided:
+                return Diagnosis("counter_stays_zero", line, {
+                    "divisor": name, "total": add.group(1), "start_line": changes[0], "used_line": line,
+                    "loop_line": around[-1], "adds_line": n,
+                })
+    return None
+
+
+def _silent_division(lines: List[str]) -> Optional[Diagnosis]:
+    """C++ prints nothing when a whole number is divided by zero, so look for a counter that must be 0."""
+    for n in range(1, len(lines) + 1):
+        found = forgotten_counter(lines, n) if "/" in lines[n - 1] else None
+        if found and not any(re.search(rf"\b(?:double|float)\b[^;()]*\b{v}\b", row) for v in (found.facts["divisor"], found.facts["total"]) for row in lines[: n - 1]) and not re.search(r"double|float|\d\.\d", lines[n - 1].split("/")[0].split("=")[-1]):
+            return found
+    return None
+
+
 def detect_c_family(f: Failure, err: ParsedError) -> Optional[Diagnosis]:
     if not err.has_error:
         return None
@@ -276,6 +319,9 @@ def detect_c_family(f: Failure, err: ParsedError) -> Optional[Diagnosis]:
     if "OutOfBounds" in err.error_type or err.error_type in ("IndexError", "SegmentationFault"):
         return _detect_index(f, lines, line if f.language == "java" else None)
     if "by zero" in low:
+        counter = forgotten_counter(lines, line)
+        if counter:
+            return counter
         m = re.search(r"[/%]\s*([\w.()]+)", lines[line - 1])
         return Diagnosis("divide_by_zero", line, {"divisor": m.group(1).rstrip(");")} if m else {})
     if err.error_type == "NumberFormatException":
@@ -297,5 +343,5 @@ def detect_c_family(f: Failure, err: ParsedError) -> Optional[Diagnosis]:
     if f.language == "cpp" and "error:" not in raw:
         # A C++ program can crash without printing anything, so look for an access that must overrun.
         found = _detect_index(f, lines, None)
-        return found if found and found.mistake != "index_other" else None
+        return found if found and found.mistake != "index_other" else _silent_division(lines)
     return None

@@ -86,6 +86,7 @@ UNSEEN = {
     "missing_import": "r = 3\nprint(math.pi * r ** 2)\n",
     "no_starting_value": "for w in ['a', 'b']:\n    counter += 1\nprint(counter)\n",
     "divide_by_zero": "def ratio(a, b):\n    return a / b\nprint(ratio(4, 0))\n",
+    "counter_stays_zero": "def mean(xs):\n    s, n = 0, 0\n    for x in xs:\n        s = s + x\n    return s / n\nprint(mean([2, 4]))\n",
     "missing_key": "text = 'hello'\ncounts = {}\nfor ch in text:\n    counts[ch] += 1\nprint(counts['l'])\n",
     "unknown_method": "s = 'abc'\nprint(s.toUpperCase())\n",
     "number_not_iterable": "limit = 4\nsquares = []\nfor q in limit:\n    squares.append(q * q)\nprint(squares)\n",

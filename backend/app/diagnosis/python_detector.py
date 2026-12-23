@@ -521,13 +521,50 @@ def _detect_key(view: ProgramView, line: int, message: str, trace: Dict[str, Any
     return Diagnosis("missing_key", line, facts)
 
 
+def _forgotten_counter(view: ProgramView, line: int, op: ast.AST) -> Optional[Diagnosis]:
+    """`total / count` where a loop adds to `total`, but nothing ever changes `count = 0`."""
+    if not isinstance(op, ast.BinOp) or isinstance(op.op, ast.Mod) or not isinstance(op.right, ast.Name):
+        return None
+    name, scope = op.right.id, view.function_at(line) or view.tree
+    nodes = list(ast.walk(scope))
+    if any(isinstance(n, (ast.Global, ast.Nonlocal)) and name in n.names for n in nodes):
+        return None
+    stored = [n for n in nodes if isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Store)]
+    if len(stored) != 1:
+        return None
+    start, values = stored[0], None
+    parent = view.parent[start]
+    if isinstance(parent, ast.Assign):
+        values = parent.value
+    elif isinstance(parent, ast.Tuple) and isinstance(view.parent[parent], ast.Assign):
+        right = view.parent[parent].value
+        if isinstance(right, ast.Tuple) and len(right.elts) == len(parent.elts):
+            values = right.elts[parent.elts.index(start)]
+    if not isinstance(values, ast.Constant) or type(values.value) not in (int, float) or values.value != 0:
+        return None
+    divided = {n.id for n in ast.walk(op.left) if isinstance(n, ast.Name)}
+    for n in sorted((n for n in nodes if isinstance(n, (ast.AugAssign, ast.Assign))), key=lambda n: n.lineno):
+        if isinstance(n, ast.AugAssign):
+            target, adds = n.target, isinstance(n.op, ast.Add)
+        else:
+            target, value = n.targets[0], n.value
+            adds = isinstance(value, ast.BinOp) and isinstance(value.op, ast.Add) and text(target) in (text(value.left), text(value.right))
+        loops = [x for x in view.enclosing(n, (ast.For, ast.While)) if x.lineno > start.lineno]
+        if adds and isinstance(target, ast.Name) and target.id in divided and loops and n.lineno < line and view.function_at(n.lineno) is view.function_at(line):
+            return Diagnosis("counter_stays_zero", line, {
+                "divisor": name, "total": target.id, "start_line": start.lineno, "used_line": line,
+                "loop_line": loops[0].lineno, "adds_line": n.end_lineno or n.lineno,
+            })
+    return None
+
+
 def _detect_division(view: ProgramView, line: int, trace: Dict[str, Any]) -> Diagnosis:
     exprs = trace.get("exprs", {})
     ops = [n for n in view.on_line(line, (ast.BinOp, ast.AugAssign)) if isinstance(n.op, (ast.Div, ast.FloorDiv, ast.Mod))]
     for op in ops:
         divisor = text(op.right if isinstance(op, ast.BinOp) else op.value)
         if not exprs or exprs.get(divisor, {}).get("value") in ("0", "0.0"):
-            return Diagnosis("divide_by_zero", line, {"divisor": divisor})
+            return _forgotten_counter(view, line, op) or Diagnosis("divide_by_zero", line, {"divisor": divisor})
     return Diagnosis("divide_by_zero", line, {})
 
 

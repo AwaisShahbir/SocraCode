@@ -14,7 +14,7 @@ from typing import Any, List, Optional, Tuple
 from app.diagnosis import candidates, tracing
 from app.diagnosis.c_family_candidates import list_c_family_candidates
 from app.diagnosis.labels import apply_labels, find_label_mismatches
-from app.diagnosis.c_family_detector import detect_c_family
+from app.diagnosis.c_family_detector import clean_lines, detect_c_family, forgotten_counter
 from app.diagnosis.models import Diagnosis, Failure, Repair
 from app.diagnosis.python_detector import detect_python
 from app.diagnosis.ranking import ranker
@@ -103,6 +103,11 @@ def _diagnose_output(f: Failure) -> Optional[Diagnosis]:
         if hits:
             found = hits[0].first or hits[0]
             return Diagnosis(found.mistake, found.line, {**facts, **found.facts}, confidence=0.85 if hits[0].first else 0.95)
+    if f.language != "python" and re.search(r"\b(?:infinity|inf|nan)\b", actual, re.IGNORECASE):
+        lines = clean_lines(f.code)  # dividing decimals by 0 prints Infinity or NaN instead of an error
+        counter = next(filter(None, (forgotten_counter(lines, n) for n, row in enumerate(lines, 1) if "/" in row)), None)
+        if counter:
+            return replace(counter, facts={**facts, **counter.facts})
     ranked = _ranked(f.language, f.code)
     if not f.may_run and ranked and ranker.is_loaded and ranked[0][0] >= 0.65:
         return Diagnosis(ranked[0][1].mistake, ranked[0][1].line, {**facts, **ranked[0][1].facts}, confidence=round(ranked[0][0], 2))
@@ -276,6 +281,12 @@ def _repair_output(f: Failure) -> Repair:
     if not f.may_run or diagnosis is None:
         return Repair()
     hits: List[candidates.Candidate] = list(_matching_edits(f.language, f.code, f.expected_output or "", f.stdin))
+    if not hits and diagnosis.mistake == "counter_stays_zero":
+        edit = propose(diagnosis, f.code, f.language)
+        run = _run(f, edit.code) if edit else None
+        if edit and run and run.exit_code == 0 and not run.timed_out:
+            checked = "output" if normalise(run.stdout) == normalise(f.expected_output or "") else "ran"
+            return Repair(edit.code, [edit.summary], [diagnosis], [edit.assumption] if edit.assumption else [], checked, run.stdout)
     if not hits:
         return _repair_labels(f)
     best = hits[0]
