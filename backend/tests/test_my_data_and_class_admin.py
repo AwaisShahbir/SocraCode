@@ -18,7 +18,7 @@ def new_person(role="student", **extra):
     client = TestClient(app)
     password = uuid.uuid4().hex
     res = client.post("/auth/register", json={
-        "name": f"{role} person", "email": f"{uuid.uuid4().hex}@example.com", "password": password, "role": role, "instructor_code": "code", **extra,
+        "name": f"{role} person", "email": f"{uuid.uuid4().hex}@example.com", "password": password, "role": role, **extra,
     })
     assert res.status_code == 201, res.text
     return client, res.json()["user"], password
@@ -33,8 +33,7 @@ def rows(sql, *values):
 
 
 @pytest.fixture
-def course(monkeypatch):
-    monkeypatch.setattr(settings, "instructor_code", "code")
+def course():
     teacher, user, password = new_person("instructor")
     cls = teacher.post("/classes", json={"name": "Course"}).json()
     form = {"title": "Lab", "description": "Fix it", "reference_solution": "SECRET = 1\n", "max_level_allowed": 5}

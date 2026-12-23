@@ -4,6 +4,7 @@ import type {
   AuthResponse,
   ClassAttemptDetail,
   ClassDashboard,
+  ClassPreview,
   ClassSummary,
   ProgressDashboard,
   LiveState,
@@ -182,6 +183,16 @@ async function startSession(path: string, form: object, refused: string): Promis
 export const registerUser = (form: { name: string; email: string; password: string; role: UserRole; join_code?: string; instructor_code?: string }) =>
   startSession('/auth/register', form, 'Could not create account.');
 
+/** Some servers ask instructors for a code. Without an answer, the server itself still checks. */
+export async function needsInstructorCode(): Promise<boolean> {
+  try {
+    const response = await send('/auth/options');
+    return response.ok && Boolean((await response.json()).instructor_code_required);
+  } catch {
+    return false;
+  }
+}
+
 export const loginUser = (form: { email: string; password: string }) =>
   startSession('/auth/login', form, 'Invalid email or password.');
 
@@ -221,6 +232,12 @@ export const fetchMyProgress = () => authed<ProgressDashboard>(() => send('/me/p
 export const fetchClasses = async () => (await authed<ClassSummary[]>(() => send('/classes'), asJson)) ?? [];
 
 export const createClass = (name: string) => submit<ClassSummary>('/classes', { name }, 'Could not create class.');
+
+export const lookUpClass = (joinCode: string) =>
+  submit<ClassPreview>('/classes/lookup', { join_code: joinCode }, 'Could not check this code. Try again.');
+
+export const leaveClass = async (id: string): Promise<string | undefined> =>
+  (await submit(`/classes/${idSegment(id)}/membership`, undefined, 'You are still in the class. Try again.', 'DELETE')).error;
 
 export const joinClass = (joinCode: string) =>
   submit<ClassSummary>('/classes/join', { join_code: joinCode }, 'Could not join class.');

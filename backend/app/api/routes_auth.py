@@ -3,7 +3,7 @@ from typing import Any, Dict, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
-from app.api.rate_limit import address_failures, client_key, refuse_if_blocked, registration_limiter, sign_in_failures
+from app.api.rate_limit import address_failures, class_code_failures, client_key, refuse_if_blocked, registration_limiter, sign_in_failures
 from app.auth.security import (
     create_session_token,
     hash_password,
@@ -25,7 +25,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=128)
     role: Literal["student", "instructor"] = Field(default="student")
     join_code: Optional[str] = Field(default=None, description="Optional class join code")
-    instructor_code: Optional[str] = Field(default=None, max_length=128, description="Needed for the instructor role")
+    instructor_code: Optional[str] = Field(default=None, max_length=128, description="Only needed when the server has one")
 
 
 class LoginRequest(BaseModel):
@@ -55,10 +55,7 @@ def _for_extension(request: Request) -> bool:
 
 def _check_instructor_code(req: RegisterRequest, address: str) -> None:
     if not settings.instructor_code:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Instructor accounts are closed on this server. Whoever runs it can open them with SOCRA_INSTRUCTOR_CODE.",
-        )
+        return
     given = (req.instructor_code or "").strip()
     if not hmac.compare_digest(given.encode("utf-8"), settings.instructor_code.encode("utf-8")):
         address_failures.check(address)
@@ -135,6 +132,12 @@ def _open_session(user: Dict[str, Any], request: Request, response: Response, jo
     )
 
 
+@router.get("/auth/options")
+def sign_up_options() -> Dict[str, bool]:
+    """Tells the sign-up form whether this server asks instructors for a code."""
+    return {"instructor_code_required": bool(settings.instructor_code)}
+
+
 @router.post("/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def register(req: RegisterRequest, request: Request, response: Response) -> AuthResponse:
     """Register a student or instructor account and open a session."""
@@ -159,8 +162,10 @@ def register(req: RegisterRequest, request: Request, response: Response) -> Auth
     joined_class_id: Optional[str] = None
     target_class = None
     if req.join_code and req.join_code.strip():
+        refuse_if_blocked(class_code_failures.wait_seconds(address))
         target_class = class_repo.get_class_by_join_code(req.join_code)
         if not target_class:
+            class_code_failures.check(address)
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Class join code was not found. Check the code with your instructor.",

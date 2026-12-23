@@ -3,7 +3,6 @@
  * database, then runs suite.ts inside that VS Code. Run with `npm run test:vscode`.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as os from 'node:os';
@@ -39,13 +38,12 @@ async function waitForServer(url: string): Promise<void> {
 async function main(): Promise<void> {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'socracode-e2e-'));
   const url = `http://127.0.0.1:${await freePort()}`;
-  const instructorCode = randomUUID();
   let server: ChildProcess | undefined;
   try {
     const log = fs.openSync(path.join(temp, 'server.log'), 'w');
     server = spawn(python, ['-m', 'uvicorn', 'app.main:app', '--port', new URL(url).port], {
       cwd: BACKEND,
-      env: { ...process.env, SOCRA_DB_PATH: path.join(temp, 'test.db'), SOCRA_INSTRUCTOR_CODE: instructorCode, PYTHONDONTWRITEBYTECODE: '1' },
+      env: { ...process.env, SOCRA_DB_PATH: path.join(temp, 'test.db'), SOCRA_INSTRUCTOR_CODE: '', PYTHONDONTWRITEBYTECODE: '1' },
       stdio: ['ignore', log, log],
     });
     fs.closeSync(log); // the server has its own copy; ours would block the clean-up
@@ -53,7 +51,7 @@ async function main(): Promise<void> {
 
     const work = path.join(temp, 'work');
     fs.mkdirSync(work);
-    const env: NodeJS.ProcessEnv = { ...process.env, SOCRA_TEST_URL: url, SOCRA_TEST_CODE: instructorCode, SOCRA_TEST_DIR: work };
+    const env: NodeJS.ProcessEnv = { ...process.env, SOCRA_TEST_URL: url, SOCRA_TEST_DIR: work };
     // Set when this runs in a terminal of VS Code. It would start Code as plain Node.
     delete env.ELECTRON_RUN_AS_NODE;
     process.exitCode = await new Promise<number>((resolve, reject) => {

@@ -112,7 +112,7 @@ Retrieves student weekly summary figures, ranked concepts to practise, and recen
 
 ### `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /me`
 Registration, sign-in, sign-out and the current profile.
-- `role: "instructor"` also needs `instructor_code`. It must match `SOCRA_INSTRUCTOR_CODE`, otherwise the answer is 403.
+- `role: "instructor"` needs `instructor_code` only when the server has a `SOCRA_INSTRUCTOR_CODE`. A wrong one gives 403. `GET /auth/options` answers `{"instructor_code_required": true|false}`.
 - The session is an HttpOnly cookie and `access_token` is `null`. Only requests with the header `X-SocraCode-Client: extension` get a Bearer token instead.
 - 429 with `Retry-After` after 8 wrong passwords in 15 minutes for one email from one address.
 
@@ -123,6 +123,9 @@ Deletes all attempts, hints and statistics of the signed-in person. The account 
 
 ### `POST /me/delete`
 Body: `password`. Deletes the account and everything in it, for an instructor also the classes and assignments. Attempts of their students stay as free practice. Answers 204, or 403 when the password is wrong (limited like sign-in).
+
+### `POST /classes/lookup`, `DELETE /classes/{id}/membership`
+`lookup` takes `join_code` and answers `name`, `instructor_name` and `instructor_email`, also without an account, so that a student can check the class before joining. After 60 wrong codes in 15 minutes an address gets 429. Leaving a class answers 204; the instructor then sees only the student's work on the assignments of that class.
 
 ### `POST /classes`, `GET /classes`, `POST /classes/join`
 Instructor class creation with unique join codes, class listing, and student enrollment.

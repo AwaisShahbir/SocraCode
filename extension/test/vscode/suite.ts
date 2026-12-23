@@ -43,7 +43,7 @@ export async function run(): Promise<void> {
   const say = (text: string) => report.push(text);
   try {
     await vscode.workspace.getConfiguration('socracode').update('backendUrl', url, vscode.ConfigurationTarget.Global);
-    const teacher = await newPerson({ role: 'instructor', instructor_code: process.env.SOCRA_TEST_CODE });
+    const teacher = await newPerson({ role: 'instructor' });
     const cls = await post('/classes', { name: 'Course' }, teacher.token);
     await post('/assignments', {
       class_id: cls.id, title: 'Average mark', language: 'python', description: 'Work out the average.',
@@ -60,7 +60,11 @@ export async function run(): Promise<void> {
     const answers: string[] = [];
     const window = vscode.window as any;
     window.showInputBox = async () => answers.shift();
-    window.showInformationMessage = async (_text: string, ...buttons: string[]) => buttons[0];
+    const questions: string[] = [];
+    window.showInformationMessage = async (text: string, ...rest: any[]) => {
+      questions.push(`${text} ${rest[0]?.detail ?? ''}`);
+      return rest.find((item) => typeof item === 'string');
+    };
     window.showQuickPick = async (items: any[]) => items[0];
 
     answers.push(student.email, student.password);
@@ -129,6 +133,7 @@ export async function run(): Promise<void> {
     answers.push(cls.join_code);
     await command('openAssignment');
     assert.equal(getState().assignment?.title, 'Average mark', getState().errorMessage);
+    assert.ok(questions.some((q) => q.includes(teacher.email)), 'shows whose class it is before joining');
     assert.match(fs.readFileSync(file, 'utf8'), /len\(mark\)/);
     assert.ok(!JSON.stringify(getState()).includes('SECRET'));
     await command('helpMe');

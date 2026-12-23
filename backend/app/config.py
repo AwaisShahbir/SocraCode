@@ -39,7 +39,8 @@ class Settings:
     # Auth / session settings
     # Empty: a random key is made for this computer (see app/auth/security.py).
     auth_secret_key: str = os.getenv("SOCRA_AUTH_SECRET", os.getenv("JWT_SECRET_KEY", ""))
-    # Needed to register as an instructor. Empty: nobody can.
+    # Empty: anyone can register as an instructor, because the role alone shows nobody's work.
+    # Set: registering as an instructor needs this code.
     instructor_code: str = os.getenv("SOCRA_INSTRUCTOR_CODE", "").strip()
     # Only behind a proxy of our own. Otherwise anyone can invent an address and avoid the rate limits.
     trust_proxy: bool = os.getenv("SOCRA_TRUST_PROXY", "") == "1"

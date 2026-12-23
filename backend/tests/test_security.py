@@ -22,7 +22,7 @@ def account(**extra):
 
 @pytest.fixture(autouse=True)
 def fresh_limits():
-    limiters = (rate_limit.sign_in_failures, rate_limit.address_failures, rate_limit.registration_limiter)
+    limiters = (rate_limit.sign_in_failures, rate_limit.address_failures, rate_limit.class_code_failures, rate_limit.registration_limiter)
     for limiter in limiters:
         limiter.reset()
     yield
@@ -31,10 +31,9 @@ def fresh_limits():
 
 
 @pytest.fixture
-def teacher(monkeypatch):
-    monkeypatch.setattr(settings, "instructor_code", "right-code")
+def teacher():
     client = TestClient(app)
-    assert client.post("/auth/register", json=account(role="instructor", instructor_code="right-code")).status_code == 201
+    assert client.post("/auth/register", json=account(role="instructor")).status_code == 201
     return client
 
 
@@ -58,11 +57,13 @@ def test_only_members_of_the_class_get_hints_for_its_assignment(teacher):
 
 # ---------------------------------------------------------------- accounts
 
-def test_instructor_accounts_need_the_code(monkeypatch):
+def test_instructor_accounts_need_a_code_only_when_the_server_has_one(monkeypatch):
     client = TestClient(app)
     monkeypatch.setattr(settings, "instructor_code", "")
-    assert client.post("/auth/register", json=account(role="instructor", instructor_code="")).status_code == 403
+    assert client.post("/auth/register", json=account(role="instructor")).status_code == 201
+    assert client.get("/auth/options").json() == {"instructor_code_required": False}
     monkeypatch.setattr(settings, "instructor_code", "right-code")
+    assert client.get("/auth/options").json() == {"instructor_code_required": True}
     assert client.post("/auth/register", json=account(role="instructor")).status_code == 403
     assert client.post("/auth/register", json=account(role="instructor", instructor_code="wrong")).status_code == 403
     assert client.post("/auth/register", json=account(role="instructor", instructor_code="right-code")).status_code == 201
@@ -153,3 +154,40 @@ def test_without_docker_nothing_runs_instead_of_running_unprotected(monkeypatch)
     for path in ("/runs", "/runs/live"):
         res = client.post(path, json={"language": "python", "code": "print(1)"})
         assert res.status_code == 503 and "sandbox" in res.json()["detail"]
+
+
+# ---------------------------------------------------------------- joining and leaving a class
+
+def test_a_new_instructor_sees_nobody_until_a_student_joins_and_less_after_leaving(teacher):
+    student = signed_in_client(app)
+    free = student.post("/attempts", json=BROKEN).json()["id"]
+    cls = teacher.post("/classes", json={"name": "Course"}).json()
+    task = teacher.post("/assignments", json={"class_id": cls["id"], "title": "T", "description": "D"}).json()
+
+    def visible():
+        return {a["id"] for a in teacher.get(f"/classes/{cls['id']}/dashboard").json()["attempts"]}
+
+    assert visible() == set()
+
+    # Whose class it is can be read before joining, also without an account
+    preview = TestClient(app).post("/classes/lookup", json={"join_code": cls["join_code"].lower()})
+    me = teacher.get("/me").json()
+    assert preview.json() == {"name": "Course", "instructor_name": me["name"], "instructor_email": me["email"]}
+    assert visible() == set(), "looking is not joining"
+
+    student.post("/classes/join", json={"join_code": cls["join_code"]})
+    work = student.post("/attempts", json={**BROKEN, "assignment_id": task["id"]}).json()["id"]
+    assert visible() == {free, work}
+
+    path = f"/classes/{cls['id']}/membership"
+    assert student.delete(path).status_code == 204
+    assert visible() == {work}
+    assert teacher.get(f"/classes/{cls['id']}/attempts/{free}").status_code == 404
+    assert student.post("/attempts", json={**BROKEN, "assignment_id": task["id"]}).status_code == 403
+    assert student.delete(path).status_code == 404
+
+
+def test_trying_class_codes_is_stopped():
+    client = TestClient(app)
+    answers = [client.post("/classes/lookup", json={"join_code": f"NO{n:04d}"}).status_code for n in range(61)]
+    assert answers[:60] == [404] * 60 and answers[60] == 429

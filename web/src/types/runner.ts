@@ -127,6 +127,13 @@ export interface ProgressDashboard {
   recent_attempts: RecentAttemptItem[];
 }
 
+/** Shown before joining, so a student can tell whose class it is. */
+export interface ClassPreview {
+  name: string;
+  instructor_name: string;
+  instructor_email: string;
+}
+
 export interface ClassSummary {
   id: string;
   instructor_id: string;

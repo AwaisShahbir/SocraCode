@@ -231,7 +231,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <h3>In VS Code</h3>
         <p>Your program runs on your own computer. When you ask for help, the extension sends the open file's code, its language, what the program printed or its error, and the input and correct output you typed. It never sends other files. Your ratings and notes are sent when you save them.</p>
         <h3>Who can see it</h3>
-        <p>If you join a class, its instructor sees your name, email and attempts, including your free practice, and can open the code of an attempt. Other students see nothing.</p>
+        <p>If you join a class, its instructor sees your name, email and attempts, including your free practice, and can open the code of an attempt. You see who the instructor is before you join, and you can leave the class on your progress page. Then the instructor sees only your work on the assignments of that class. Other students see nothing.</p>
         <h3>Outside services</h3>
         <p>Hints come from SocraCode's own model and rules. Your code is not sent to any AI service. The code editor is loaded from cdn.jsdelivr.net and the fonts from Google Fonts. They can see your network address, but not your code.</p>
       </div>

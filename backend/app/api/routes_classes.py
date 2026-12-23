@@ -4,16 +4,18 @@ from collections import defaultdict
 from datetime import datetime
 from statistics import median
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
+from app.api.rate_limit import class_code_failures, client_key, refuse_if_blocked
 from app.api.routes_auth import require_current_user, require_instructor
-from app.db.repository import AttemptRepository, ClassRepository
+from app.db.repository import AttemptRepository, ClassRepository, UserRepository
 from app.student_model.tracker import CONCEPT_DISPLAY_MAP
 
 router = APIRouter(tags=["Classes & Instructor Views"])
 class_repo = ClassRepository()
 attempt_repo = AttemptRepository()
+user_repo = UserRepository()
 
 
 class CreateClassRequest(BaseModel):
@@ -32,6 +34,14 @@ class ClassSummary(BaseModel):
     created_at: str
     student_count: int = 0
     instructor_name: Optional[str] = None
+
+
+class ClassPreview(BaseModel):
+    """What a student sees before joining, to notice a wrong or an invented class."""
+
+    name: str
+    instructor_name: str
+    instructor_email: str
 
 
 class ClassStudentRow(BaseModel):
@@ -160,18 +170,40 @@ def list_classes(user: Dict[str, Any] = Depends(require_current_user)) -> List[C
     return [ClassSummary(**item) for item in items]
 
 
+def _class_for_code(join_code: str, request: Request) -> Dict[str, Any]:
+    """Wrong codes are counted, so that nobody can find classes by trying codes."""
+    address = client_key(request)
+    refuse_if_blocked(class_code_failures.wait_seconds(address))
+    cls = class_repo.get_class_by_join_code(join_code)
+    if not cls:
+        class_code_failures.check(address)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No class has this code. Check it with your instructor.")
+    return cls
+
+
+@router.post("/classes/lookup", response_model=ClassPreview)
+def look_up_class(req: JoinClassRequest, request: Request) -> ClassPreview:
+    """Whose class is this? Works without an account, because new students join while they register."""
+    cls = _class_for_code(req.join_code, request)
+    instructor = user_repo.get_by_id(cls["instructor_id"])
+    return ClassPreview(name=cls["name"], instructor_name=instructor["name"], instructor_email=instructor["email"])  # type: ignore[index]
+
+
+@router.delete("/classes/{class_id}/membership", status_code=status.HTTP_204_NO_CONTENT)
+def leave_class(class_id: str, user: Dict[str, Any] = Depends(require_current_user)) -> None:
+    """The instructor then sees only what the student did in the assignments of this class."""
+    if not class_repo.remove_student(class_id, user["id"]):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="You are not in this class.")
+
+
 @router.post("/classes/join", response_model=ClassSummary)
 def join_class(
     req: JoinClassRequest,
+    request: Request,
     user: Dict[str, Any] = Depends(require_current_user),
 ) -> ClassSummary:
     """Enroll a student in a class using its join code."""
-    cls = class_repo.get_class_by_join_code(req.join_code)
-    if not cls:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No class matched that join code.",
-        )
+    cls = _class_for_code(req.join_code, request)
     class_repo.enroll_student(cls["id"], user["id"])
     students = class_repo.list_enrolled_students(cls["id"])
     return ClassSummary(**cls, student_count=len(students))

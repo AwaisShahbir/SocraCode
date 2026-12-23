@@ -62,6 +62,13 @@ export interface Assignment {
   max_level_allowed: number;
 }
 
+/** Shown before joining, so a student can tell whose class it is. */
+export interface ClassPreview {
+  name: string;
+  instructor_name: string;
+  instructor_email: string;
+}
+
 /** What the student typed for a run. Kept per file. */
 export interface RunInput {
   stdin: string;

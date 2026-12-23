@@ -461,6 +461,18 @@ export function activate(context: vscode.ExtensionContext): SocraCodeExtensionAp
       if (!joinCode?.trim()) {
         return undefined;
       }
+      const preview = await apiClient.lookUpClass(joinCode.trim());
+      const answer = await vscode.window.showInformationMessage(
+        `Join "${preview.name}"?`,
+        {
+          modal: true,
+          detail: `Instructor: ${preview.instructor_name} (${preview.instructor_email})\n\nThis instructor will see your name, email and all your attempts with their code, including free practice and attempts from before you joined. Join only if this is your instructor. You can leave the class on the website.`,
+        },
+        'Join'
+      );
+      if (answer !== 'Join') {
+        return undefined;
+      }
       const joined = await apiClient.joinClass(joinCode.trim());
       list = await apiClient.listAssignments();
       if (list.length === 0) {

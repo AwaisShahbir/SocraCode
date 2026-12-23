@@ -1,5 +1,5 @@
 import { buildPrivacySafeAttemptPayload } from './privacy';
-import type { Assignment, Attempt, AuthResponse, SupportedLanguage, UnlockedHint, User } from './types';
+import type { Assignment, Attempt, AuthResponse, ClassPreview, SupportedLanguage, UnlockedHint, User } from './types';
 
 export interface TokenStore {
   getToken(): Promise<string | undefined>;
@@ -138,6 +138,10 @@ export class SocraCodeApiClient {
   /** Assignments of the student's classes. The server never includes the reference solution. */
   async listAssignments(): Promise<Assignment[]> {
     return this.requestJson<Assignment[]>('/assignments');
+  }
+
+  async lookUpClass(joinCode: string): Promise<ClassPreview> {
+    return this.requestJson<ClassPreview>('/classes/lookup', { method: 'POST', body: { join_code: joinCode } });
   }
 
   async joinClass(joinCode: string): Promise<{ name: string }> {

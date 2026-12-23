@@ -3,6 +3,18 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Unreleased] - Instant instructor sign-up - 2026-12-23
+
+### Changed
+- Instructors register without a code or approval. `SOCRA_INSTRUCTOR_CODE` is optional.
+- Before joining a class, students see its instructor and what that person will see. On the website and in VS Code.
+
+### Added
+- Students can leave a class.
+
+### Security
+- Trying out class codes is limited.
+
 ## [Unreleased] - Complete VS Code extension - 2026-12-23
 
 ### Added

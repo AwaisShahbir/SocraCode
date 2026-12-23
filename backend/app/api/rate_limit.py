@@ -79,6 +79,7 @@ attempt_rate_limiter = SlidingWindowRateLimiter(
 # Only wrong answers count, so a whole class behind one address can still sign in.
 sign_in_failures = SlidingWindowRateLimiter(max_requests=int(os.getenv("SOCRA_SIGN_IN_FAILURES", "8")), window_seconds=900)
 address_failures = SlidingWindowRateLimiter(max_requests=60, window_seconds=900)
+class_code_failures = SlidingWindowRateLimiter(max_requests=60, window_seconds=900)
 registration_limiter = SlidingWindowRateLimiter(max_requests=int(os.getenv("SOCRA_RATE_LIMIT_SIGNUPS", "60")), window_seconds=3600)
 
 

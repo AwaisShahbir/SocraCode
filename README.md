@@ -68,11 +68,11 @@ uvicorn app.main:app --reload --port 8000
 ```
 Server runs at `http://127.0.0.1:8000`. Swagger API docs available at `http://127.0.0.1:8000/docs`.
 
-**Instructor accounts** need a code that you choose yourself and give only to teachers. It is not sent by email and there is no default. Set it before you start the server (PowerShell):
+**Instructor accounts** are open to everyone and need no approval. An instructor sees only students who joined one of their classes, and every student sees whose class it is before joining. If your institution wants to control who becomes an instructor, set a code before you start the server (PowerShell):
 ```powershell
 $env:SOCRA_INSTRUCTOR_CODE = "choose-a-code"
 ```
-Without it, nobody can register as an instructor. All settings are listed in `.env.example`.
+The sign-up form then asks for it. All settings are listed in `.env.example`.
 
 **On a public server** also set `SOCRA_ENV=production` and `SOCRA_AUTH_SECRET` (at least 32 random characters). The server refuses to start without a safe key or with the sandbox switched off.
 

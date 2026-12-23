@@ -352,6 +352,10 @@ class ClassRepository(BaseRepository):
             "enrolled_at": enrolled_at,
         }
 
+    def remove_student(self, class_id: str, student_id: str) -> bool:
+        with self._get_connection() as conn:
+            return conn.execute("DELETE FROM enrollments WHERE class_id = ? AND student_id = ?", (class_id, student_id)).rowcount > 0
+
     def list_enrolled_students(self, class_id: str) -> List[Dict[str, Any]]:
         with self._get_connection() as conn:
             cursor = conn.execute(

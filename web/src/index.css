@@ -615,6 +615,11 @@ button { cursor: pointer; }
 .shortcut-list { display: grid; grid-template-columns: 1fr auto; gap: 6px var(--space-4); margin-top: var(--space-4); font-size: 14px; }
 kbd { justify-self: end; padding: 2px 6px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-surface-raised); font-family: var(--font-mono); font-size: 12px; }
 
+.join-check { margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); font-size: 14px; }
+.join-check div { display: flex; gap: var(--space-3); padding: 2px 0; }
+.join-check dt { width: 80px; flex-shrink: 0; color: var(--color-text-muted); }
+.join-check dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.join-check ~ p + p { margin-top: var(--space-2); }
 .page-narrow { max-width: 760px; }
 .student-name { font-size: 20px; font-weight: 600; }
 .stat-plain dt { font-size: 14px; color: var(--color-text-muted); }
