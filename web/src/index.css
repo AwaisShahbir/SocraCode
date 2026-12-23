@@ -216,6 +216,7 @@ button { cursor: pointer; }
 
 /* ---- Buttons: 40px high by default, 44px for the main action (Fitts's law) ---- */
 .btn {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -529,6 +530,9 @@ button { cursor: pointer; }
 .example-card h3 { font-size: 16px; font-weight: 600; }
 .example-card p { font-size: 14px; color: var(--color-text-muted); }
 .example-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: auto; padding-top: var(--space-3); }
+.extension-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-2) var(--space-5); margin-top: var(--space-4); padding-left: 1.3em; font-size: 14px; color: var(--color-text-muted); }
+.extension-steps li { padding-left: var(--space-1); }
+.extension-steps strong { font-weight: 600; color: var(--color-text); }
 .guide-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-8); }
 .question-list { margin-top: var(--space-3); }
 .question-list details { border-bottom: 1px solid var(--color-border); }

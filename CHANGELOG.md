@@ -12,6 +12,7 @@ The format is based on Keep a Changelog.
 - `docs/hci-evaluation.md`: plan, questionnaire and empty result tables for the user study.
 - `python -m app.admin`: backup and new password for someone who forgot it.
 - `/health` tells whether the trained model is loaded.
+- The website shows how to get the VS Code extension.
 
 ### Changed
 - The public site brings its own copy of the code editor and has a Content-Security-Policy.

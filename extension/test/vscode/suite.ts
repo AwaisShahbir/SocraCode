@@ -51,7 +51,7 @@ export async function run(): Promise<void> {
     }, teacher.token);
     const student = await newPerson({});
 
-    const extension = vscode.extensions.getExtension<SocraCodeExtensionApi>('socracode.socracode-vscode');
+    const extension = vscode.extensions.all.find((e) => e.packageJSON.name === 'socracode-vscode') as vscode.Extension<SocraCodeExtensionApi> | undefined;
     assert.ok(extension);
     const { getState, setRunInput } = await extension.activate();
     const command = (name: string) => vscode.commands.executeCommand(`socracode.${name}`);

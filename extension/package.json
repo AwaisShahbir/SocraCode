@@ -3,7 +3,7 @@
   "displayName": "SocraCode",
   "description": "Learn to fix your own bugs in Python, Java and C++: step-by-step hints that ask before they tell. No AI service.",
   "version": "0.2.0",
-  "publisher": "socracode",
+  "publisher": "AwaisShabbir",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -104,7 +104,7 @@
       "properties": {
         "socracode.backendUrl": {
           "type": "string",
-          "default": "http://127.0.0.1:8000",
+          "default": "https://socracode.austriaeast.cloudapp.azure.com/api",
           "description": "Address of the SocraCode server. Change it only if your school runs its own."
         },
         "socracode.timeoutSeconds": {
