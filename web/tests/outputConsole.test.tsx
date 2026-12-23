@@ -64,4 +64,20 @@ describe('OutputConsole', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear the output' }));
     expect(onClear).toHaveBeenCalledTimes(1);
   });
+
+  it('lets the student answer a running program', () => {
+    const live = { events: [{ kind: 'out' as const, text: 'First number: ' }], waiting: true, onAnswer: vi.fn(), onEndInput: vi.fn(), onStop: vi.fn() };
+    render(<OutputConsole result={null} isRunning live={live} onClear={vi.fn()} stdinValue="" onStdinChange={vi.fn()} />);
+    expect(screen.getByText('Waiting for your answer')).toBeTruthy();
+    const field = screen.getByLabelText('Your answer to the program');
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: '8' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(live.onAnswer).toHaveBeenCalledWith('8');
+    expect((field as HTMLInputElement).value).toBe('');
+    fireEvent.keyDown(field, { key: 'd', ctrlKey: true });
+    expect(live.onEndInput).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(live.onStop).toHaveBeenCalled();
+  });
 });

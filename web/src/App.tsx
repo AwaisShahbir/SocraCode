@@ -3,9 +3,11 @@ import { AArrowDown, AArrowUp, BookOpen, Check, CircleAlert, CircleCheck, Code2,
 import { LANGUAGE_IDS, LANGUAGES } from './lib/languages';
 import { useLadderWidth } from './lib/ladderWidth';
 import { useTheme } from './lib/theme';
+import { keysOf, useShortcuts } from './lib/shortcuts';
 import { useCopy } from './lib/useCopy';
+import { useLiveRun } from './lib/useLiveRun';
 import { detectLanguageMismatch } from './lib/languageDetect';
-import { describeEnvironmentProblem, inputQuestions, needsMoreInput, sameOutput } from './lib/runChecks';
+import { describeEnvironmentProblem, needsMoreInput, readsInput, sameOutput } from './lib/runChecks';
 import { Dialog } from './components/Dialog';
 import { PanelDivider } from './components/PanelDivider';
 import { Header, type AppView } from './components/Header';
@@ -18,12 +20,13 @@ import { AuthModal } from './features/auth/AuthModal';
 import { OnboardingTour } from './features/auth/OnboardingTour';
 import { SignInGate } from './features/auth/SignInGate';
 import { StudentDashboard } from './features/dashboard/StudentDashboard';
+import { SettingsPage } from './features/settings/SettingsPage';
 import { InstructorDashboard } from './features/instructor/InstructorDashboard';
 import {
   createAttempt,
   executeRun,
   fetchCurrentUser,
-  getStoredToken,
+  isSignedIn,
   logoutUser,
   requestNextHint,
   resolveAttempt,
@@ -63,7 +66,7 @@ export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<AppView>('practice');
   const [user, setUser] = useState<User | null>(null);
   // While a saved session is being checked, do not show "Sign in" to someone who is signed in.
-  const [isCheckingUser, setIsCheckingUser] = useState(() => Boolean(getStoredToken()));
+  const [isCheckingUser, setIsCheckingUser] = useState(true);
   const [auth, setAuth] = useState<{ mode: 'login' | 'register'; reason: string | null } | null>(null);
   const [tourOpen, setTourOpen] = useState(() => {
     try {
@@ -95,8 +98,12 @@ export const App: React.FC = () => {
   const [highlight, setHighlight] = useState<LineHighlight | null>(null);
   const [showReflection, setShowReflection] = useState(false);
   const [reflection, setReflection] = useState('');
+  const { screen: liveScreen, run: runLive, answer: answerLive, endInput: endLiveInput, stop: stopLive } = useLiveRun();
+  // The answers of the last run, so that a hint for edited code does not ask for all of them again.
+  const lastAnswers = useRef('');
   const ladder = useLadderWidth();
   const { copied, copy } = useCopy();
+  const shortcuts = useShortcuts();
   const [fontSize, setFontSize] = useState(() => {
     try {
       const saved = Number(localStorage.getItem('socracode_font_size'));
@@ -147,9 +154,7 @@ export const App: React.FC = () => {
     }
   };
 
-  const changeFontSize = (step: 1 | -1) => {
-    const next = FONT_SIZES[FONT_SIZES.indexOf(fontSize) + step];
-    if (!next) return;
+  const changeFontSize = (next: number) => {
     setFontSize(next);
     try {
       localStorage.setItem('socracode_font_size', String(next));
@@ -161,6 +166,8 @@ export const App: React.FC = () => {
   const current = (): EditorContent => ({ language, code, fileName, expected: expectedText });
 
   const showProgram = (next: EditorContent, message: string) => {
+    stopLive();
+    lastAnswers.current = '';
     setLanguage(next.language);
     setCode(next.code);
     setFileName(next.fileName);
@@ -253,11 +260,11 @@ export const App: React.FC = () => {
       setStatus({ text: 'Looking for the problem', kind: 'busy' });
       // Editing the code keeps the hint level as long as it is still the same mistake.
       const attempt = previous
-        ? ((await updateAttemptCode(previous.id, failed.request)) ?? (getStoredToken() ? await createAttempt(failed.request) : null))
+        ? ((await updateAttemptCode(previous.id, failed.request)) ?? (isSignedIn() ? await createAttempt(failed.request) : null))
         : await createAttempt(failed.request);
       if (!attempt) {
         // When the session ended, that message is already shown.
-        if (getStoredToken()) {
+        if (isSignedIn()) {
           setStatus({ text: 'The server could not analyse your code. Your code is still here. Run it again.', kind: 'error' });
         }
         return null;
@@ -267,7 +274,11 @@ export const App: React.FC = () => {
       setAnalysedKey(failed.key);
       if (!isSame) setHints([]);
       setStatus({
-        text: isSame ? 'Same problem as before. The next hint uses your new code.' : 'Your program has a problem. A hint is ready.',
+        text: isSame
+          ? 'Same problem as before. The next hint uses your new code.'
+          : failed.request.contradicts_label
+            ? 'Your program runs, but a result does not match its label. A hint is ready.'
+            : 'Your program has a problem. A hint is ready.',
         kind: 'error',
       });
       return attempt;
@@ -279,7 +290,7 @@ export const App: React.FC = () => {
    * Run the program that is in the editor right now, and analyse it when it goes wrong.
    * Returns the attempt to give hints for, or null when there is nothing to hint at.
    */
-  const handleRun = useCallback(async (): Promise<Attempt | null> => {
+  const handleRun = useCallback(async (repeatAnswers = false): Promise<Attempt | null> => {
     if (isRunning) return null;
     if (!code.trim()) {
       setStatus({ text: 'The editor is empty. Write or open a program first.', kind: 'info' });
@@ -302,8 +313,30 @@ export const App: React.FC = () => {
     });
 
     try {
-      const result = await executeRun({ language: runLanguage, code, stdin: stdinText || null });
+      let typed = stdinText;
+      let result: RunResult;
+      const talk = async (stdin: string) => {
+        setRunResult(null);
+        setStatus({ text: 'Your program is running. Answer its questions in the Output tab.', kind: 'busy' });
+        const live = await runLive({ language: runLanguage, code, stdin: stdin || null });
+        typed = live.typed;
+        lastAnswers.current = typed;
+        return live.result;
+      };
+      const answers = repeatAnswers ? lastAnswers.current : '';
+      if (readsInput(code, runLanguage) && !stdinText.trim()) {
+        result = await talk(answers);
+      } else {
+        result = await executeRun({ language: runLanguage, code, stdin: stdinText || null });
+        // The Input tab holds too few answers: type those, and let the student give the rest.
+        if (needsMoreInput(result)) result = await talk(stdinText);
+      }
       setRunResult(result);
+      if (result.stopped) {
+        setFailedProgram(null);
+        setStatus({ text: 'The program was stopped before it finished.', kind: 'info' });
+        return null;
+      }
 
       const environmentProblem = describeEnvironmentProblem(result);
       if (environmentProblem) {
@@ -313,21 +346,16 @@ export const App: React.FC = () => {
       }
 
       if (needsMoreInput(result)) {
-        const given = stdinText.trim() ? stdinText.trim().split('\n').length : 0;
         setFailedProgram(null);
-        setStatus({
-          text: given
-            ? `Your code is fine so far, but it asks for more answers than the ${given} you typed. Add the rest in the Input tab, one per line.`
-            : 'No mistake here: your program asks for input. Type one answer per line in the Input tab, then run again.',
-          kind: 'info',
-        });
+        setStatus({ text: 'The program asked for another answer after the input ended. Run it again to answer.', kind: 'info' });
         return null;
       }
 
       const ranCleanly = result.exit_code === 0 && !result.timed_out;
       const wantsCheck = Boolean(expectedText.trim());
       const wrongOutput = ranCleanly && wantsCheck && !sameOutput(result.stdout, expectedText);
-      if (ranCleanly && !wrongOutput) {
+      const wrongLabel = ranCleanly && !wantsCheck && Boolean(result.contradicts_label);
+      if (ranCleanly && !wrongOutput && !wrongLabel) {
         setFailedProgram(null);
         setStatus({ text: wantsCheck ? 'Run finished. The output is what you expected.' : 'Run finished without errors.', kind: 'success' });
         if (activeAttempt && !detected) setShowReflection(true);
@@ -340,17 +368,18 @@ export const App: React.FC = () => {
           language: runLanguage,
           source: 'web',
           code,
-          error_text: wrongOutput ? result.stdout : result.stderr || 'Execution failed',
+          error_text: wrongOutput || wrongLabel ? result.stdout : result.stderr || 'Execution failed',
           timed_out: result.timed_out,
           assignment_id: activeAssignment?.id ?? null,
-          stdin: stdinText || null,
+          stdin: typed || null,
           expected_output: wrongOutput ? expectedText : null,
+          contradicts_label: wrongLabel,
         },
       };
       setFailedProgram(failed);
       if (!user) {
         setStatus({
-          text: `${wrongOutput ? 'The output is not what you expected.' : 'Run finished with an error.'} Sign in to get hints.`,
+          text: `${wrongOutput ? 'The output is not what you expected.' : wrongLabel ? 'Your program runs, but a result does not match its label.' : 'Run finished with an error.'} Sign in to get hints.`,
           kind: 'error',
         });
         return null;
@@ -359,7 +388,7 @@ export const App: React.FC = () => {
     } finally {
       setIsRunning(false);
     }
-  }, [isRunning, code, language, stdinText, expectedText, activeAssignment, activeAttempt, user, analyse, clearAttempt]);
+  }, [isRunning, code, language, stdinText, expectedText, activeAssignment, activeAttempt, user, analyse, clearAttempt, runLive]);
 
   const handleGetNextHint = useCallback(async () => {
     if (!user || !activeAttempt || isLoadingHint || isRunning) return;
@@ -368,7 +397,7 @@ export const App: React.FC = () => {
       let attempt = activeAttempt;
       if (JSON.stringify([code, stdinText, expectedText]) !== analysedKey) {
         // The editor changed since the last analysis: look at the current code before hinting.
-        const refreshed = await handleRun();
+        const refreshed = await handleRun(true);
         if (!refreshed) return;
         // After an edit, never open the full solution without the student confirming it again.
         if (refreshed.id !== attempt.id && attempt.current_level >= 4) return;
@@ -377,7 +406,7 @@ export const App: React.FC = () => {
       if (attempt.current_level >= attempt.max_level_allowed) return;
       const hint = await requestNextHint(attempt.id);
       if (!hint) {
-        if (getStoredToken()) {
+        if (isSignedIn()) {
           setStatus({ text: 'The server did not send a hint. Your code is still here. Try again.', kind: 'error' });
         }
         return;
@@ -399,14 +428,18 @@ export const App: React.FC = () => {
     else setStatus({ text: `Signed in as ${signedIn.name}.`, kind: 'success' });
   };
 
-  const handleSignOut = async () => {
-    await logoutUser().catch(() => undefined);
+  const leaveAccount = (message: string) => {
     setUser(null);
     clearAttempt();
     setFailedProgram(null);
     setActiveAssignment(null);
     setActiveView('practice');
-    setStatus({ text: 'Signed out. You can still write and run code.', kind: 'info' });
+    setStatus({ text: message, kind: 'info' });
+  };
+
+  const handleSignOut = async () => {
+    await logoutUser().catch(() => undefined);
+    leaveAccount('Signed out. You can still write and run code.');
   };
 
   const finishAttempt = async (note: string) => {
@@ -420,17 +453,22 @@ export const App: React.FC = () => {
     );
   };
 
-  // The shortcut follows the same rule as the button: level 5 needs its confirmation dialog.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
-        e.preventDefault();
-        if (activeAttempt?.current_level !== 4) void handleGetNextHint();
-      }
+      const keys = keysOf(e);
+      if (activeView !== 'practice' || (keys !== shortcuts.run && keys !== shortcuts.hint)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      if (keys === shortcuts.run) void handleRun();
+      // The same rule as the button: level 5 needs its confirmation dialog.
+      else if (activeAttempt?.current_level !== 4) void handleGetNextHint();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeAttempt, handleGetNextHint]);
+    // Before the editor sees the keys, because it has its own use for some of them.
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeView, activeAttempt, handleGetNextHint, handleRun, shortcuts]);
 
   const shownFile =
     fileName ??
@@ -482,6 +520,27 @@ export const App: React.FC = () => {
               <SignInGate title="Instructor dashboard" text="Sign in with an instructor account to manage your classes." onOpenAuth={openAuth} />
             )
           )}
+        </main>
+      )}
+
+      {activeView === 'settings' && (
+        <main id="main-content">
+          <SettingsPage
+            user={user}
+            themeMode={mode}
+            onThemeChange={setMode}
+            fontSize={fontSize}
+            fontSizes={FONT_SIZES}
+            onFontSizeChange={changeFontSize}
+            onOpenAuth={openAuth}
+            onHistoryDeleted={() => {
+              // The open hints belonged to a deleted attempt.
+              clearAttempt();
+              setFailedProgram(null);
+              setStatus(START);
+            }}
+            onAccountDeleted={() => leaveAccount('Your account is deleted. You can still write and run code.')}
+          />
         </main>
       )}
 
@@ -549,7 +608,7 @@ export const App: React.FC = () => {
                     aria-label="Smaller text"
                     title="Smaller text"
                     disabled={fontSize === FONT_SIZES[0]}
-                    onClick={() => changeFontSize(-1)}
+                    onClick={() => changeFontSize(FONT_SIZES[FONT_SIZES.indexOf(fontSize) - 1])}
                   >
                     <AArrowDown size={18} />
                   </button>
@@ -559,7 +618,7 @@ export const App: React.FC = () => {
                     aria-label="Larger text"
                     title="Larger text"
                     disabled={fontSize === FONT_SIZES[FONT_SIZES.length - 1]}
-                    onClick={() => changeFontSize(1)}
+                    onClick={() => changeFontSize(FONT_SIZES[FONT_SIZES.indexOf(fontSize) + 1])}
                   >
                     <AArrowUp size={18} />
                   </button>
@@ -570,7 +629,7 @@ export const App: React.FC = () => {
                   className="btn btn-primary btn-run"
                   onClick={() => void handleRun()}
                   disabled={isRunning}
-                  title="Ctrl + Enter"
+                  title={shortcuts.run}
                 >
                   <Play size={16} fill="currentColor" /> {isRunning ? 'Running' : 'Run'}
                 </button>
@@ -583,7 +642,6 @@ export const App: React.FC = () => {
                 onChange={setCode}
                 resolvedTheme={resolvedTheme}
                 language={language}
-                onRunShortcut={() => void handleRun()}
                 highlight={highlight}
                 fontSize={fontSize}
               />
@@ -607,7 +665,7 @@ export const App: React.FC = () => {
                   <span>{status.text}</span>
                   {undo && <button type="button" className="link-btn" onClick={handleUndo}>Undo</button>}
                 </div>
-                <span className="status-tip"><kbd>Ctrl</kbd> <kbd>Enter</kbd> to run</span>
+                <span className="status-tip"><kbd>{shortcuts.run}</kbd> to run</span>
               </div>
             </div>
             <OutputConsole
@@ -616,7 +674,7 @@ export const App: React.FC = () => {
               isRunning={isRunning}
               stdinValue={stdinText}
               onStdinChange={setStdinText}
-              questions={language === 'python' ? inputQuestions(code) : []}
+              live={liveScreen && { ...liveScreen, onAnswer: answerLive, onEndInput: endLiveInput, onStop: stopLive }}
               expectedValue={expectedText}
               onExpectedChange={setExpectedText}
             />

@@ -122,3 +122,18 @@ def test_docker_sandbox_kills_infinite_loop_and_bounds_resources():
     )
     fork_res = runner.run_python(fork_code, timeout_seconds=5.0)
     assert "FORK_CAPPED" in fork_res.stdout or fork_res.exit_code != 0
+
+
+def test_time_limit_does_not_include_compiling_and_cannot_be_ignored():
+    runner = DockerRunner()
+    java = 'public class Main { public static void main(String[] a) throws Exception { Thread.sleep(300); System.out.println("ok"); } }'
+    assert runner.run_java(java, timeout_seconds=1.5).stdout.strip() == "ok"
+    stubborn = runner.run_python("import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nwhile True: pass\n", timeout_seconds=1.0)
+    assert stubborn.timed_out is True
+    big = runner.run_python("f = open('big', 'wb')\nfor _ in range(60): f.write(b'x' * 1000000)\nprint('WRITTEN')\n")
+    assert "WRITTEN" not in big.stdout
+
+
+def test_typed_input_arrives_unchanged():
+    result = DockerRunner().run_python("print(repr(input()), repr(input()))", stdin="yes\r\nénd\n")
+    assert result.stdout.strip() == "'yes' 'énd'"

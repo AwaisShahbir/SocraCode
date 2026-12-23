@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.api.rate_limit import enforce_attempt_rate_limit, enforce_hint_rate_limit
+from app.api.routes_assignments import assert_can_access_class
 from app.api.routes_auth import require_current_user
 from app.categories import get_category_metadata
 from app.parser import parse_error
@@ -11,7 +12,8 @@ from app.rules import match_rules
 from app.ml.classifier import classify_bug
 from app.hints import LevelGate, LevelGateError, UnlockedHint
 from app.db.repository import AssignmentRepository, AttemptRepository
-from app.diagnosis import MISTAKES, OPEN_ENDED, WRONG_OUTPUT, Diagnosis, diagnose, make_failure, normalise
+from app.diagnosis import MISTAKES, OPEN_ENDED, WRONG_LABEL, WRONG_OUTPUT, Diagnosis, diagnose, make_failure, normalise
+from app.diagnosis.labels import find_label_mismatches
 from app.student_model import StudentModelTracker
 from app.text import ProgramText
 
@@ -33,6 +35,10 @@ class CreateAttemptRequest(BaseModel):
     expected_output: Optional[ProgramText] = Field(
         default=None,
         description="What the student expected a clean run to print; error_text then holds what it printed",
+    )
+    contradicts_label: bool = Field(
+        default=False,
+        description="The run was clean, but a calculation contradicts its own label; error_text then holds what it printed",
     )
 
 
@@ -68,6 +74,27 @@ def _own_attempt(attempt_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
     return attempt
 
 
+def _described_error(req: CreateAttemptRequest) -> str:
+    """The error text as it is stored, with a first line that tells wrong results from errors."""
+    if req.timed_out:
+        return req.error_text if "timed out" in req.error_text.lower() else f"{req.error_text}\nExecution timed out.".strip()
+    if req.expected_output is not None:
+        return f"{WRONG_OUTPUT}\n{req.error_text}"
+    return f"{WRONG_LABEL}\n{req.error_text}" if req.contradicts_label else req.error_text
+
+
+def _refuse_correct_program(req: CreateAttemptRequest) -> None:
+    """A client that says "the result is wrong" must be right about it, or a working program would get hints."""
+    if req.expected_output is not None and not req.timed_out:
+        if normalise(req.expected_output) == normalise(req.error_text):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="The program already prints the expected output.",
+            )
+    elif req.contradicts_label and not find_label_mismatches(req.code):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Every calculation matches its label.")
+
+
 @router.post(
     "/attempts",
     response_model=AttemptResponse,
@@ -98,21 +125,16 @@ def create_attempt(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Assignment '{req.assignment_id}' not found.",
             )
+        # Level 5 can show the instructor's solution, so outsiders must not get hints here.
+        assert_can_access_class(assignment["class_id"], current_user)
         max_level_allowed = int(assignment["max_level_allowed"])
+
+    _refuse_correct_program(req)
 
     # Always the signed-in account, never an ID sent by the client.
     effective_user_id = current_user["id"]
 
-    error_text = req.error_text
-    if req.expected_output is not None and not req.timed_out:
-        if normalise(req.expected_output) == normalise(req.error_text):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="The program already prints the expected output.",
-            )
-        error_text = f"{WRONG_OUTPUT}\n{req.error_text}"
-    elif req.timed_out and "timed out" not in error_text.lower():
-        error_text = f"{error_text}\nExecution timed out.".strip()
+    error_text = _described_error(req)
 
     # 0. Exact mistake in this code, found from its AST, its error and its real values
     exact = diagnose(
@@ -214,13 +236,10 @@ def update_attempt_code(
     Different mistake: a new attempt starts at level 0, so no level is ever skipped.
     """
     attempt = _own_attempt(attempt_id, current_user)
+    _refuse_correct_program(req)
 
     changed = dict(attempt)
-    changed.update(code=req.code, stdin=req.stdin, expected_output=req.expected_output, error_text=req.error_text)
-    if req.expected_output is not None and not req.timed_out:
-        changed["error_text"] = f"{WRONG_OUTPUT}\n{req.error_text}"
-    elif req.timed_out and "timed out" not in req.error_text.lower():
-        changed["error_text"] = f"{req.error_text}\nExecution timed out.".strip()
+    changed.update(code=req.code, stdin=req.stdin, expected_output=req.expected_output, error_text=_described_error(req))
 
     same_place = (
         attempt["language"] == ("cpp" if req.language.lower().strip() == "c++" else req.language.lower().strip())

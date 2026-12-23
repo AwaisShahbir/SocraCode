@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from app.diagnosis import MISTAKES, WRONG_OUTPUT, Failure, diagnose, normalise, tracing
+from app.diagnosis import MISTAKES, WRONG_LABEL, WRONG_OUTPUT, Failure, diagnose, normalise, tracing
 from app.diagnosis.examples import EXAMPLES
 from app.runner.docker_runner import DockerRunner
 from app.runner.local_runner import LocalSubprocessRunner
@@ -41,6 +41,8 @@ def _check(example):
     error = wrong.stderr or "Execution failed"
     if example.expected is not None:
         error = f"{WRONG_OUTPUT}\n{wrong.stdout}"
+    elif example.mistake == "label_mismatch":
+        error = f"{WRONG_LABEL}\n{wrong.stdout}"
     elif wrong.exit_code == 0:
         return f"{name}: wrong version runs cleanly"
     found = diagnose(Failure(example.language, example.wrong, error, wrong.timed_out, "2001\n", example.expected))

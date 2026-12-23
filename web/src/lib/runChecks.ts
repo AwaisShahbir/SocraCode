@@ -1,4 +1,4 @@
-import type { RunResult } from '../types/runner';
+import type { RunResult, SupportedLanguage } from '../types/runner';
 
 /** Compare printed output, ignoring spaces at line ends and blank lines around it. */
 export function sameOutput(actual: string, expected: string): boolean {
@@ -29,12 +29,18 @@ export function describeEnvironmentProblem(result: RunResult): string | null {
   return null;
 }
 
-/** True when the program asked for an answer that was not typed in the Input tab. That is not a mistake in the code. */
+/** True when the program asked for more answers than it got. That is not a mistake in the code. */
 export function needsMoreInput(result: RunResult | null): boolean {
   return Boolean(result && result.exit_code !== 0 && /EOFError|java\.util\.NoSuchElementException/.test(result.stderr));
 }
 
-/** The questions a Python program asks, in the order they are written. */
-export function inputQuestions(code: string): string[] {
-  return [...code.matchAll(/\binput\(\s*(["'])(.*?)\1\s*\)/g)].map((m) => m[2].replace(/\\n/g, ' ').replace(/[:?\s]+$/, '').trim()).filter(Boolean);
+/** Does this program read what a user types? Such a program runs live, so it can be answered. */
+export function readsInput(code: string, language: SupportedLanguage): boolean {
+  const reads = {
+    python: /\binput\s*\(|\bsys\.stdin\b/,
+    java: /\bSystem\.(in|console)\b/,
+    cpp: /\bcin\b|\bgetline\s*\(|\bscanf\s*\(|\bgetchar\s*\(|\bfgets\s*\(/,
+  }[language];
+  const comments = language === 'python' ? /#.*$/gm : /\/\/.*$|\/\*[\s\S]*?\*\//gm;
+  return reads.test(code.replace(comments, ''));
 }

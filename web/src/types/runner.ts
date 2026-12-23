@@ -6,12 +6,32 @@ export interface RunRequest {
   stdin?: string | null;
 }
 
+/** A piece of the conversation with a running program. */
+export interface RunEvent {
+  kind: 'out' | 'err' | 'in' | 'note';
+  text: string;
+}
+
+export interface LiveState {
+  id: string;
+  events: RunEvent[];
+  next: number;
+  waiting: boolean;
+  result: RunResult | null;
+}
+
 export interface RunResult {
   stdout: string;
   stderr: string;
   exit_code: number;
   duration_ms: number;
   timed_out: boolean;
+  /** Ended before it was finished, by the student or the server. */
+  stopped?: boolean;
+  /** Ran without an error, but a calculation does not match its own label. */
+  contradicts_label?: boolean;
+  /** Set for programs that asked for input. */
+  transcript?: RunEvent[];
 }
 
 export interface Attempt {
@@ -57,8 +77,6 @@ export interface User {
 
 export interface AuthResponse {
   user: User;
-  access_token: string;
-  token_type: string;
   joined_class_id?: string | null;
 }
 
@@ -109,6 +127,13 @@ export interface ProgressDashboard {
   recent_attempts: RecentAttemptItem[];
 }
 
+/** Shown before joining, so a student can tell whose class it is. */
+export interface ClassPreview {
+  name: string;
+  instructor_name: string;
+  instructor_email: string;
+}
+
 export interface ClassSummary {
   id: string;
   instructor_id: string;
@@ -140,6 +165,8 @@ export interface ClassStudentRow {
   attempts_count: number;
   resolved_count: number;
   avg_hints: number;
+  /** The middle value, so one program left open overnight does not distort it. */
+  median_seconds_to_fix: number | null;
   last_active: string | null;
 }
 
@@ -164,6 +191,16 @@ export interface ClassAttemptSummary {
   current_level: number;
   resolved_at: string | null;
   started_at: string;
+  seconds_to_fix: number | null;
+}
+
+export interface AssignmentResult {
+  assignment_id: string;
+  students_started: number;
+  attempts: number;
+  resolved_count: number;
+  avg_hints: number;
+  median_seconds_to_fix: number | null;
 }
 
 export interface ClassDashboard {
@@ -171,6 +208,7 @@ export interface ClassDashboard {
   students: ClassStudentRow[];
   concept_heat: ClassConceptHeat[];
   attempts: ClassAttemptSummary[];
+  assignment_results: AssignmentResult[];
 }
 
 export interface ClassAttemptDetail {

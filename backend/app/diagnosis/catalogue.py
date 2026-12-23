@@ -602,6 +602,15 @@ MISTAKES: Dict[str, Mistake] = {
         ["This line failed when `{var}` was {value}. Now look at line {loop_line}: how does it decide where `{var}` stops?", "This line reads `{coll}` at `{var}`. Look at line {loop_line}: how does it decide where `{var}` stops?"],
         "The loop now stops at the last valid position of `{coll}`.", "Test with one item and with no items.",
     ),
+    "starts_past_end": _m(
+        "a loop starts after the last item", C.INDEX_OUT_OF_RANGE,
+        ["Your loop walks through `{coll}` with `{var}`, and its very first position does not exist."],
+        ["What is the value of `{var}` before the first round?", "What is the last position in `{coll}`?"],
+        "Positions start at 0, so the last position is one less than the number of items. A loop that counts down must begin at the last valid position.",
+        ["`{coll}` had {size_text}, so its last position is {last}. Your program asked for position {value} first."],
+        ["This line decides where `{var}` begins. Compare that number with the last position in `{coll}`."],
+        "The loop now begins at the last valid position of `{coll}`.", "Test with one item and with no items.",
+    ),
     "neighbour_access": _m(
         "the neighbour of the last item is read", C.INDEX_OUT_OF_RANGE,
         ["Your program compares or combines items of `{coll}` with a neighbour, and once there was no neighbour."],
@@ -758,6 +767,15 @@ MISTAKES: Dict[str, Mistake] = {
         "The wrong result fits a condition that handles the edge value the wrong way.",
         "Test the condition on this line with two equal values. Is the answer right?",
         "The edge value is now treated correctly.", "Test the value just below, exactly at and just above the edge.",
+    ),
+    "label_mismatch": _m(
+        "a calculation does not do what its label says", C.WRONG_OPERATOR,
+        "Your program finishes, but one of its results does not mean what the text beside it says.",
+        ["Choose two easy numbers and work out each result by hand. Which one differs?", "Does every label describe the calculation above it?"],
+        "The computer never checks whether words and calculations agree. A program can run without any error and still give a wrong answer.",
+        ["The value labelled '{label}' comes from a different calculation. The same happens in {others} other place(s).", "The value labelled '{label}' comes from a different calculation."],
+        "This line makes the value that your program calls '{label}'. Is this the calculation that belongs to that word?",
+        "The calculation now matches the word that your program prints beside it.", "Run every choice once with two different numbers, such as 8 and 2.",
     ),
     "wrong_arithmetic": _m(
         "a calculation uses the wrong operator", C.WRONG_OPERATOR,

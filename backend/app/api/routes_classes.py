@@ -1,17 +1,21 @@
 import csv
 import io
 from collections import defaultdict
+from datetime import datetime
+from statistics import median
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
+from app.api.rate_limit import class_code_failures, client_key, refuse_if_blocked
 from app.api.routes_auth import require_current_user, require_instructor
-from app.db.repository import AttemptRepository, ClassRepository
+from app.db.repository import AttemptRepository, ClassRepository, UserRepository
 from app.student_model.tracker import CONCEPT_DISPLAY_MAP
 
 router = APIRouter(tags=["Classes & Instructor Views"])
 class_repo = ClassRepository()
 attempt_repo = AttemptRepository()
+user_repo = UserRepository()
 
 
 class CreateClassRequest(BaseModel):
@@ -32,6 +36,14 @@ class ClassSummary(BaseModel):
     instructor_name: Optional[str] = None
 
 
+class ClassPreview(BaseModel):
+    """What a student sees before joining, to notice a wrong or an invented class."""
+
+    name: str
+    instructor_name: str
+    instructor_email: str
+
+
 class ClassStudentRow(BaseModel):
     student_id: str
     name: str
@@ -39,6 +51,7 @@ class ClassStudentRow(BaseModel):
     attempts_count: int
     resolved_count: int
     avg_hints: float
+    median_seconds_to_fix: Optional[int] = None
     last_active: Optional[str] = None
 
 
@@ -65,6 +78,16 @@ class ClassAttemptSummary(BaseModel):
     current_level: int
     resolved_at: Optional[str] = None
     started_at: str
+    seconds_to_fix: Optional[int] = None
+
+
+class AssignmentResult(BaseModel):
+    assignment_id: str
+    students_started: int
+    attempts: int
+    resolved_count: int
+    avg_hints: float
+    median_seconds_to_fix: Optional[int] = None
 
 
 class ClassDashboardResponse(BaseModel):
@@ -72,6 +95,7 @@ class ClassDashboardResponse(BaseModel):
     students: List[ClassStudentRow]
     concept_heat: List[ClassConceptHeat]
     attempts: List[ClassAttemptSummary]
+    assignment_results: List[AssignmentResult]
 
 
 class AttemptDetailResponse(BaseModel):
@@ -89,6 +113,28 @@ class AttemptDetailResponse(BaseModel):
     started_at: str
     resolved_at: Optional[str] = None
     hint_events: List[Dict[str, Any]]
+
+
+def _seconds_to_fix(attempt: Dict[str, Any]) -> Optional[int]:
+    if not attempt.get("resolved_at"):
+        return None
+    spent = datetime.fromisoformat(attempt["resolved_at"]) - datetime.fromisoformat(attempt["started_at"])
+    return max(1, int(spent.total_seconds()))
+
+
+def _results(attempts: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The median, because one program that was left open overnight would spoil an average."""
+    times = [t for t in map(_seconds_to_fix, attempts) if t is not None]
+    return {
+        "resolved_count": len(times),
+        "avg_hints": round(sum(int(a.get("current_level", 0)) for a in attempts) / len(attempts), 1) if attempts else 0.0,
+        "median_seconds_to_fix": int(median(times)) if times else None,
+    }
+
+
+def _spreadsheet_safe(text: str) -> str:
+    """A name like "=1+1" must stay text when the file is opened in a spreadsheet."""
+    return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
 def _require_owned_class(class_id: str, instructor: Dict[str, Any]) -> Dict[str, Any]:
@@ -124,18 +170,40 @@ def list_classes(user: Dict[str, Any] = Depends(require_current_user)) -> List[C
     return [ClassSummary(**item) for item in items]
 
 
+def _class_for_code(join_code: str, request: Request) -> Dict[str, Any]:
+    """Wrong codes are counted, so that nobody can find classes by trying codes."""
+    address = client_key(request)
+    refuse_if_blocked(class_code_failures.wait_seconds(address))
+    cls = class_repo.get_class_by_join_code(join_code)
+    if not cls:
+        class_code_failures.check(address)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No class has this code. Check it with your instructor.")
+    return cls
+
+
+@router.post("/classes/lookup", response_model=ClassPreview)
+def look_up_class(req: JoinClassRequest, request: Request) -> ClassPreview:
+    """Whose class is this? Works without an account, because new students join while they register."""
+    cls = _class_for_code(req.join_code, request)
+    instructor = user_repo.get_by_id(cls["instructor_id"])
+    return ClassPreview(name=cls["name"], instructor_name=instructor["name"], instructor_email=instructor["email"])  # type: ignore[index]
+
+
+@router.delete("/classes/{class_id}/membership", status_code=status.HTTP_204_NO_CONTENT)
+def leave_class(class_id: str, user: Dict[str, Any] = Depends(require_current_user)) -> None:
+    """The instructor then sees only what the student did in the assignments of this class."""
+    if not class_repo.remove_student(class_id, user["id"]):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="You are not in this class.")
+
+
 @router.post("/classes/join", response_model=ClassSummary)
 def join_class(
     req: JoinClassRequest,
+    request: Request,
     user: Dict[str, Any] = Depends(require_current_user),
 ) -> ClassSummary:
     """Enroll a student in a class using its join code."""
-    cls = class_repo.get_class_by_join_code(req.join_code)
-    if not cls:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No class matched that join code.",
-        )
+    cls = _class_for_code(req.join_code, request)
     class_repo.enroll_student(cls["id"], user["id"])
     students = class_repo.list_enrolled_students(cls["id"])
     return ClassSummary(**cls, student_count=len(students))
@@ -191,21 +259,13 @@ def get_class_dashboard(
                 current_level=int(att.get("current_level", 0)),
                 resolved_at=att.get("resolved_at"),
                 started_at=att["started_at"],
+                seconds_to_fix=_seconds_to_fix(att),
             )
         )
 
     student_rows: List[ClassStudentRow] = []
     for stu in enrolled:
         s_attempts = student_buckets.get(stu["id"], [])
-        resolved_cnt = sum(1 for a in s_attempts if a.get("resolved_at"))
-        avg_hints = (
-            round(
-                sum(int(a.get("current_level", 0)) for a in s_attempts) / len(s_attempts),
-                1,
-            )
-            if s_attempts
-            else 0.0
-        )
         last_active = s_attempts[0]["started_at"] if s_attempts else stu.get("enrolled_at")
         student_rows.append(
             ClassStudentRow(
@@ -213,8 +273,7 @@ def get_class_dashboard(
                 name=stu["name"],
                 email=stu["email"],
                 attempts_count=len(s_attempts),
-                resolved_count=resolved_cnt,
-                avg_hints=avg_hints,
+                **_results(s_attempts),
                 last_active=last_active,
             )
         )
@@ -225,7 +284,16 @@ def get_class_dashboard(
         reverse=True,
     )
 
+    by_assignment: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for att in raw_attempts:
+        if att.get("assignment_id"):
+            by_assignment[att["assignment_id"]].append(att)
+
     return ClassDashboardResponse(
+        assignment_results=[
+            AssignmentResult(assignment_id=key, students_started=len({a["user_id"] for a in found}), attempts=len(found), **_results(found))
+            for key, found in by_assignment.items()
+        ],
         class_info=ClassSummary(
             **cls,
             student_count=len(enrolled),
@@ -296,15 +364,16 @@ def export_class_csv(
             "resolved",
             "started_at",
             "resolved_at",
+            "seconds_to_fix",
         ]
     )
     for att in raw_attempts:
         writer.writerow(
             [
                 att["id"],
-                att.get("student_name") or "",
-                att.get("student_email") or "",
-                att.get("assignment_title") or "Free Practice",
+                _spreadsheet_safe(att.get("student_name") or ""),
+                _spreadsheet_safe(att.get("student_email") or ""),
+                _spreadsheet_safe(att.get("assignment_title") or "Free Practice"),
                 att["language"],
                 att["category"],
                 att["concept"],
@@ -312,6 +381,7 @@ def export_class_csv(
                 "yes" if att.get("resolved_at") else "no",
                 att["started_at"],
                 att.get("resolved_at") or "",
+                _seconds_to_fix(att) or "",
             ]
         )
 

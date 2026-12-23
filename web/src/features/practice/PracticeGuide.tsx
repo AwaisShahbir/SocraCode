@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowUp, ChevronRight } from 'lucide-react';
 import { Logo } from '../../components/Logo';
 import { LANGUAGE_IDS, LANGUAGES } from '../../lib/languages';
+import { useShortcuts } from '../../lib/shortcuts';
 import type { SupportedLanguage } from '../../types/runner';
 import { EXAMPLES, type PracticeExample } from './examples';
 
@@ -27,7 +28,7 @@ const QUESTIONS = [
   },
   {
     question: 'How does my program read what a user types?',
-    answer: 'Open the Input tab and write the answers before you run, one per line.',
+    answer: 'Run it. When it asks something, type your answer in the Output tab and press Enter. To use the same answers every time, write them in the Input tab.',
   },
   {
     question: 'Is my code saved?',
@@ -42,6 +43,7 @@ const QUESTIONS = [
 
 /** Everything below the workspace: programs to practise on, and help. */
 export const PracticeGuide: React.FC<PracticeGuideProps> = ({ language, onOpenExample, onOpenTour }) => {
+  const shortcuts = useShortcuts();
   // The student's choice holds until the editor changes language.
   const [chosen, setChosen] = useState<{ editor: SupportedLanguage; shown: SupportedLanguage } | null>(null);
   const shown = chosen?.editor === language ? chosen.shown : language;
@@ -94,8 +96,8 @@ export const PracticeGuide: React.FC<PracticeGuideProps> = ({ language, onOpenEx
         <section className="guide-section" aria-labelledby="shortcuts-title">
           <h2 id="shortcuts-title">Keyboard shortcuts</h2>
           <div className="shortcut-list">
-            <span>Run your code</span><kbd>Ctrl + Enter</kbd>
-            <span>Get the next hint</span><kbd>Ctrl + Shift + H</kbd>
+            <span>Run your code</span><kbd>{shortcuts.run}</kbd>
+            <span>Get the next hint</span><kbd>{shortcuts.hint}</kbd>
             <span>Find in your code</span><kbd>Ctrl + F</kbd>
             <span>Turn a line into a comment</span><kbd>Ctrl + /</kbd>
             <span>Leave the editor</span><kbd>Esc</kbd>

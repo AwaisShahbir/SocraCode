@@ -48,7 +48,14 @@ socraCode/
 
 ## Quickstart (Step 1)
 
-### 1. Backend Setup
+### 1. Code sandbox
+Student programs run in Docker. Start Docker Desktop, then build the sandbox once:
+```bash
+docker build -t socracode-sandbox:latest sandbox
+```
+Without it, the site opens but refuses to run programs. For your own code only, you can switch the sandbox off with `RUNNER_TYPE=local`.
+
+### 2. Backend Setup
 ```bash
 # Navigate to backend
 cd backend
@@ -61,7 +68,15 @@ uvicorn app.main:app --reload --port 8000
 ```
 Server runs at `http://127.0.0.1:8000`. Swagger API docs available at `http://127.0.0.1:8000/docs`.
 
-### 2. Frontend Setup
+**Instructor accounts** are open to everyone and need no approval. An instructor sees only students who joined one of their classes, and every student sees whose class it is before joining. If your institution wants to control who becomes an instructor, set a code before you start the server (PowerShell):
+```powershell
+$env:SOCRA_INSTRUCTOR_CODE = "choose-a-code"
+```
+The sign-up form then asks for it. All settings are listed in `.env.example`.
+
+**To put SocraCode online**, follow `docs/go-live.md`.
+
+### 3. Frontend Setup
 ```bash
 # Navigate to web portal
 cd web
@@ -71,3 +86,19 @@ npm install
 npm run dev
 ```
 Web app runs at `http://localhost:5173`.
+
+### VS Code extension
+
+```powershell
+cd extension
+npm install
+npm run package
+code --install-extension socracode-vscode-0.2.0.vsix
+```
+Then set **SocraCode > Backend Url** in the VS Code settings to the address of your server. See `extension/README.md` for how to use it.
+
+Tests in `extension/`: `npm test`, and `npm run test:vscode` for the end-to-end test. It opens a separate VS Code window for about a minute and needs the backend's virtual environment and Docker.
+
+### Evaluation
+
+`backend\.venv\Scripts\python.exe ml\scripts\evaluate.py` tests the complete tutor with programs it has never seen and writes `docs/evaluation.md` (needs Docker, about 90 seconds). The plan for the user study is in `docs/hci-evaluation.md`.

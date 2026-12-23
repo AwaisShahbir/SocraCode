@@ -177,6 +177,8 @@ def _detect_name(f: Failure, lines: List[str], line: int) -> Diagnosis:
         mistake = "used_before_assigned" if declared[name] > line else "name_in_other_block"
         return Diagnosis(mistake, line, {**facts, "assigned_line": declared[name]})
     close = difflib.get_close_matches(name, sorted(declared), n=1, cutoff=0.6)
+    if not close and f.language == "cpp":
+        close = difflib.get_close_matches(name, sorted(STD_NAMES), n=1, cutoff=0.75)
     if close:
         return Diagnosis("misspelled_name", line, {**facts, "suggested": close[0]})
     if re.search(rf"^\s*{re.escape(name)}\s*=[^=]", lines[line - 1]):
@@ -203,6 +205,10 @@ def detect_c_family(f: Failure, err: ParsedError) -> Optional[Diagnosis]:
     message, raw = err.message, f.error_text
     low = message.lower()
 
+    forgotten = re.search(r":(\d+):\d+: warning: (?:no return statement in function returning|control reaches end of) non-void", raw)
+    if f.language == "cpp" and forgotten:  # only a warning, but such a program crashes or never stops
+        name, start = _enclosing_function(lines, min(int(forgotten.group(1)), len(lines)))
+        return Diagnosis("missing_return", start, {"func": name})
     if err.error_type == "TimeoutError":
         return analyse_loops(lines) or Diagnosis("loop_never_ends", line, {}, confidence=0.7)
     if f.language == "cpp" and re.search(r">>\s*>>|<<\s*<<", lines[line - 1]):

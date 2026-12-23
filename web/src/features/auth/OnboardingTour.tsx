@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Dialog } from '../../components/Dialog';
+import { useShortcuts } from '../../lib/shortcuts';
 
 interface OnboardingTourProps {
   onClose: () => void;
@@ -21,6 +22,7 @@ const STEPS = [
 ];
 
 export const OnboardingTour: React.FC<OnboardingTourProps> = ({ onClose }) => {
+  const shortcuts = useShortcuts();
   const [index, setIndex] = useState(0);
   const isLast = index === STEPS.length - 1;
 
@@ -32,8 +34,8 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ onClose }) => {
       </div>
       {isLast && (
         <div className="shortcut-list" aria-label="Keyboard shortcuts">
-          <span>Run your code</span><kbd>Ctrl + Enter</kbd>
-          <span>Get the next hint</span><kbd>Ctrl + Shift + H</kbd>
+          <span>Run your code</span><kbd>{shortcuts.run}</kbd>
+          <span>Get the next hint</span><kbd>{shortcuts.hint}</kbd>
           <span>Leave the editor with the keyboard</span><kbd>Esc</kbd>
         </div>
       )}

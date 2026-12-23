@@ -98,6 +98,10 @@ def _close_text(d, code, lang):
     quote = next((q for q in ('"', "'") if row.count(q) % 2), None)
     if not quote:
         return None
+    stream = re.search(r" ?<<", row[row.rindex(quote) :]) if lang == "cpp" else None
+    if stream:  # cout << "Hello << name: the text ends before the next <<
+        at = row.rindex(quote) + stream.start()
+        return _replace(code, d.line, row[:at] + quote + row[at:])
     tail = re.search(r"[\s)\]:;,]*$", row).group(0)
     return _replace(code, d.line, row[: len(row) - len(tail)] + quote + tail)
 
@@ -362,6 +366,11 @@ def _loop_stop(d, code, lang):
     index = 0 if len(args) == 1 else 1
     args[index] = f"len({coll})" + (f" - {offset}" if offset else "")
     return _replace(code, at, re.sub(r"\brange\(.*\)(\s*:)", lambda m: f"range({', '.join(args)}){m.group(1)}", row))
+
+
+def _start_at_last(d, code, lang):
+    size = f"len({d.facts['coll']})"
+    return _replace(code, d.line, _row(code, d.line).replace(size, f"{size} - 1", 1))
 
 
 def _guard_empty(d, code, lang):
@@ -875,7 +884,7 @@ _PROPOSERS: Dict[str, Callable[[Diagnosis, str, str], Optional[Edit]]] = {
     "text_plus_number": _wrap_text, "number_stored_as_text": _to_number, "input_is_text": _to_number,
     "round_brackets_for_index": _square, "index_not_whole_number": _whole_index, "number_not_iterable": _use_range,
     "missing_key": _key, "bad_number_text": _number_or_default, "method_gives_none": _keep_list,
-    "wrong_value_type": _fit_type, "loses_decimals": _wider, "loop_past_end": _loop_stop,
+    "wrong_value_type": _fit_type, "loses_decimals": _wider, "loop_past_end": _loop_stop, "starts_past_end": _start_at_last,
     "neighbour_access": _loop_stop, "empty_collection": _guard_empty, "index_equals_length": _last_item,
     "fixed_index_too_large": _shift_index, "divide_by_zero": _guard_zero, "missing_return": _return_result,
     "result_thrown_away": _store_result, "counter_never_changes": _move_counter, "moves_away": _turn_around,

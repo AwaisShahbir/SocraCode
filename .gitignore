@@ -45,6 +45,7 @@ pnpm-debug.log*
 # Environment and secrets
 .env
 .env.local
+.auth_secret
 *.pem
 
 # IDE & OS

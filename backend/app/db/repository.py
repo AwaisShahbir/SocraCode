@@ -185,6 +185,10 @@ class AttemptRepository(BaseRepository):
 class UserRepository(BaseRepository):
     """Data access repository for users and role records."""
 
+    def set_password_hash(self, email: str, password_hash: str) -> bool:
+        with self._get_connection() as conn:
+            return conn.execute("UPDATE users SET password_hash = ? WHERE email = ?", (password_hash, email.strip().lower())).rowcount > 0
+
     def create_user(
         self,
         name: str,
@@ -220,6 +224,31 @@ class UserRepository(BaseRepository):
             cursor = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,))
             row = cursor.fetchone()
             return dict(row) if row else None
+
+    def delete_history(self, user_id: str) -> None:
+        """Remove every program, hint and statistic of this person. The account stays."""
+        with self._get_connection() as conn:
+            self._delete_history(conn, user_id)
+
+    def delete_account(self, user_id: str) -> None:
+        """Remove the person and everything they made, in one transaction."""
+        with self._get_connection() as conn:
+            self._delete_history(conn, user_id)
+            # An instructor's classes disappear, but what students did in them is the students' own history.
+            conn.execute(
+                """
+                UPDATE attempts SET assignment_id = NULL WHERE assignment_id IN (
+                    SELECT a.id FROM assignments a JOIN classes c ON a.class_id = c.id WHERE c.instructor_id = ?
+                )
+                """,
+                (user_id,),
+            )
+            conn.execute("DELETE FROM users WHERE id = ?", (user_id,))  # classes and enrollments follow (ON DELETE CASCADE)
+
+    @staticmethod
+    def _delete_history(conn: Any, user_id: str) -> None:
+        conn.execute("DELETE FROM attempts WHERE user_id = ?", (user_id,))  # their hints follow
+        conn.execute("DELETE FROM concept_stats WHERE user_id = ?", (user_id,))
 
     @staticmethod
     def to_public_dict(user: Dict[str, Any]) -> Dict[str, Any]:
@@ -327,6 +356,10 @@ class ClassRepository(BaseRepository):
             "enrolled_at": enrolled_at,
         }
 
+    def remove_student(self, class_id: str, student_id: str) -> bool:
+        with self._get_connection() as conn:
+            return conn.execute("DELETE FROM enrollments WHERE class_id = ? AND student_id = ?", (class_id, student_id)).rowcount > 0
+
     def list_enrolled_students(self, class_id: str) -> List[Dict[str, Any]]:
         with self._get_connection() as conn:
             cursor = conn.execute(
@@ -388,6 +421,28 @@ class AssignmentRepository(BaseRepository):
             )
 
         return self.get_public_assignment(assignment_id)  # type: ignore
+
+    def update_assignment(self, assignment_id: str, changes: Dict[str, Any]) -> Dict[str, Any]:
+        """Save new values. `reference_solution` is only touched when it is among the changes."""
+        columns = ["title", "language", "description", "starter_code", "constraints", "max_level_allowed", "reference_solution"]
+        used = [c for c in columns if c in changes]
+        with self._get_connection() as conn:
+            conn.execute(
+                f"UPDATE assignments SET {', '.join(f'{c} = ?' for c in used)} WHERE id = ?",
+                (*(changes[c] for c in used), assignment_id),
+            )
+            # The new hint limit also counts for students who are working on it now.
+            conn.execute(
+                "UPDATE attempts SET max_level_allowed = ? WHERE assignment_id = ? AND resolved_at IS NULL",
+                (changes["max_level_allowed"], assignment_id),
+            )
+        return self.get_public_assignment(assignment_id)  # type: ignore
+
+    def delete_assignment(self, assignment_id: str) -> None:
+        """Remove the assignment. What students did stays in their history."""
+        with self._get_connection() as conn:
+            conn.execute("UPDATE attempts SET assignment_id = NULL WHERE assignment_id = ?", (assignment_id,))
+            conn.execute("DELETE FROM assignments WHERE id = ?", (assignment_id,))
 
     def get_public_assignment(self, assignment_id: str) -> Optional[Dict[str, Any]]:
         """Retrieve assignment metadata WITHOUT reference_solution (Constraint 6)."""

@@ -5,10 +5,10 @@ import time
 import shutil
 import tempfile
 import subprocess
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple, Union
 
 from app.config import settings
-from app.runner.base import CodeRunner, RunResult
+from app.runner.base import UNBUFFERED_CPP, CodeRunner, LiveCommand, RunResult, java_class_name
 from app.text import unix_lines
 
 
@@ -101,6 +101,12 @@ class LocalSubprocessRunner(CodeRunner):
         timeout = timeout_seconds if timeout_seconds is not None else self.default_timeout
         start_time = time.perf_counter()
 
+        with tempfile.TemporaryDirectory(prefix="socra_run_java_") as tmpdir:
+            built = self._build_java(code, tmpdir, timeout, start_time)
+            return built if isinstance(built, RunResult) else self._execute_process(built, tmpdir, stdin, timeout, start_time)
+
+    def _build_java(self, code: str, tmpdir: str, timeout: float, start_time: float) -> Union[List[str], RunResult]:
+        """Compile with javac. Returns the command that starts the program, or the compiler's messages."""
         javac, java = self._find_java_binaries()
         if not javac or not java:
             return RunResult(
@@ -111,59 +117,51 @@ class LocalSubprocessRunner(CodeRunner):
                 timed_out=False,
             )
 
-        # Detect class name from code
-        class_match = re.search(r"public\s+class\s+([A-Za-z0-9_]+)", code)
-        if not class_match:
-            class_match = re.search(r"class\s+([A-Za-z0-9_]+)", code)
-        class_name = class_match.group(1) if class_match else "Solution"
+        class_name = java_class_name(code)
+        src_path = os.path.join(tmpdir, f"{class_name}.java")
+        with open(src_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(unix_lines(code))
 
-        with tempfile.TemporaryDirectory(prefix="socra_run_java_") as tmpdir:
-            src_path = os.path.join(tmpdir, f"{class_name}.java")
-            with open(src_path, "w", encoding="utf-8", newline="\n") as f:
-                f.write(unix_lines(code))
-
-            # Step 1: Compile with javac
-            compile_cmd = [javac, f"{class_name}.java"]
-            try:
-                compile_proc = subprocess.run(
-                    compile_cmd,
-                    cwd=tmpdir,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout,
-                )
-                if compile_proc.returncode != 0:
-                    duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
-                    err_msg = compile_proc.stderr or compile_proc.stdout or "Compilation error"
-                    return RunResult(
-                        stdout="",
-                        stderr=err_msg.strip(),
-                        exit_code=compile_proc.returncode,
-                        duration_ms=duration_ms,
-                        timed_out=False,
-                    )
-            except subprocess.TimeoutExpired:
+        # Step 1: Compile with javac
+        compile_cmd = [javac, f"{class_name}.java"]
+        try:
+            compile_proc = subprocess.run(
+                compile_cmd,
+                cwd=tmpdir,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+            if compile_proc.returncode != 0:
                 duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+                err_msg = compile_proc.stderr or compile_proc.stdout or "Compilation error"
                 return RunResult(
                     stdout="",
-                    stderr=f"Java compilation timed out after {timeout} seconds.",
-                    exit_code=-1,
-                    duration_ms=duration_ms,
-                    timed_out=True,
-                )
-            except OSError as exc:
-                duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
-                return RunResult(
-                    stdout="",
-                    stderr=f"Java compiler could not be executed on this host: {exc}",
-                    exit_code=-1,
+                    stderr=err_msg.strip(),
+                    exit_code=compile_proc.returncode,
                     duration_ms=duration_ms,
                     timed_out=False,
                 )
+        except subprocess.TimeoutExpired:
+            duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            return RunResult(
+                stdout="",
+                stderr=f"Java compilation timed out after {timeout} seconds.",
+                exit_code=-1,
+                duration_ms=duration_ms,
+                timed_out=True,
+            )
+        except OSError as exc:
+            duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            return RunResult(
+                stdout="",
+                stderr=f"Java compiler could not be executed on this host: {exc}",
+                exit_code=-1,
+                duration_ms=duration_ms,
+                timed_out=False,
+            )
 
-            # Step 2: Execute with java (isolated heap limit)
-            run_cmd = [java, "-Xmx256m", "-Xms16m", class_name]
-            return self._execute_process(run_cmd, tmpdir, stdin, timeout, start_time)
+        return [java, "-Xmx256m", "-Xms16m", class_name]
 
     def run_cpp(
         self,
@@ -174,51 +172,74 @@ class LocalSubprocessRunner(CodeRunner):
         timeout = timeout_seconds if timeout_seconds is not None else self.default_timeout
         start_time = time.perf_counter()
 
+        if LocalSubprocessRunner._cpp_sandbox:
+            return LocalSubprocessRunner._cpp_sandbox.run_cpp(code, stdin, timeout)
+        with tempfile.TemporaryDirectory(prefix="socra_run_cpp_") as tmpdir:
+            built = self._build_cpp(code, tmpdir, timeout, start_time)
+            result = built if isinstance(built, RunResult) else self._execute_process(built, tmpdir, stdin, timeout, start_time)
+        if "Windows Application Control" in result.stderr:
+            sandbox = self.sandbox_for_blocked_cpp()
+            if sandbox:
+                return sandbox.run_cpp(code, stdin, timeout)
+        return result
+
+    # Set once Windows refuses to start a freshly compiled program: C++ then runs in the Docker sandbox.
+    _cpp_sandbox: Optional[CodeRunner] = None
+
+    @classmethod
+    def sandbox_for_blocked_cpp(cls) -> Optional[CodeRunner]:
+        if cls._cpp_sandbox is None:
+            from app.runner.docker_runner import DockerRunner
+
+            sandbox = DockerRunner()
+            if sandbox.is_ready():
+                cls._cpp_sandbox = sandbox
+        return cls._cpp_sandbox
+
+    def _build_cpp(self, code: str, tmpdir: str, timeout: float, start_time: float, extra: Tuple[str, ...] = ()) -> Union[List[str], RunResult]:
+        """Compile with g++. Returns the command that starts the program, or the compiler's messages."""
         compiler = self._find_cpp_compiler()
         if not compiler:
             return self._diagnose_cpp_fallback(code, start_time)
 
-        with tempfile.TemporaryDirectory(prefix="socra_run_cpp_") as tmpdir:
-            src_path = os.path.join(tmpdir, "solution.cpp")
-            exe_path = os.path.join(tmpdir, "solution.exe" if sys.platform == "win32" else "solution")
-            with open(src_path, "w", encoding="utf-8", newline="\n") as f:
-                f.write(unix_lines(code))
+        src_path = os.path.join(tmpdir, "solution.cpp")
+        exe_path = os.path.join(tmpdir, "solution.exe" if sys.platform == "win32" else "solution")
+        with open(src_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(unix_lines(code))
 
-            # Step 1: Compile with g++
-            compile_cmd = [compiler, "-O2", "-std=c++17", "-Wall", "solution.cpp", "-o", exe_path]
-            try:
-                compile_proc = subprocess.run(
-                    compile_cmd,
-                    cwd=tmpdir,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout,
-                )
-                if compile_proc.returncode != 0:
-                    duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
-                    err_msg = compile_proc.stderr or compile_proc.stdout or "Compilation error"
-                    return RunResult(
-                        stdout="",
-                        stderr=err_msg.strip(),
-                        exit_code=compile_proc.returncode,
-                        duration_ms=duration_ms,
-                        timed_out=False,
-                    )
-            except subprocess.TimeoutExpired:
+        # Step 1: Compile with g++
+        compile_cmd = [compiler, "-O2", "-std=c++17", "-Wall", "solution.cpp", *extra, "-o", exe_path]
+        try:
+            compile_proc = subprocess.run(
+                compile_cmd,
+                cwd=tmpdir,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+            if compile_proc.returncode != 0:
                 duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+                err_msg = compile_proc.stderr or compile_proc.stdout or "Compilation error"
                 return RunResult(
                     stdout="",
-                    stderr=f"C++ compilation timed out after {timeout} seconds.",
-                    exit_code=-1,
+                    stderr=err_msg.strip(),
+                    exit_code=compile_proc.returncode,
                     duration_ms=duration_ms,
-                    timed_out=True,
+                    timed_out=False,
                 )
-            except OSError:
-                return self._diagnose_cpp_fallback(code, start_time)
+        except subprocess.TimeoutExpired:
+            duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            return RunResult(
+                stdout="",
+                stderr=f"C++ compilation timed out after {timeout} seconds.",
+                exit_code=-1,
+                duration_ms=duration_ms,
+                timed_out=True,
+            )
+        except OSError:
+            return self._diagnose_cpp_fallback(code, start_time)
 
-            # Step 2: Execute compiled binary
-            run_cmd = [exe_path]
-            return self._execute_process(run_cmd, tmpdir, stdin, timeout, start_time)
+        return [exe_path]
 
     def _diagnose_cpp_fallback(self, code: str, start_time: float) -> RunResult:
         """
@@ -300,11 +321,7 @@ class LocalSubprocessRunner(CodeRunner):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 cwd=cwd,
-                env={
-                    "PYTHONIOENCODING": "utf-8",
-                    "PYTHONDONTWRITEBYTECODE": "1",
-                    "PATH": os.environ.get("PATH", ""),
-                },
+                env=self._environment(),
             )
 
             input_bytes = stdin.encode("utf-8") if stdin is not None else None
@@ -349,20 +366,36 @@ class LocalSubprocessRunner(CodeRunner):
                 timed_out=True,
             )
         except Exception as exc:
-            duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
-            reason = str(exc)
-            if getattr(exc, "winerror", None) == 4551:
-                reason = (
-                    "Windows Application Control blocked the compiled program, so it could not run on this computer. "
-                    "This is not a mistake in your code. Start the backend with RUNNER_TYPE=docker to run C++ in the sandbox."
-                )
-            return RunResult(
-                stdout="",
-                stderr=f"Internal runner error: {reason}",
-                exit_code=-1,
-                duration_ms=duration_ms,
-                timed_out=False,
-            )
+            failure = self.start_failure(exc)
+            failure.duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            return failure
+
+    @staticmethod
+    def _environment() -> dict:
+        return {"PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1", "PATH": os.environ.get("PATH", "")}
+
+    def prepare_live(self, language: str, code: str, folder: str) -> Union[LiveCommand, RunResult]:
+        start, limit, env = time.perf_counter(), max(self.default_timeout, 15.0), self._environment()
+        if language == "java":
+            built = self._build_java(code, folder, limit, start)
+        elif language == "cpp":
+            if LocalSubprocessRunner._cpp_sandbox:
+                return LocalSubprocessRunner._cpp_sandbox.prepare_live(language, code, folder)
+            with open(os.path.join(folder, "unbuffered.cpp"), "w", encoding="utf-8") as f:
+                f.write(UNBUFFERED_CPP)
+            built = self._build_cpp(code, folder, limit, start, ("unbuffered.cpp",))
+        else:
+            script = os.path.join(folder, "solution.py")
+            with open(script, "w", encoding="utf-8", newline="\n") as f:
+                f.write(unix_lines(code))
+            program = sys.executable
+            if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+                # python.exe of a virtual environment only starts the real one. Start that directly,
+                # the way Python's own multiprocessing does, so its processor time can be measured.
+                program = getattr(sys, "_base_executable", sys.executable)
+                env["__PYVENV_LAUNCHER__"] = sys.executable
+            built = [program, "-I", "-u", script]
+        return built if isinstance(built, RunResult) else LiveCommand(built, env, self._terminate_process, measured=True)
 
     def _terminate_process(self, proc: subprocess.Popen) -> None:
         """Safely terminate process tree across platforms."""
@@ -376,6 +409,6 @@ class LocalSubprocessRunner(CodeRunner):
                 )
             else:
                 proc.kill()
-            proc.communicate(timeout=1.0)
+            proc.wait(timeout=1.0)
         except Exception:
             pass

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Copy, LoaderCircle, Lock, Maximize2, Minimize2, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import { useCopy } from '../../lib/useCopy';
+import { useShortcuts } from '../../lib/shortcuts';
 import type { UnlockedHint } from '../../types/runner';
 
 interface HintLadderPanelProps {
@@ -110,6 +111,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
   onApplySolution,
   onFeedback,
 }) => {
+  const shortcuts = useShortcuts();
   // Only the newest hint is open; the student can reopen any earlier one.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [rated, setRated] = useState<Record<string, boolean>>({});
@@ -257,7 +259,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
               type="button"
               className="btn btn-primary btn-large btn-block"
               disabled={isLoadingHint}
-              title="Ctrl + Shift + H"
+              title={shortcuts.hint}
               onClick={() => (currentLevel === 4 ? setConfirmSolution(true) : onGetNextHint())}
             >
               {isLoadingHint && <LoaderCircle size={16} className="spin" />}

@@ -25,6 +25,8 @@ export interface LocalRunnerOptions {
   javaPath?: string;
   gppPath?: string;
   stdin?: string;
+  /** Folder of the student's file, so the program finds the files next to it. */
+  workingDir?: string;
 }
 
 export interface LocalRunResult {
@@ -33,7 +35,7 @@ export interface LocalRunResult {
   exit_code: number;
   duration_ms: number;
   timed_out: boolean;
-  phase: 'compile' | 'run' | 'spawn_error';
+  phase: 'compile' | 'run' | 'spawn_error' | 'blocked';
 }
 
 export interface Attempt {
@@ -49,6 +51,30 @@ export interface Attempt {
   started_at: string;
 }
 
+export interface Assignment {
+  id: string;
+  title: string;
+  class_name?: string | null;
+  language: SupportedLanguage;
+  description: string;
+  starter_code: string;
+  constraints: string;
+  max_level_allowed: number;
+}
+
+/** Shown before joining, so a student can tell whose class it is. */
+export interface ClassPreview {
+  name: string;
+  instructor_name: string;
+  instructor_email: string;
+}
+
+/** What the student typed for a run. Kept per file. */
+export interface RunInput {
+  stdin: string;
+  expected: string;
+}
+
 export interface UnlockedHint {
   attempt_id: string;
   level: number;
@@ -59,6 +85,7 @@ export interface UnlockedHint {
   hint_id: string;
   example_code?: string | null;
   solution_code?: string | null;
+  teacher_solution_code?: string | null;
   explanation?: string | null;
   diff_summary?: string | null;
 }
@@ -89,6 +116,12 @@ export interface WebviewState {
   feedbackSent: Record<string, boolean>;
   showLevel5Confirm: boolean;
   showReflectionBox: boolean;
+  /** The assignment of the active file. */
+  assignment: Assignment | null;
+  fileKey: string;
+  runInput: RunInput;
+  /** The program needs answers: open the input box and put the cursor there. */
+  askForInput: boolean;
 }
 
 export type WebviewToExtensionMessage =
@@ -101,6 +134,10 @@ export type WebviewToExtensionMessage =
   | { type: 'submitResolve'; reflection?: string }
   | { type: 'cancelResolvePrompt' }
   | { type: 'sendFeedback'; hintId: string; helpful: boolean }
+  | { type: 'setRunInput'; fileKey: string; stdin: string; expected: string }
+  | { type: 'openAssignment' }
+  | { type: 'closeAssignment' }
+  | { type: 'applySolution'; hintId: string; teacher: boolean }
   | { type: 'signIn' }
   | { type: 'signOut' }
   | { type: 'openSettings' }

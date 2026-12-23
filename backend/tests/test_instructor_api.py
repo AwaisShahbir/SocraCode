@@ -3,7 +3,8 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
-client = TestClient(app)
+# The extension header: this test needs several sessions at once, so it uses tokens instead of the cookie.
+client = TestClient(app, headers={"X-SocraCode-Client": "extension"})
 
 
 def _register_user(name: str, role: str, join_code: str | None = None):

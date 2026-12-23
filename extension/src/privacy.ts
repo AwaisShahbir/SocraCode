@@ -1,7 +1,7 @@
 import type { SupportedLanguage } from './types';
 
 export const EXTENSION_PRIVACY_SUMMARY =
-  'Your code runs locally on this machine. SocraCode sends only your active file code, language, and captured error text to the configured backend when you request hints.';
+  'Your code runs locally on this machine. SocraCode sends only your active file code, language, captured output or error text, and the input and correct output you type in this panel, and only when you ask for help.';
 
 export interface AttemptRequestPayload {
   language: SupportedLanguage;
@@ -10,10 +10,14 @@ export interface AttemptRequestPayload {
   error_text: string;
   timed_out: boolean;
   assignment_id?: string;
+  stdin?: string;
+  expected_output?: string;
+  contradicts_label?: boolean;
 }
 
 /**
- * Construct a strict minimal payload containing only code, language, and captured error text
+ * Construct a strict minimal payload: code, language, what the program printed or the error, and the
+ * input and correct output that the student typed for this purpose. Never paths or other files,
  * per Constraint 7 and Section 8 of SocraCode_Master_Prompt.md.
  */
 export function buildPrivacySafeAttemptPayload(params: {
@@ -22,6 +26,9 @@ export function buildPrivacySafeAttemptPayload(params: {
   errorText: string;
   timedOut: boolean;
   assignmentId?: string;
+  stdin?: string;
+  expectedOutput?: string;
+  contradictsLabel?: boolean;
 }): AttemptRequestPayload {
   const payload: AttemptRequestPayload = {
     language: params.language,
@@ -33,6 +40,16 @@ export function buildPrivacySafeAttemptPayload(params: {
 
   if (params.assignmentId) {
     payload.assignment_id = params.assignmentId;
+  }
+
+  if (params.stdin) {
+    payload.stdin = params.stdin;
+  }
+  if (params.expectedOutput) {
+    payload.expected_output = params.expectedOutput;
+  }
+  if (params.contradictsLabel) {
+    payload.contradicts_label = true;
   }
 
   return payload;

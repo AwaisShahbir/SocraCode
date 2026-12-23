@@ -1,0 +1,326 @@
+[
+ {
+  "language": "python",
+  "category": "syntax_error",
+  "title": "Ticket price",
+  "right": "age = int(input())\nif age < 12:\n    price = 5\nelse:\n    price = 9\nprint(\"Price:\", price)\n",
+  "wrong": "age = int(input())\nif age < 12\n    price = 5\nelse:\n    price = 9\nprint(\"Price:\", price)\n",
+  "line": 2,
+  "stdin": "10\n"
+ },
+ {
+  "language": "python",
+  "category": "syntax_error",
+  "title": "Shopping list",
+  "right": "items = [\"milk\", \"bread\", \"eggs\"]\nfor number, item in enumerate(items, 1):\n    print(str(number) + \". \" + item)\nprint(\"Total items:\", len(items))\n",
+  "wrong": "items = [\"milk\", \"bread\", \"eggs\"]\nfor number, item in enumerate(items, 1):\n    print(str(number) + \". \" + item)\nprint(\"Total items:\", len(items)\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "undefined_name",
+  "title": "Trip cost",
+  "right": "distance = 240\nlitres = distance / 12\nfuel_price = 2\ntrip_cost = litres * fuel_price\nprint(\"Trip cost:\", trip_cost)\n",
+  "wrong": "distance = 240\nlitres = distance / 12\nfuel_price = 2\ntrip_cost = litres * fuelprice\nprint(\"Trip cost:\", trip_cost)\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "undefined_name",
+  "title": "Vowel counter",
+  "right": "def count_vowels(text):\n    vowels = 0\n    for letter in text:\n        if letter in \"aeiou\":\n            vowels += 1\n    return vowels\n\nprint(count_vowels(\"programming\"))\n",
+  "wrong": "def count_vowels(text):\n    vowel = 0\n    for letter in text:\n        if letter in \"aeiou\":\n            vowels += 1\n    return vowels\n\nprint(count_vowels(\"programming\"))\n",
+  "line": 2,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "type_error",
+  "title": "Birthday message",
+  "right": "name = \"Mina\"\nage = 19\nmessage = name + \" is \" + str(age) + \" years old\"\nprint(message)\n",
+  "wrong": "name = \"Mina\"\nage = 19\nmessage = name + \" is \" + age + \" years old\"\nprint(message)\n",
+  "line": 3,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "type_error",
+  "title": "Double the number",
+  "right": "number = int(input())\nhalf = number / 2\nprint(\"Half is\", half)\n",
+  "wrong": "number = input()\nhalf = number / 2\nprint(\"Half is\", half)\n",
+  "line": 1,
+  "stdin": "14\n"
+ },
+ {
+  "language": "python",
+  "category": "index_out_of_range",
+  "title": "Last three scores",
+  "right": "scores = [12, 18, 7, 20]\nposition = len(scores) - 1\nwhile position >= 1:\n    print(scores[position])\n    position -= 1\n",
+  "wrong": "scores = [12, 18, 7, 20]\nposition = len(scores)\nwhile position >= 1:\n    print(scores[position])\n    position -= 1\n",
+  "line": 2,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "index_out_of_range",
+  "title": "Compare neighbours",
+  "right": "heights = [150, 162, 158, 171]\ntaller = 0\nfor i in range(len(heights) - 1):\n    if heights[i + 1] > heights[i]:\n        taller += 1\nprint(taller)\n",
+  "wrong": "heights = [150, 162, 158, 171]\ntaller = 0\nfor i in range(len(heights)):\n    if heights[i + 1] > heights[i]:\n        taller += 1\nprint(taller)\n",
+  "line": 3,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "wrong_operator",
+  "title": "Coldest day",
+  "right": "temperatures = [14, 9, 11, 6, 13]\ncoldest = temperatures[0]\nfor t in temperatures:\n    if t < coldest:\n        coldest = t\nprint(coldest)\n",
+  "wrong": "temperatures = [14, 9, 11, 6, 13]\ncoldest = temperatures[0]\nfor t in temperatures:\n    if t > coldest:\n        coldest = t\nprint(coldest)\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "wrong_operator",
+  "title": "Final price",
+  "right": "price = 80\ndiscount = 15\nfinal = price - discount\nprint(\"Pay\", final)\n",
+  "wrong": "price = 80\ndiscount = 15\nfinal = price + discount\nprint(\"Pay\", final)\n",
+  "line": 3,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "missing_return",
+  "title": "Area of a room",
+  "right": "def area(width, length):\n    result = width * length\n    return result\n\ntotal = area(3, 4) + area(5, 2)\nprint(total)\n",
+  "wrong": "def area(width, length):\n    result = width * length\n    print(result)\n\ntotal = area(3, 4) + area(5, 2)\nprint(total)\n",
+  "line": 3,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "loop_boundary",
+  "title": "Countdown",
+  "right": "seconds = 5\nwhile seconds > 0:\n    print(seconds)\n    seconds -= 1\nprint(\"Go\")\n",
+  "wrong": "seconds = 5\nwhile seconds > 0:\n    print(seconds)\n    seconds += 1\nprint(\"Go\")\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "loop_boundary",
+  "title": "Sum to n",
+  "right": "n = 6\ntotal = 0\nfor k in range(1, n + 1):\n    total += k\nprint(total)\n",
+  "wrong": "n = 6\ntotal = 0\nfor k in range(1, n):\n    total += k\nprint(total)\n",
+  "line": 3,
+  "stdin": ""
+ },
+ {
+  "language": "python",
+  "category": "wrong_variable",
+  "title": "Average weight",
+  "right": "weights = [60, 72, 81]\ntotal = 0\nfor index in range(len(weights)):\n    total += weights[index]\nprint(total / len(weights))\n",
+  "wrong": "weights = [60, 72, 81]\ntotal = 0\nfor index in range(len(weights)):\n    total += index\nprint(total / len(weights))\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "syntax_error",
+  "title": "Water bill",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        int litres = 340;\n        int bill = litres * 3;\n        System.out.println(\"Bill: \" + bill);\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        int litres = 340;\n        int bill = litres * 3\n        System.out.println(\"Bill: \" + bill);\n    }\n}\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "syntax_error",
+  "title": "Pass or fail",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        int mark = 48;\n        if (mark >= 50) {\n            System.out.println(\"Pass\");\n        } else {\n            System.out.println(\"Fail\");\n        }\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        int mark = 48;\n        if (mark >= 50 {\n            System.out.println(\"Pass\");\n        } else {\n            System.out.println(\"Fail\");\n        }\n    }\n}\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "undefined_name",
+  "title": "Rent split",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        int rent = 900;\n        int people = 3;\n        int share = rent / people;\n        System.out.println(share);\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        int rent = 900;\n        int people = 3;\n        int share = rent / people;\n        System.out.println(shares);\n    }\n}\n",
+  "line": 6,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "type_error",
+  "title": "Room number",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        String room = \"B12\";\n        System.out.println(\"Room \" + room);\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        int room = \"B12\";\n        System.out.println(\"Room \" + room);\n    }\n}\n",
+  "line": 3,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "type_error",
+  "title": "Average of two",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        double first = 7.5;\n        double second = 8.0;\n        double average = (first + second) / 2;\n        System.out.println(average);\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        double first = 7.5;\n        double second = 8.0;\n        int average = (first + second) / 2;\n        System.out.println(average);\n    }\n}\n",
+  "line": 5,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "index_out_of_range",
+  "title": "Print the week",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        String[] days = {\"Mon\", \"Tue\", \"Wed\"};\n        for (int d = 0; d < days.length; d++) {\n            System.out.println(days[d]);\n        }\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        String[] days = {\"Mon\", \"Tue\", \"Wed\"};\n        for (int d = 0; d <= days.length; d++) {\n            System.out.println(days[d]);\n        }\n    }\n}\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "index_out_of_range",
+  "title": "Last letter",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        String word = \"planet\";\n        char last = word.charAt(word.length() - 1);\n        System.out.println(last);\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        String word = \"planet\";\n        char last = word.charAt(word.length());\n        System.out.println(last);\n    }\n}\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "wrong_operator",
+  "title": "Even numbers",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        int count = 0;\n        for (int n = 1; n <= 9; n++) {\n            if (n % 2 == 0) {\n                count++;\n            }\n        }\n        System.out.println(count);\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        int count = 0;\n        for (int n = 1; n <= 9; n++) {\n            if (n % 2 != 0) {\n                count++;\n            }\n        }\n        System.out.println(count);\n    }\n}\n",
+  "line": 5,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "missing_return",
+  "title": "Cube",
+  "right": "public class Main {\n    static int cube(int n) {\n        int answer = n * n * n;\n        return answer;\n    }\n\n    public static void main(String[] args) {\n        System.out.println(cube(3));\n    }\n}\n",
+  "wrong": "public class Main {\n    static int cube(int n) {\n        int answer = n * n * n;\n    }\n\n    public static void main(String[] args) {\n        System.out.println(cube(3));\n    }\n}\n",
+  "line": 4,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "loop_boundary",
+  "title": "Halving",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        int cells = 64;\n        int steps = 0;\n        while (cells > 1) {\n            cells = cells / 2;\n            steps++;\n        }\n        System.out.println(steps);\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        int cells = 64;\n        int steps = 0;\n        while (cells > 1) {\n            steps++;\n        }\n        System.out.println(steps);\n    }\n}\n",
+  "line": 6,
+  "stdin": ""
+ },
+ {
+  "language": "java",
+  "category": "wrong_variable",
+  "title": "Longest word",
+  "right": "public class Main {\n    public static void main(String[] args) {\n        String[] words = {\"tea\", \"coffee\", \"milk\"};\n        String longest = words[0];\n        for (int i = 1; i < words.length; i++) {\n            if (words[i].length() > longest.length()) {\n                longest = words[i];\n            }\n        }\n        System.out.println(longest);\n    }\n}\n",
+  "wrong": "public class Main {\n    public static void main(String[] args) {\n        String[] words = {\"tea\", \"coffee\", \"milk\"};\n        String longest = words[0];\n        for (int i = 1; i < words.length; i++) {\n            if (words[i].length() > longest.length()) {\n                longest = words[0];\n            }\n        }\n        System.out.println(longest);\n    }\n}\n",
+  "line": 7,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "syntax_error",
+  "title": "Pocket money",
+  "right": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int weekly = 15;\n    int monthly = weekly * 4;\n    cout << monthly << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int weekly = 15\n    int monthly = weekly * 4;\n    cout << monthly << endl;\n    return 0;\n}\n",
+  "line": 5,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "syntax_error",
+  "title": "Greeting",
+  "right": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    string name = \"Omar\";\n    cout << \"Hello \" << name << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    string name = \"Omar\";\n    cout << \"Hello << name << endl;\n    return 0;\n}\n",
+  "line": 7,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "undefined_name",
+  "title": "Speed",
+  "right": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int distance = 150;\n    int hours = 3;\n    cout << distance / hours << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int distance = 150;\n    int hours = 3;\n    cout << distance / hour << endl;\n    return 0;\n}\n",
+  "line": 7,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "undefined_name",
+  "title": "Print a message",
+  "right": "#include <iostream>\nusing namespace std;\n\nint main() {\n    cout << \"Ready\" << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint main() {\n    cot << \"Ready\" << endl;\n    return 0;\n}\n",
+  "line": 5,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "type_error",
+  "title": "Door code",
+  "right": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    string code = \"A7\";\n    cout << code << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    int code = \"A7\";\n    cout << code << endl;\n    return 0;\n}\n",
+  "line": 6,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "index_out_of_range",
+  "title": "Bus stops",
+  "right": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    vector<int> stops = {4, 8, 15};\n    int total = 0;\n    for (size_t i = 0; i < stops.size(); i++) {\n        total += stops.at(i);\n    }\n    cout << total << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    vector<int> stops = {4, 8, 15};\n    int total = 0;\n    for (size_t i = 0; i <= stops.size(); i++) {\n        total += stops.at(i);\n    }\n    cout << total << endl;\n    return 0;\n}\n",
+  "line": 8,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "wrong_operator",
+  "title": "Rectangle",
+  "right": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int width = 6;\n    int height = 7;\n    int perimeter = 2 * (width + height);\n    cout << perimeter << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int width = 6;\n    int height = 7;\n    int perimeter = 2 * (width * height);\n    cout << perimeter << endl;\n    return 0;\n}\n",
+  "line": 7,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "wrong_operator",
+  "title": "Free delivery",
+  "right": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int order = 50;\n    if (order >= 50) {\n        cout << \"Free delivery\" << endl;\n    } else {\n        cout << \"Delivery costs 5\" << endl;\n    }\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int order = 50;\n    if (order > 50) {\n        cout << \"Free delivery\" << endl;\n    } else {\n        cout << \"Delivery costs 5\" << endl;\n    }\n    return 0;\n}\n",
+  "line": 6,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "missing_return",
+  "title": "Bigger number",
+  "right": "#include <iostream>\nusing namespace std;\n\nint bigger(int a, int b) {\n    int result = a > b ? a : b;\n    return result;\n}\n\nint main() {\n    cout << bigger(4, 9) << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint bigger(int a, int b) {\n    int result = a > b ? a : b;\n}\n\nint main() {\n    cout << bigger(4, 9) << endl;\n    return 0;\n}\n",
+  "line": 6,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "loop_boundary",
+  "title": "Factorial",
+  "right": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n = 5;\n    int answer = 1;\n    for (int i = 1; i <= n; i++) {\n        answer *= i;\n    }\n    cout << answer << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n = 5;\n    int answer = 1;\n    for (int i = 1; i < n; i++) {\n        answer *= i;\n    }\n    cout << answer << endl;\n    return 0;\n}\n",
+  "line": 7,
+  "stdin": ""
+ },
+ {
+  "language": "cpp",
+  "category": "wrong_variable",
+  "title": "Highest score",
+  "right": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int scores[] = {31, 77, 54};\n    int highest = scores[0];\n    for (int i = 1; i < 3; i++) {\n        if (scores[i] > highest) {\n            highest = scores[i];\n        }\n    }\n    cout << highest << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int scores[] = {31, 77, 54};\n    int highest = scores[0];\n    for (int i = 1; i < 3; i++) {\n        if (scores[i] > highest) {\n            highest = i;\n        }\n    }\n    cout << highest << endl;\n    return 0;\n}\n",
+  "line": 9,
+  "stdin": ""
+ }
+]

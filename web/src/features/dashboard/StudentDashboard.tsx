@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, CircleAlert, CircleCheck, Clock, Flame, Lightbulb, LoaderCircle, Plus, TrendingUp } from 'lucide-react';
-import { fetchAssignments, fetchClasses, fetchMyProgress, joinClass } from '../../lib/api';
+import { fetchAssignments, fetchClasses, fetchMyProgress, joinClass, leaveClass, lookUpClass } from '../../lib/api';
+import { formatDate, formatDuration } from '../../lib/format';
 import { languageLabel } from '../../lib/languages';
 import { plural } from '../../lib/plural';
-import type { Assignment, ClassSummary, ConceptPracticeItem, ProgressDashboard, User } from '../../types/runner';
+import type { Assignment, ClassPreview, ClassSummary, ConceptPracticeItem, ProgressDashboard, User } from '../../types/runner';
+import { Dialog } from '../../components/Dialog';
+import { JoinCheck } from '../auth/JoinCheck';
 import { Bar, Card, DataTable, ViewSwitch, type Tone, type View } from './parts';
 
 interface StudentDashboardProps {
@@ -12,15 +15,6 @@ interface StudentDashboardProps {
   onOpenAssignment: (assignment: Assignment) => void;
   onGoToPractice: () => void;
 }
-
-function formatDuration(seconds: number | null | undefined): string {
-  if (seconds == null) return '—';
-  const total = Math.round(seconds);
-  return total < 60 ? `${total}s` : `${Math.floor(total / 60)}m ${total % 60}s`;
-}
-
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 const STATUS: Record<string, { tone: Tone; icon: React.ReactNode }> = {
   'Needs practice': { tone: 'warning', icon: <Flame size={14} /> },
@@ -42,6 +36,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const [joinCode, setJoinCode] = useState('');
   const [joinMessage, setJoinMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
+  const [joining, setJoining] = useState<ClassPreview | null>(null);
+  const [leaving, setLeaving] = useState<ClassSummary | null>(null);
+  const [isSending, setIsSending] = useState(false);
+
   // Counting up loads everything again, for example after joining a class.
   const [version, setVersion] = useState(0);
 
@@ -59,14 +57,37 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     };
   }, [version, user.id]);
 
-  const handleJoinClass = async (e: React.FormEvent) => {
+  const handleCheckCode = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = joinCode.trim();
     if (!code) {
       setJoinMessage({ text: 'Enter a class join code.', ok: false });
       return;
     }
-    const { data, error } = await joinClass(code);
+    const { data, error } = await lookUpClass(code);
+    if (data) {
+      setJoinMessage(null);
+      setJoining(data);
+    } else {
+      setJoinMessage({ text: error ?? 'Could not check this code.', ok: false });
+    }
+  };
+
+  const handleLeave = async () => {
+    if (!leaving) return;
+    setIsSending(true);
+    const problem = await leaveClass(leaving.id);
+    setIsSending(false);
+    setLeaving(null);
+    setJoinMessage(problem ? { text: problem, ok: false } : { text: `You left ${leaving.name}.`, ok: true });
+    if (!problem) setVersion((v) => v + 1);
+  };
+
+  const handleJoin = async () => {
+    setIsSending(true);
+    const { data, error } = await joinClass(joinCode.trim());
+    setIsSending(false);
+    setJoining(null);
     if (!data) {
       setJoinMessage({ text: error ?? 'Could not join class.', ok: false });
       return;
@@ -163,7 +184,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         <Card
           title="Classes and assignments"
           actions={
-            <form className="field row" onSubmit={handleJoinClass}>
+            <form className="field row" onSubmit={handleCheckCode}>
               <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="Join code" aria-label="Class join code" />
               <button type="submit" className="btn"><Plus size={16} /> Join class</button>
             </form>
@@ -173,9 +194,14 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           {classes.length === 0 ? (
             <p className="muted">You have not joined a class yet. Ask your instructor for a join code, or keep practising on your own.</p>
           ) : (
-            <p className="muted">
-              {classes.map((c) => (c.instructor_name ? `${c.name} (${c.instructor_name})` : c.name)).join(', ')}
-            </p>
+            <ul className="setting-list">
+              {classes.map((c) => (
+                <li key={c.id}>
+                  <span><strong>{c.name}</strong><small>{c.instructor_name}</small></span>
+                  <button type="button" className="btn btn-small" aria-label={`Leave class: ${c.name}`} onClick={() => setLeaving(c)}>Leave</button>
+                </li>
+              ))}
+            </ul>
           )}
           {assignments.length > 0 && (
             <ul className="tile-grid">
@@ -194,6 +220,26 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </ul>
           )}
         </Card>
+      )}
+
+      {joining && (
+        <Dialog title={`Join "${joining.name}"?`} onClose={() => setJoining(null)}>
+          <JoinCheck preview={joining} />
+          <div className="dialog-actions">
+            <button type="button" className="btn" data-autofocus onClick={() => setJoining(null)}>Cancel</button>
+            <button type="button" className="btn btn-primary" disabled={isSending} onClick={() => void handleJoin()}>Join class</button>
+          </div>
+        </Dialog>
+      )}
+
+      {leaving && (
+        <Dialog title={`Leave "${leaving.name}"?`} onClose={() => setLeaving(null)}>
+          <p>You can no longer open its assignments. The instructor still sees your work on those assignments, but not your free practice or anything new.</p>
+          <div className="dialog-actions">
+            <button type="button" className="btn" data-autofocus onClick={() => setLeaving(null)}>Stay</button>
+            <button type="button" className="btn btn-primary" disabled={isSending} onClick={() => void handleLeave()}>Leave class</button>
+          </div>
+        </Dialog>
       )}
 
       <Card title="Recent attempts">

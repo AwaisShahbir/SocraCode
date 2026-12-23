@@ -4,8 +4,10 @@ import type {
   AuthResponse,
   ClassAttemptDetail,
   ClassDashboard,
+  ClassPreview,
   ClassSummary,
   ProgressDashboard,
+  LiveState,
   RunRequest,
   RunResult,
   UnlockedHint,
@@ -13,8 +15,20 @@ import type {
   UserRole,
 } from '../types/runner';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
-const TOKEN_KEY = 'socracode_token';
+/**
+ * localhost and 127.0.0.1 are the same computer, but a browser treats them as different sites and
+ * then holds back the session cookie. So on this computer the server gets the name the page has.
+ */
+export function apiBaseFor(address: string, pageHost: string): string {
+  // On the public site the server is a folder of the site itself, such as /api.
+  if (address.startsWith('/')) return address.replace(/\/+$/, '');
+  const url = new URL(address);
+  const local = ['localhost', '127.0.0.1'];
+  if (local.includes(url.hostname) && local.includes(pageHost)) url.hostname = pageHost;
+  return url.origin;
+}
+
+const API_BASE_URL = apiBaseFor(import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000', window.location.hostname);
 const NO_SERVER = 'The server did not respond. Check that the backend is running.';
 
 /** Fired when the server says the saved session is no longer valid. */
@@ -23,21 +37,14 @@ export const SESSION_ENDED_EVENT = 'socracode:session-ended';
 /** Either the data, or a message that can be shown to the user. */
 type Result<T> = { data?: T; error?: string };
 
-export function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
+// The session itself is a cookie that scripts cannot read. This only remembers whether there is one.
+let signedIn = false;
+export const isSignedIn = (): boolean => signedIn;
 
-export function setStoredToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // Private browsing: the session lasts until the page closes.
-  }
+try {
+  localStorage.removeItem('socracode_token'); // earlier versions kept the session here
+} catch {
+  // Private browsing: there is nothing to remove.
 }
 
 // --- Requests ---
@@ -51,11 +58,10 @@ function idSegment(value: string): string {
 
 /** Send a request to our own server, with the session. A body makes it a POST. */
 async function send(path: string, body?: object, method = body ? 'POST' : 'GET'): Promise<Response> {
-  const token = getStoredToken();
-  return fetch(new URL(path, API_BASE_URL), {
+  return fetch(`${API_BASE_URL}${path}`, {
     method,
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    headers: { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
   });
 }
@@ -63,7 +69,7 @@ async function send(path: string, body?: object, method = body ? 'POST' : 'GET')
 /** Forget an ended session, so the interface can ask the student to sign in again. */
 function noticeEndedSession(response: Response): void {
   if (response.status === 401) {
-    setStoredToken(null);
+    signedIn = false;
     window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
   }
 }
@@ -83,9 +89,10 @@ const asJson = <T>(response: Response): Promise<T> => response.json();
 const asDone = async (): Promise<true> => true;
 
 /** Send a form. Returns the server's own message when it refuses. */
-async function submit<T>(path: string, body: object, refused: string): Promise<Result<T>> {
+async function submit<T>(path: string, body: object | undefined, refused: string, method = 'POST'): Promise<Result<T>> {
   try {
-    const response = await send(path, body);
+    const response = await send(path, body, method);
+    if (method !== 'POST') noticeEndedSession(response);
     const answer = await response.json().catch(() => ({}));
     if (response.ok) return { data: answer as T };
     return { error: typeof answer.detail === 'string' ? answer.detail : refused };
@@ -111,6 +118,30 @@ export async function executeRun(request: RunRequest): Promise<RunResult> {
   }
 }
 
+// Programs that ask for input keep running on the server while the student answers.
+
+export const startLiveRun = (request: RunRequest) => submit<LiveState>('/runs/live', request, 'The program could not be started.');
+
+export async function followLiveRun(id: string, after: number, waiting: boolean): Promise<Result<LiveState>> {
+  try {
+    const response = await send(`/runs/live/${idSegment(id)}?after=${after}&waiting=${waiting}`);
+    return response.ok ? { data: await response.json() } : { error: 'No news from the program.' };
+  } catch {
+    return { error: NO_SERVER };
+  }
+}
+
+const tellLiveRun = async (id: string, path: string, body?: object, method = 'POST'): Promise<boolean> => {
+  try {
+    return (await send(`/runs/live/${idSegment(id)}${path}`, body, method)).ok;
+  } catch {
+    return false;
+  }
+};
+export const typeIntoLiveRun = (id: string, text: string) => tellLiveRun(id, '/input', { text });
+export const endLiveInput = (id: string) => tellLiveRun(id, '/end-input');
+export const stopLiveRun = (id: string) => tellLiveRun(id, '', undefined, 'DELETE');
+
 // --- Attempts and hints ---
 
 export interface FailedRun {
@@ -122,6 +153,7 @@ export interface FailedRun {
   assignment_id?: string | null;
   stdin?: string | null;
   expected_output?: string | null;
+  contradicts_label?: boolean;
 }
 
 export const createAttempt = (run: FailedRun) => authed<Attempt>(() => send('/attempts', run), asJson);
@@ -146,12 +178,22 @@ export const sendHintFeedback = async (hintId: string, helpful: boolean): Promis
 
 async function startSession(path: string, form: object, refused: string): Promise<Result<AuthResponse>> {
   const result = await submit<AuthResponse>(path, form, refused);
-  if (result.data) setStoredToken(result.data.access_token);
+  if (result.data) signedIn = true;
   return result;
 }
 
-export const registerUser = (form: { name: string; email: string; password: string; role: UserRole; join_code?: string }) =>
+export const registerUser = (form: { name: string; email: string; password: string; role: UserRole; join_code?: string; instructor_code?: string }) =>
   startSession('/auth/register', form, 'Could not create account.');
+
+/** Some servers ask instructors for a code. Without an answer, the server itself still checks. */
+export async function needsInstructorCode(): Promise<boolean> {
+  try {
+    const response = await send('/auth/options');
+    return response.ok && Boolean((await response.json()).instructor_code_required);
+  } catch {
+    return false;
+  }
+}
 
 export const loginUser = (form: { email: string; password: string }) =>
   startSession('/auth/login', form, 'Invalid email or password.');
@@ -160,21 +202,29 @@ export async function logoutUser(): Promise<void> {
   try {
     await send('/auth/logout', undefined, 'POST');
   } finally {
-    setStoredToken(null);
+    signedIn = false;
   }
 }
 
 export async function fetchCurrentUser(): Promise<User | null> {
-  if (!getStoredToken()) return null;
   try {
     const response = await send('/me');
-    if (response.ok) return await response.json();
-    // Opening the page with an old session is normal, so this does not report an ended session.
-    if (response.status === 401) setStoredToken(null);
-    return null;
+    // Opening the page without a session is normal, so this does not report an ended session.
+    signedIn = response.ok;
+    return response.ok ? await response.json() : null;
   } catch {
     return null;
   }
+}
+
+/** Both answer with a message when it did not work. */
+export const deleteHistory = async (): Promise<string | undefined> =>
+  (await submit('/me/history', undefined, 'Your history was not deleted. Try again.', 'DELETE')).error;
+
+export async function deleteAccount(password: string): Promise<string | undefined> {
+  const { error } = await submit('/me/delete', { password }, 'Your account was not deleted. Try again.');
+  if (!error) signedIn = false;
+  return error;
 }
 
 export const fetchMyProgress = () => authed<ProgressDashboard>(() => send('/me/progress'), asJson);
@@ -185,14 +235,19 @@ export const fetchClasses = async () => (await authed<ClassSummary[]>(() => send
 
 export const createClass = (name: string) => submit<ClassSummary>('/classes', { name }, 'Could not create class.');
 
+export const lookUpClass = (joinCode: string) =>
+  submit<ClassPreview>('/classes/lookup', { join_code: joinCode }, 'Could not check this code. Try again.');
+
+export const leaveClass = async (id: string): Promise<string | undefined> =>
+  (await submit(`/classes/${idSegment(id)}/membership`, undefined, 'You are still in the class. Try again.', 'DELETE')).error;
+
 export const joinClass = (joinCode: string) =>
   submit<ClassSummary>('/classes/join', { join_code: joinCode }, 'Could not join class.');
 
 export const fetchAssignments = async (classId?: string) =>
   (await authed<Assignment[]>(async () => send(`/assignments${classId ? `?class_id=${idSegment(classId)}` : ''}`), asJson)) ?? [];
 
-export const createAssignment = (form: {
-  class_id: string;
+export interface AssignmentContent {
   title: string;
   language: string;
   description: string;
@@ -200,7 +255,16 @@ export const createAssignment = (form: {
   reference_solution?: string;
   constraints: string;
   max_level_allowed: number;
-}) => submit<Assignment>('/assignments', form, 'Could not save assignment.');
+}
+
+export const createAssignment = (classId: string, form: AssignmentContent) =>
+  submit<Assignment>('/assignments', { ...form, class_id: classId }, 'Could not save assignment.');
+
+export const updateAssignment = (id: string, form: AssignmentContent & { remove_solution: boolean }) =>
+  submit<Assignment>(`/assignments/${idSegment(id)}`, form, 'Could not save assignment.', 'PUT');
+
+export const deleteAssignment = async (id: string): Promise<string | undefined> =>
+  (await submit(`/assignments/${idSegment(id)}`, undefined, 'The assignment was not deleted. Try again.', 'DELETE')).error;
 
 export const fetchClassDashboard = (classId: string) =>
   authed<ClassDashboard>(async () => send(`/classes/${idSegment(classId)}/dashboard`), asJson);

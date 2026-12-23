@@ -1,5 +1,5 @@
 import { buildPrivacySafeAttemptPayload } from './privacy';
-import type { Attempt, AuthResponse, SupportedLanguage, UnlockedHint, User } from './types';
+import type { Assignment, Attempt, AuthResponse, ClassPreview, SupportedLanguage, UnlockedHint, User } from './types';
 
 export interface TokenStore {
   getToken(): Promise<string | undefined>;
@@ -51,6 +51,8 @@ export class SocraCodeApiClient {
     const token = await this.tokenStore.getToken();
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      // Asks for a token, which is kept in VS Code's secret storage. Web pages get a cookie instead.
+      'X-SocraCode-Client': 'extension',
     };
     if (token && init.requireAuthHeader !== false) {
       headers.Authorization = `Bearer ${token}`;
@@ -66,7 +68,7 @@ export class SocraCodeApiClient {
       });
     } catch {
       throw new ApiClientError(
-        `The server at ${baseUrl} did not respond. Your code stays on your machine. Start the backend and try again.`
+        `The server at ${baseUrl} did not respond. Check your internet connection and the server address in the SocraCode settings, then try again.`
       );
     }
 
@@ -133,6 +135,19 @@ export class SocraCodeApiClient {
     }
   }
 
+  /** Assignments of the student's classes. The server never includes the reference solution. */
+  async listAssignments(): Promise<Assignment[]> {
+    return this.requestJson<Assignment[]>('/assignments');
+  }
+
+  async lookUpClass(joinCode: string): Promise<ClassPreview> {
+    return this.requestJson<ClassPreview>('/classes/lookup', { method: 'POST', body: { join_code: joinCode } });
+  }
+
+  async joinClass(joinCode: string): Promise<{ name: string }> {
+    return this.requestJson<{ name: string }>('/classes/join', { method: 'POST', body: { join_code: joinCode } });
+  }
+
   async createAttempt(params: {
     language: SupportedLanguage;
     code: string;
@@ -140,6 +155,9 @@ export class SocraCodeApiClient {
     timedOut: boolean;
     assignmentId?: string;
     previousAttemptId?: string;
+    stdin?: string;
+    expectedOutput?: string;
+    contradictsLabel?: boolean;
   }): Promise<Attempt> {
     const payload = buildPrivacySafeAttemptPayload({
       language: params.language,
@@ -147,6 +165,9 @@ export class SocraCodeApiClient {
       errorText: params.errorText,
       timedOut: params.timedOut,
       assignmentId: params.assignmentId,
+      stdin: params.stdin,
+      expectedOutput: params.expectedOutput,
+      contradictsLabel: params.contradictsLabel,
     });
     // An edited program with the same mistake keeps its hint level; the backend decides.
     const path = params.previousAttemptId

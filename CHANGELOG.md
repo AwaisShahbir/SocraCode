@@ -3,6 +3,65 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Unreleased] - Ready to go live - 2026-12-23
+
+### Added
+- Hosting on one Ubuntu server: `docker-compose.yml`, `deploy/setup.sh` and the guide `docs/go-live.md`.
+- `npm run release` in `extension/` builds the package for the VS Code Marketplace.
+- `ml/scripts/evaluate.py` tests the complete tutor with 36 new hand-written programs and writes `docs/evaluation.md`.
+- `docs/hci-evaluation.md`: plan, questionnaire and empty result tables for the user study.
+- `python -m app.admin`: backup and new password for someone who forgot it.
+- `/health` tells whether the trained model is loaded.
+
+### Changed
+- The public site brings its own copy of the code editor and has a Content-Security-Policy.
+
+### Fixed
+- On Linux, programs in the sandbox could not open their own file.
+- Many programs at once can no longer use up the server's memory (`SOCRA_MAX_PROGRAMS`).
+
+## [Unreleased] - Instant instructor sign-up - 2026-12-23
+
+### Changed
+- Instructors register without a code or approval. `SOCRA_INSTRUCTOR_CODE` is optional.
+- Before joining a class, students see its instructor and what that person will see. On the website and in VS Code.
+
+### Added
+- Students can leave a class.
+
+### Security
+- Trying out class codes is limited.
+
+## [Unreleased] - Complete VS Code extension - 2026-12-23
+
+### Added
+- Extension: open assignments and join a class, programs that ask for input, wrong results (with the correct output or a contradicting label), the hinted line marked in the code, "Use this code in my file", the instructor's solution at level 5.
+- Extension: installable package (`npm run package`), a guide, and an end-to-end test in a real VS Code (`npm run test:vscode`).
+
+### Changed
+- Extension: programs run in the folder of their file, so they find the files next to it.
+- Extension: with the correct output or the input you typed, these are sent too when you ask for help. The privacy texts say so.
+
+### Fixed
+- Extension: a slow compiler is no longer taken for an endless loop, and typed text is kept when the panel changes.
+- Extension: folder names are removed from error text before it is sent.
+- A calculation inside the print line, such as `print("Addition =", a - b)`, is now compared with its label.
+- A program that already works can no longer get hints through an earlier attempt.
+
+## [Unreleased] - Settings and complete instructor pages - 2026-12-23
+
+### Added
+- Settings page: theme, editor text size, changeable keyboard shortcuts (with a check for keys that are already used), privacy statement, delete my history, delete my account.
+- Instructors can edit and delete assignments, open a page per student, and see the time to fix per student, attempt and assignment, also in the CSV file.
+
+### Changed
+- A new hint limit also counts for students who are already working on the assignment.
+- Shortcuts work in the whole practice page. Tooltips, the tour and the guide show the chosen keys.
+- On small screens the theme is chosen in the settings.
+
+### Security
+- Names in the CSV file cannot become spreadsheet formulas.
+
 ## [Unreleased] - More mistakes, wrong results in all languages, retrained models - 2026-12-23
 
 ### Added
@@ -10,8 +69,21 @@ The format is based on Keep a Changelog.
 - Wrong results in Java and C++, using the expected output. For Python, also programs with two mistakes.
 - The full solution corrects calculations that contradict the program's own labels, such as `print("Addition =", a - b)`.
 
+- Programs that ask for input run like in a terminal: the question appears in the Output tab, the student types the answer there, and the program continues. With Stop and "No more input".
+- Hints for programs that run without an error but whose calculation contradicts its own label.
+
+### Security
+- Programs run in the Docker sandbox by default. Without Docker they do not run at all.
+- Only members of a class can get hints for its assignments.
+- Instructor accounts need `SOCRA_INSTRUCTOR_CODE`.
+- Wrong passwords are limited (8 in 15 minutes), and so are new accounts. Invented `X-Forwarded-For` addresses no longer avoid any limit.
+- No built-in signing key: a random one is made, and production needs its own. Everybody has to sign in again once.
+- The website no longer keeps the session where scripts can read it.
+- Typed input reaches sandboxed programs unchanged on Windows servers.
+
 ### Changed
-- A program that waits for input is no longer shown as an error. The Input tab opens and lists the questions.
+- C++ runs in the Docker sandbox by itself when Windows blocks compiled programs and the sandbox is available.
+- Short Python programs are recognised when another language is selected.
 - Errors outside the catalogue get a neutral hint instead of a misleading one.
 - Classifier and repair ranker retrained on 122 programs in three languages and measured on unseen programs. The earlier 100% score was wrong and is gone (see `docs/datasets.md`).
 - A full solution says that only the given input was tested.
