@@ -4,7 +4,7 @@ Step-by-step hints for bugs in your Python, Java and C++ programs. SocraCode ask
 
 ## Before you start
 
-- A SocraCode server must be running. Enter its address under **Settings > SocraCode > Backend Url** (usually `http://127.0.0.1:8000`).
+- You need the internet, or a SocraCode server of your own. The address is under **Settings > SocraCode > Backend Url**.
 - You need a SocraCode account. Create one on the website.
 - Python, Java or a C++ compiler must be installed, because your program runs on your own computer.
 

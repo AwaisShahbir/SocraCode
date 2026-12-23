@@ -74,7 +74,7 @@ $env:SOCRA_INSTRUCTOR_CODE = "choose-a-code"
 ```
 The sign-up form then asks for it. All settings are listed in `.env.example`.
 
-**On a public server** also set `SOCRA_ENV=production` and `SOCRA_AUTH_SECRET` (at least 32 random characters). The server refuses to start without a safe key or with the sandbox switched off.
+**To put SocraCode online**, follow `docs/go-live.md`.
 
 ### 3. Frontend Setup
 ```bash
@@ -97,4 +97,8 @@ code --install-extension socracode-vscode-0.2.0.vsix
 ```
 Then set **SocraCode > Backend Url** in the VS Code settings to the address of your server. See `extension/README.md` for how to use it.
 
-Tests: `npm test`, and `npm run test:vscode` for the end-to-end test. It opens a separate VS Code window for about a minute and needs the backend's virtual environment and Docker.
+Tests in `extension/`: `npm test`, and `npm run test:vscode` for the end-to-end test. It opens a separate VS Code window for about a minute and needs the backend's virtual environment and Docker.
+
+### Evaluation
+
+`backend\.venv\Scripts\python.exe ml\scripts\evaluate.py` tests the complete tutor with programs it has never seen and writes `docs/evaluation.md` (needs Docker, about 90 seconds). The plan for the user study is in `docs/hci-evaluation.md`.

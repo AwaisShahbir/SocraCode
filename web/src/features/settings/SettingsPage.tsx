@@ -233,7 +233,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <h3>Who can see it</h3>
         <p>If you join a class, its instructor sees your name, email and attempts, including your free practice, and can open the code of an attempt. You see who the instructor is before you join, and you can leave the class on your progress page. Then the instructor sees only your work on the assignments of that class. Other students see nothing.</p>
         <h3>Outside services</h3>
-        <p>Hints come from SocraCode's own model and rules. Your code is not sent to any AI service. The code editor is loaded from cdn.jsdelivr.net and the fonts from Google Fonts. They can see your network address, but not your code.</p>
+        <p>Hints come from SocraCode's own model and rules. Your code is not sent to any AI service. {import.meta.env.VITE_MONACO_PATH ? 'The fonts are' : 'The code editor is loaded from cdn.jsdelivr.net and the fonts are'} loaded from Google Fonts. Such services can see your network address, but not your code.</p>
       </div>
     </Card>
 

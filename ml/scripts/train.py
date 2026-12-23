@@ -4,6 +4,9 @@ Trains and measures the mistake classifier: from an error (or a wrong result) to
 A small PyTorch network, trained from scratch, next to a random forest on the same numbers.
 Measured with 5-fold cross-validation BY PROGRAM: a program used for testing, and every damaged
 version of it, is never seen during training. Run train_ranker.py first.
+
+--reuse-errors   use the error messages collected earlier
+--measure-only   only measure; the model that the server uses is not changed
 """
 
 import json
@@ -78,8 +81,10 @@ def main() -> None:
     else:
         errors = error_examples(PROGRAMS, SEED)
     examples = errors + wrong_result_examples(PROGRAMS, [[(g[2], g[3]) for g in rows] for rows in groups])
-    with open(DATA_PATH, "w", encoding="utf-8") as fh:
-        json.dump(examples, fh, indent=1)
+    measure_only = "--measure-only" in sys.argv
+    if not measure_only:
+        with open(DATA_PATH, "w", encoding="utf-8") as fh:
+            json.dump(examples, fh, indent=1)
     y = np.array([CATEGORY_INDEX_MAP[BugCategory(e["category"])] for e in examples], dtype=np.int64)
     owner = np.array([e["program"] for e in examples])
     is_error = np.array([e["error_type"] != "WrongOutput" for e in examples])
@@ -123,12 +128,18 @@ def main() -> None:
         "accuracy_on_wrong_results": share(predicted == y, ~is_error),
         "most_common_category_only": round(float(np.bincount(y).max() / len(y)), 4),
         "accuracy_by_language": {name: share(predicted == y, languages == name) for name in ("python", "java", "cpp")},
+        "by_language": {name: evaluate_model_performance(y[languages == name], predicted[languages == name], name) for name in ("python", "java", "cpp")},
         "when_confident": {"share_of_cases": round(float((sure >= 0.65).mean()), 4), "accuracy": share(predicted == y, sure >= 0.65)},
     }
 
-    # Final model: all programs
-    extractor = CodeFeatureExtractor().fit([e["message"] for e in examples])
-    final = train_classifier(matrix(extractor), y)
+    if measure_only:  # the model that the server uses now
+        extractor = joblib.load(os.path.join(MODEL_DIR, "vectorizer.joblib"))
+        final = BugClassifierNN(input_dim=len(extractor.extract_single("x = 1", "", "")), num_classes=len(BugCategory))
+        final.load_state_dict(torch.load(os.path.join(MODEL_DIR, "model.pt"), weights_only=True))
+        final.eval()
+    else:  # a new model from all programs
+        extractor = CodeFeatureExtractor().fit([e["message"] for e in examples])
+        final = train_classifier(matrix(extractor), y)
     with open(HELDOUT_PATH, encoding="utf-8") as fh:
         cases = json.load(fh)
     for case in cases:
@@ -138,8 +149,9 @@ def main() -> None:
     guess, _ = classify(final, extractor.extract_batch(*columns(cases)))
     report["heldout"] = {"sample_count": len(cases), "pytorch_nn": evaluate_model_performance(truth, guess, "PyTorch network (held-out)")}
 
-    torch.save(final.state_dict(), os.path.join(MODEL_DIR, "model.pt"))
-    joblib.dump(extractor, os.path.join(MODEL_DIR, "vectorizer.joblib"))
+    if not measure_only:
+        torch.save(final.state_dict(), os.path.join(MODEL_DIR, "model.pt"))
+        joblib.dump(extractor, os.path.join(MODEL_DIR, "vectorizer.joblib"))
     with open(METRICS_PATH, "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=2)
     print(json.dumps({k: ({m: v[m] for m in ("accuracy", "macro_f1")} if "accuracy" in v and "macro_f1" in v else v) if isinstance(v, dict) else v for k, v in report.items() if k != "heldout"}, indent=2))

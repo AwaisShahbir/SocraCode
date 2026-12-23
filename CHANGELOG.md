@@ -3,6 +3,23 @@
 All notable changes to SocraCode will be documented in this file.
 The format is based on Keep a Changelog.
 
+## [Unreleased] - Ready to go live - 2026-12-23
+
+### Added
+- Hosting on one Ubuntu server: `docker-compose.yml`, `deploy/setup.sh` and the guide `docs/go-live.md`.
+- `npm run release` in `extension/` builds the package for the VS Code Marketplace.
+- `ml/scripts/evaluate.py` tests the complete tutor with 36 new hand-written programs and writes `docs/evaluation.md`.
+- `docs/hci-evaluation.md`: plan, questionnaire and empty result tables for the user study.
+- `python -m app.admin`: backup and new password for someone who forgot it.
+- `/health` tells whether the trained model is loaded.
+
+### Changed
+- The public site brings its own copy of the code editor and has a Content-Security-Policy.
+
+### Fixed
+- On Linux, programs in the sandbox could not open their own file.
+- Many programs at once can no longer use up the server's memory (`SOCRA_MAX_PROGRAMS`).
+
 ## [Unreleased] - Instant instructor sign-up - 2026-12-23
 
 ### Changed

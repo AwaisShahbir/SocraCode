@@ -2,13 +2,26 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from typing import Any, List, Optional, Union
 
 from app.config import settings
-from app.runner.base import UNBUFFERED_CPP, CodeRunner, LiveCommand, RunResult, java_class_name
+from app.runner.base import UNBUFFERED_CPP, CodeRunner, LiveCommand, RunResult, SandboxBusy, java_class_name
 from app.text import unix_lines
+
+
+# Shared by all requests, so that many students together cannot use up the memory of the server.
+_free_places = threading.BoundedSemaphore(settings.max_programs)
+WAIT_FOR_PLACE_SECONDS = 20.0
+
+
+def _run_as() -> List[str]:
+    """On Linux only the account that made the program's folder can open it, so the program runs as that account."""
+    if os.name == "nt" or os.getuid() == 0:  # never as root
+        return []
+    return ["--user", f"{os.getuid()}:{os.getgid()}"]
 
 
 def find_docker_executable() -> Optional[str]:
@@ -115,6 +128,7 @@ class DockerRunner(CodeRunner):
             container_name,
             "--network=none",
             "--read-only",
+            *_run_as(),
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
             "--memory=256m",
@@ -155,6 +169,8 @@ class DockerRunner(CodeRunner):
         container_name = f"socracode-run-{uuid.uuid4().hex[:12]}"
         cmd = self._container_command(docker_bin, container_name, tmpdir, container_cmd)
 
+        if not _free_places.acquire(timeout=WAIT_FOR_PLACE_SECONDS):
+            raise SandboxBusy()
         start_time = time.perf_counter()
         timed_out = False
         stdout = ""
@@ -197,6 +213,8 @@ class DockerRunner(CodeRunner):
         except Exception as exc:
             stderr = f"Docker execution failed: {exc}"
             exit_code = -1
+        finally:
+            _free_places.release()
 
         duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
         return RunResult(

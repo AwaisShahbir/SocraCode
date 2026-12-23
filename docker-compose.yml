@@ -1,0 +1,47 @@
+# The public site: website and server at one address. Start it with deploy/setup.sh (see docs/go-live.md).
+services:
+  web:
+    build: web
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env}
+    volumes: ["caddy:/data"]
+    networks: [public, private]
+
+  backend:
+    build: backend
+    restart: unless-stopped
+    environment:
+      SOCRA_ENV: production
+      SOCRA_AUTH_SECRET: ${SOCRA_AUTH_SECRET:?Set SOCRA_AUTH_SECRET in .env}
+      SOCRA_INSTRUCTOR_CODE: ${SOCRA_INSTRUCTOR_CODE:-}
+      SOCRA_CORS_ORIGINS: https://${SITE_ADDRESS}
+      SOCRA_TRUST_PROXY: "1"
+      SOCRA_MAX_PROGRAMS: ${SOCRA_MAX_PROGRAMS:-4}
+      TMPDIR: /srv/socracode/work
+    volumes:
+      - data:/data
+      # Docker opens this folder on the server itself, so its path must be the same inside and outside.
+      - /srv/socracode/work:/srv/socracode/work
+      # Lets the backend start sandboxes. It also means: whoever takes over the backend controls this server.
+      # So use a server that does nothing else.
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add: ["${DOCKER_GROUP:?Set DOCKER_GROUP in .env}"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 30s
+      start_period: 60s
+
+networks:
+  public:
+  # Without a way to the internet: the backend needs none, because the model is our own.
+  private:
+    internal: true
+
+volumes:
+  data:
+  caddy:

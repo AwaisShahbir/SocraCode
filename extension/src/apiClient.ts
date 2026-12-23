@@ -68,7 +68,7 @@ export class SocraCodeApiClient {
       });
     } catch {
       throw new ApiClientError(
-        `The server at ${baseUrl} did not respond. Your code stays on your machine. Start the backend and try again.`
+        `The server at ${baseUrl} did not respond. Check your internet connection and the server address in the SocraCode settings, then try again.`
       );
     }
 

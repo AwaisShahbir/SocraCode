@@ -31,6 +31,7 @@ describe('api client security helpers', () => {
 
   it('gives a server on this computer the same name as the page', () => {
     expect(apiBaseFor('http://127.0.0.1:8080', 'localhost')).toBe('http://localhost:8080');
+    expect(apiBaseFor('/api/', 'example.com')).toBe('/api');
     expect(apiBaseFor('https://api.example.com', 'localhost')).toBe('https://api.example.com');
   });
 

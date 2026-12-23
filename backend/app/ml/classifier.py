@@ -79,5 +79,11 @@ class MLClassifierService:
 
 _default_classifier = MLClassifierService()
 
+
+def model_is_loaded() -> bool:
+    """Without the model the server still works with rules only, so /health has to say so."""
+    return _default_classifier.is_loaded
+
+
 def classify_bug(code: str, error_type: str, message: str) -> Tuple[BugCategory, float, bool]:
     return _default_classifier.predict(code, error_type, message)

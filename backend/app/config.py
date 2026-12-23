@@ -28,6 +28,8 @@ class Settings:
     runner_type: str = os.getenv("RUNNER_TYPE", "docker").lower().strip()
     sandbox_image: str = os.getenv("SOCRA_SANDBOX_IMAGE", "socracode-sandbox:latest")
     runner_timeout_seconds: float = float(os.getenv("RUNNER_TIMEOUT_SECONDS", "5.0"))
+    # Programs that run at the same time. Each may use 256 MB of memory, so a small server needs a small number.
+    max_programs: int = int(os.getenv("SOCRA_MAX_PROGRAMS", "40"))
     runner_max_output_bytes: int = int(os.getenv("RUNNER_MAX_OUTPUT_BYTES", "65536"))
 
     # Database settings

@@ -17,6 +17,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
+from app.config import settings
 from app.runner.base import RunResult
 
 CPU_SECONDS = 5.0  # working time; waiting for an answer is free
@@ -24,7 +25,6 @@ IDLE_SECONDS = 300.0  # no answer typed for this long
 TOTAL_SECONDS = 1200.0
 ABANDONED_SECONDS = 30.0  # the page stopped asking for news
 KEEP_SECONDS = 60.0  # a finished program can still be read this long
-MAX_PROGRAMS = 40
 MAX_PER_CLIENT = 3
 TOO_LONG = "Execution timed out: the program kept working without finishing. Check for an infinite loop or heavy recursion."
 
@@ -200,7 +200,7 @@ class LivePrograms:
             mine = [r for r in active if r.owner == owner]
             for old in mine[: len(mine) - MAX_PER_CLIENT + 1] if len(mine) >= MAX_PER_CLIENT else []:
                 old.stop("Stopped, because you started other programs.")
-            if len(active) >= MAX_PROGRAMS:
+            if len(active) >= settings.max_programs:
                 return None
             run = LiveRun(runner, language, code, owner, answers)
             self._all[run.id] = run

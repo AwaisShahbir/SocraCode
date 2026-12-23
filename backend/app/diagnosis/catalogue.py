@@ -602,6 +602,15 @@ MISTAKES: Dict[str, Mistake] = {
         ["This line failed when `{var}` was {value}. Now look at line {loop_line}: how does it decide where `{var}` stops?", "This line reads `{coll}` at `{var}`. Look at line {loop_line}: how does it decide where `{var}` stops?"],
         "The loop now stops at the last valid position of `{coll}`.", "Test with one item and with no items.",
     ),
+    "starts_past_end": _m(
+        "a loop starts after the last item", C.INDEX_OUT_OF_RANGE,
+        ["Your loop walks through `{coll}` with `{var}`, and its very first position does not exist."],
+        ["What is the value of `{var}` before the first round?", "What is the last position in `{coll}`?"],
+        "Positions start at 0, so the last position is one less than the number of items. A loop that counts down must begin at the last valid position.",
+        ["`{coll}` had {size_text}, so its last position is {last}. Your program asked for position {value} first."],
+        ["This line decides where `{var}` begins. Compare that number with the last position in `{coll}`."],
+        "The loop now begins at the last valid position of `{coll}`.", "Test with one item and with no items.",
+    ),
     "neighbour_access": _m(
         "the neighbour of the last item is read", C.INDEX_OUT_OF_RANGE,
         ["Your program compares or combines items of `{coll}` with a neighbour, and once there was no neighbour."],

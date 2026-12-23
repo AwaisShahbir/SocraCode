@@ -254,8 +254,21 @@ def _detect_index(view: ProgramView, line: int, trace: Dict[str, Any]) -> Diagno
             removed = removes_from(view, owner, base) if owner else None
             if removed:
                 return Diagnosis("changes_while_looping", removed, facts)
+            start = _starts_at_size(view, node.id, base, loop["loop_line"])
+            if start and value == size:
+                return Diagnosis("starts_past_end", start, facts)
             return Diagnosis("loop_past_end", line, facts)
     return Diagnosis("index_other", line, facts)
+
+
+def _starts_at_size(view: ProgramView, name: str, coll: str, loop_line: int) -> Optional[int]:
+    """The line that sets the position to len(coll) before a loop that counts down."""
+    before = [
+        n for n in ast.walk(view.tree)
+        if isinstance(n, ast.Assign) and n.lineno < loop_line and isinstance(n.targets[0], ast.Name) and n.targets[0].id == name
+    ]
+    last = max(before, key=lambda n: n.lineno, default=None)
+    return last.lineno if last and text(last.value) == f"len({coll})" else None
 
 
 def _none_origin(view: ProgramView, line: int, trace: Dict[str, Any]) -> Diagnosis:

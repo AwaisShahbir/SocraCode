@@ -20,6 +20,8 @@ import type {
  * then holds back the session cookie. So on this computer the server gets the name the page has.
  */
 export function apiBaseFor(address: string, pageHost: string): string {
+  // On the public site the server is a folder of the site itself, such as /api.
+  if (address.startsWith('/')) return address.replace(/\/+$/, '');
   const url = new URL(address);
   const local = ['localhost', '127.0.0.1'];
   if (local.includes(url.hostname) && local.includes(pageHost)) url.hostname = pageHost;
@@ -56,7 +58,7 @@ function idSegment(value: string): string {
 
 /** Send a request to our own server, with the session. A body makes it a POST. */
 async function send(path: string, body?: object, method = body ? 'POST' : 'GET'): Promise<Response> {
-  return fetch(new URL(path, API_BASE_URL), {
+  return fetch(`${API_BASE_URL}${path}`, {
     method,
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },

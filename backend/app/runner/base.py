@@ -18,6 +18,10 @@ class RunResult(BaseModel):
     contradicts_label: bool = Field(default=False, description="Ran without an error, but a calculation does not match its own label")
 
 
+class SandboxBusy(Exception):
+    """Too many programs run at the same time. This is not a mistake in the student's program."""
+
+
 def java_class_name(code: str) -> str:
     """The class whose name the Java file must have."""
     found = re.search(r"public\s+class\s+(\w+)", code) or re.search(r"\bclass\s+(\w+)", code)

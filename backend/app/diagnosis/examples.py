@@ -384,6 +384,19 @@ code = 1234
 print(len(str(code)))
 """, "The value is first turned into a type that supports the operation."),
     # ---------------------------------------------------------------- Python: positions
+    _py("starts_past_end", "Reading a queue from the back", """
+queue = ["Ana", "Ben", "Cara"]
+place = len(queue)
+while place >= 0:
+    print(queue[place])
+    place -= 1
+""", """
+queue = ["Ana", "Ben", "Cara"]
+place = len(queue) - 1
+while place >= 0:
+    print(queue[place])
+    place -= 1
+""", "Three items have the positions 0, 1 and 2, so the last one is one less than the number of items."),
     _py("loop_past_end", "Printing train stops", """
 stops = ["North", "Park", "Harbour"]
 for n in range(len(stops) + 1):

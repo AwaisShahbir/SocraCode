@@ -185,6 +185,10 @@ class AttemptRepository(BaseRepository):
 class UserRepository(BaseRepository):
     """Data access repository for users and role records."""
 
+    def set_password_hash(self, email: str, password_hash: str) -> bool:
+        with self._get_connection() as conn:
+            return conn.execute("UPDATE users SET password_hash = ? WHERE email = ?", (password_hash, email.strip().lower())).rowcount > 0
+
     def create_user(
         self,
         name: str,

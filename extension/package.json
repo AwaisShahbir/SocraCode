@@ -1,7 +1,7 @@
 {
   "name": "socracode-vscode",
   "displayName": "SocraCode",
-  "description": "Socratic debugging tutor for Python, Java, and C++ with a backend-enforced 5-level hint ladder.",
+  "description": "Learn to fix your own bugs in Python, Java and C++: step-by-step hints that ask before they tell. No AI service.",
   "version": "0.2.0",
   "publisher": "socracode",
   "engines": {
@@ -105,7 +105,7 @@
         "socracode.backendUrl": {
           "type": "string",
           "default": "http://127.0.0.1:8000",
-          "description": "Base URL of your SocraCode FastAPI backend server."
+          "description": "Address of the SocraCode server. Change it only if your school runs its own."
         },
         "socracode.timeoutSeconds": {
           "type": "number",
@@ -149,6 +149,7 @@
     "test": "npm run compile && node --test out/test/*.test.js",
     "vscode:prepublish": "npm run compile",
     "test:vscode": "npm run compile && node out/test/vscode/launch.js",
+    "release": "node release.mjs",
     "package": "npx --yes @vscode/vsce@4.1.1 package --no-dependencies"
   },
   "devDependencies": {

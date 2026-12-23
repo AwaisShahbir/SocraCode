@@ -27,6 +27,8 @@ SocraCode provides pedagogical debugging assistance without revealing immediate 
 
 ## 2. Core Modules
 
+Online, one server runs two containers: `web` (Caddy: HTTPS, the built website, and `/api` passed on) and `backend`. Every student program gets a third, short-lived container (`docs/go-live.md`).
+
 ### 2.1 Backend (`backend/app/`)
 - `api/`: REST endpoints handling authentication, code execution (`/runs`), attempt lifecycle (`/attempts`), hint progression (`/attempts/{id}/hint`), and analytics.
 - `runner/`: Execution environment enforcing strict execution timeouts, memory bounds, and output limits. Uses a pluggable interface (`CodeRunner`) with `DockerRunner` (the default) and `LocalSubprocessRunner` (only with `RUNNER_TYPE=local`, no isolation). `DockerRunner` uses (`socracode-sandbox:latest` with `--network=none`, `--read-only`, `--cap-drop=ALL`, `--memory=256m`, `--pids-limit=64`, and 5s timeout kill).

@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import Editor from '@monaco-editor/react';
+import Editor, { loader } from '@monaco-editor/react';
 import type { BeforeMount, OnMount } from '@monaco-editor/react';
+
+// The public site brings its own copy of the editor, so nothing is loaded from another company's server.
+if (import.meta.env.VITE_MONACO_PATH) loader.config({ paths: { vs: new URL(import.meta.env.VITE_MONACO_PATH, window.location.href).href } });
 
 /** A line to point out. `focus` moves the cursor there; otherwise the student keeps their place. */
 export interface LineHighlight {

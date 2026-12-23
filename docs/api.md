@@ -14,7 +14,8 @@ Returns system and runner operational status.
 {
   "status": "healthy",
   "version": "0.1.0",
-  "runner": "local",
+  "runner": "docker",
+  "model_loaded": true,
   "languages_supported": ["python", "java", "cpp"]
 }
 ```

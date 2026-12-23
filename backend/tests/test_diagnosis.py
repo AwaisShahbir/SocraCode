@@ -198,3 +198,22 @@ def test_old_database_gets_the_new_columns(tmp_path):
     columns = {row[1] for row in conn.execute("PRAGMA table_info(attempts)")}
     conn.close()
     assert {"stdin", "expected_output"} <= columns
+
+
+def test_counting_down_from_the_size_starts_one_too_late():
+    code = "names = ['Al', 'Bo', 'Cy']\ni = len(names)\nwhile i >= 0:\n    print(names[i])\n    i -= 1\n"
+    f = failure(code)
+    found = diagnose(f)
+    assert (found.mistake, found.line) == ("starts_past_end", 2)
+    assert repair(f).output.split() == ["Cy", "Bo", "Al"]
+
+
+@pytest.mark.parametrize("code, error, mistake, line, corrected", [
+    ('#include <iostream>\nint main() {\n    std::cout << "Sum: << 4 << std::endl;\n}\n', "solution.cpp:3:18: error: missing terminating \" character", "unclosed_text", 3, 'std::cout << "Sum:" << 4 << std::endl;'),
+    ("#include <iostream>\nusing namespace std;\nint main() {\n    cout << 4 << edl;\n}\n", "solution.cpp:4:18: error: \u2018edl\u2019 was not declared in this scope", "misspelled_name", 4, "cout << 4 << endl;"),
+    ("int twice(int n) {\n    int r = n * 2;\n}\nint main() {\n    return twice(2);\n}\n", "solution.cpp:3:1: warning: no return statement in function returning non-void [-Wreturn-type]\nSegmentation fault", "missing_return", 1, "return r;"),
+])
+def test_common_cpp_slips(code, error, mistake, line, corrected):
+    found = diagnose(Failure("cpp", code, error))
+    assert (found.mistake, found.line) == (mistake, line)
+    assert corrected in engine.propose(found, code, "cpp").code
