@@ -18,10 +18,15 @@
 	handle {
 		root * /srv
 		# Built files have a new name after every change, so browsers may keep them.
-		@built path /assets/*
+		@built {
+			path_regexp `^/(assets/.+|monaco/.+-[\w-]{8}\.(js|css|ttf))$`
+			file
+		}
 		header @built Cache-Control "public, max-age=31536000, immutable"
-		header /index.html Cache-Control no-cache
+		header ?Cache-Control no-cache
 		try_files {path} /index.html
-		file_server
+		file_server {
+			precompressed br
+		}
 	}
 }

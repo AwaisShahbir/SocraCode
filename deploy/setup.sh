@@ -30,6 +30,13 @@ mkdir -p /srv/socracode/work
 grep -q ' /srv/socracode/work ' /etc/fstab || echo 'tmpfs /srv/socracode/work tmpfs size=256m,mode=0700,uid=1000,gid=1000,nosuid,nodev 0 0' >> /etc/fstab
 mountpoint -q /srv/socracode/work || mount /srv/socracode/work
 
+# Copes better with long and unreliable connections. Containers take it over when they start.
+if modprobe tcp_bbr 2>/dev/null; then
+  echo tcp_bbr > /etc/modules-load.d/socracode.conf
+  printf 'net.core.default_qdisc=fq\nnet.ipv4.tcp_congestion_control=bbr\n' > /etc/sysctl.d/90-socracode.conf
+  sysctl -q -p /etc/sysctl.d/90-socracode.conf
+fi
+
 echo "3/5 Writing the settings"
 secret="$(setting SOCRA_AUTH_SECRET)"
 programs="$(setting SOCRA_MAX_PROGRAMS)"

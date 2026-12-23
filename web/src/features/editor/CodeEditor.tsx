@@ -18,6 +18,7 @@ interface CodeEditorProps {
   language: string;
   highlight: LineHighlight | null;
   fontSize: number;
+  onReady: () => void;
 }
 
 /** Monaco themes that use the same surface colours as the rest of the app. */
@@ -58,7 +59,7 @@ const defineThemes: BeforeMount = (monaco) => {
   });
 };
 
-export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolvedTheme, language, highlight, fontSize }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolvedTheme, language, highlight, fontSize, onReady }) => {
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const marksRef = useRef<ReturnType<Parameters<OnMount>[0]['createDecorationsCollection']> | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -73,6 +74,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolved
       '!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible'
     );
     setIsReady(true);
+    onReady();
   };
 
   useEffect(() => {
@@ -105,7 +107,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ code, onChange, resolved
       theme={resolvedTheme === 'dark' ? 'socracode-dark' : 'socracode-light'}
       beforeMount={defineThemes}
       onMount={handleMount}
-      loading={<p className="muted">Loading the editor...</p>}
+      loading={<>{code && <p className="muted">Loading the editor...</p>}</>}
       options={{
         ariaLabel: 'Code editor. Press Escape to leave the editor.',
         fontSize,

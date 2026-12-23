@@ -83,6 +83,7 @@ export const App: React.FC = () => {
   const [stdinText, setStdinText] = useState('');
   const [expectedText, setExpectedText] = useState('');
   const [runResult, setRunResult] = useState<RunResult | null>(null);
+  const [isEditorReady, setIsEditorReady] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [status, setStatus] = useState<Status>(START);
   const [undo, setUndo] = useState<EditorContent | null>(null);
@@ -644,11 +645,12 @@ export const App: React.FC = () => {
                 language={language}
                 highlight={highlight}
                 fontSize={fontSize}
+                onReady={() => setIsEditorReady(true)}
               />
               {!code && (
                 <div className="editor-empty">
                   <Code2 size={28} aria-hidden="true" />
-                  <strong>Write or paste your code here</strong>
+                  <strong>{isEditorReady ? 'Write or paste your code here' : 'Loading the editor...'}</strong>
                   <p>Or start with a program that has a mistake to find.</p>
                   <div className="row">
                     <button type="button" className="btn btn-small" onClick={showExamples}><BookOpen size={16} /> Choose an example</button>

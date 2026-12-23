@@ -15,6 +15,7 @@ The format is based on Keep a Changelog.
 
 ### Changed
 - The public site brings its own copy of the code editor and has a Content-Security-Policy.
+- The public site loads faster: the editor's files are announced early, compressed in advance and kept by the browser, and the server uses BBR.
 
 ### Fixed
 - On Linux, programs in the sandbox could not open their own file.
