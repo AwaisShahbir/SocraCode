@@ -2,7 +2,7 @@ import type { SupportedLanguage } from '../types/runner';
 
 export const LANGUAGES: Record<SupportedLanguage, { label: string; fileName: string; extension: string }> = {
   python: { label: 'Python', fileName: 'main.py', extension: 'py' },
-  java: { label: 'Java', fileName: 'Solution.java', extension: 'java' },
+  java: { label: 'Java', fileName: 'Main.java', extension: 'java' },
   cpp: { label: 'C++', fileName: 'main.cpp', extension: 'cpp' },
 };
 
