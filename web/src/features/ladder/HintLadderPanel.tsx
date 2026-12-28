@@ -18,6 +18,8 @@ interface HintLadderPanelProps {
   hasActiveAttempt: boolean;
   isLoadingHint: boolean;
   onGetNextHint: () => void;
+  /** Asks for every mistake corrected at once. Only offered after level 5. */
+  onGetWholeProgram?: () => void;
   onOpenAuth: (mode: 'login' | 'register') => void;
   onSelectLine?: (line: number) => void;
   onApplySolution?: (code: string) => void;
@@ -29,14 +31,23 @@ const LEVELS = [
   { level: 2, title: 'Concept', about: 'The idea behind the mistake, explained in a few sentences.' },
   { level: 3, title: 'Location', about: 'The line to look at, marked in your code.' },
   { level: 4, title: 'Similar example', about: 'A small program with the same kind of mistake, and how it was corrected.' },
-  { level: 5, title: 'Full solution', about: 'Your program corrected, with what changed and why it works.' },
+  { level: 5, title: 'Full solution', about: 'This mistake corrected in your program, with what changed and why it works.' },
 ];
 
-const CodeBlock: React.FC<{ code: string; onApply?: (code: string) => void }> = ({ code, onApply }) => {
+/** The first line that an explanation talks about. */
+const firstLine = (text?: string | null) => Number(text?.match(/\bline (\d+)/i)?.[1] ?? 1);
+
+const CodeBlock: React.FC<{ code: string; onApply?: (code: string) => void; showLine?: number }> = ({ code, onApply, showLine = 1 }) => {
   const { copied, copy } = useCopy();
+  // A long program opens at the corrected line instead of its first one.
+  const blockRef = useRef<HTMLPreElement | null>(null);
+  useEffect(() => {
+    const block = blockRef.current;
+    if (block) block.scrollTop = Math.max(0, showLine - 4) * (parseFloat(getComputedStyle(block).lineHeight) || 0);
+  }, [code, showLine]);
   return (
     <div>
-      <pre className="code-block" tabIndex={0}><code>{code}</code></pre>
+      <pre ref={blockRef} className="code-block" tabIndex={0}><code>{code}</code></pre>
       <div className="row" style={{ marginTop: 'var(--space-2)' }}>
         {onApply && (
           <button type="button" className="btn btn-small" onClick={() => onApply(code)}>Use this code in the editor</button>
@@ -61,6 +72,14 @@ const HintBody: React.FC<{
   onApplySolution?: (code: string) => void;
 }> = ({ hint, onSelectLine, onApplySolution }) => {
   const line = hint.level === 3 ? hint.text.match(/line\s+(\d+)/i)?.[1] : undefined;
+  // It appears below the first solution, which can be out of view.
+  const wholeRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    // Scrolls inside the ladder only, so that the page itself stays where it is.
+    const heading = wholeRef.current;
+    const list = heading?.closest('.ladder-scroll');
+    if (heading && list) list.scrollTop += heading.getBoundingClientRect().top - list.getBoundingClientRect().top - 16;
+  }, [hint.whole_program]);
 
   if (hint.level < 5) {
     return (
@@ -78,12 +97,19 @@ const HintBody: React.FC<{
     <>
       {hint.solution_code ? (
         <>
-          <h4 className="hint-heading">Corrected program</h4>
-          <CodeBlock code={hint.solution_code} onApply={onApplySolution} />
+          <h4 className="hint-heading">{hint.more_problems ? 'Your program with this mistake corrected' : 'Corrected program'}</h4>
+          <CodeBlock code={hint.solution_code} onApply={onApplySolution} showLine={firstLine(hint.explanation)} />
           {hint.explanation && <p className="hint-detail" style={{ marginTop: 'var(--space-3)' }}><WithCode text={hint.explanation} /></p>}
         </>
       ) : (
         <p className="hint-text"><WithCode text={hint.explanation || hint.text} /></p>
+      )}
+      {hint.whole_program && (
+        <>
+          <h4 ref={wholeRef} className="hint-heading">Whole program corrected</h4>
+          <CodeBlock code={hint.whole_program.solution_code} onApply={onApplySolution} showLine={firstLine(hint.whole_program.explanation)} />
+          <p className="hint-detail" style={{ marginTop: 'var(--space-3)' }}><WithCode text={hint.whole_program.explanation} /></p>
+        </>
       )}
       {hint.teacher_solution_code && (
         <>
@@ -106,6 +132,7 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
   hasActiveAttempt,
   isLoadingHint,
   onGetNextHint,
+  onGetWholeProgram,
   onOpenAuth,
   onSelectLine,
   onApplySolution,
@@ -116,9 +143,12 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [rated, setRated] = useState<Record<string, boolean>>({});
   const [confirmSolution, setConfirmSolution] = useState(false);
+  const [confirmWhole, setConfirmWhole] = useState(false);
 
   const isFinished = hasActiveAttempt && currentLevel >= maxLevelAllowed;
   const newest = unlockedHints[unlockedHints.length - 1];
+
+  const hasMoreProblems = isFinished && Boolean(newest?.more_problems);
 
   // Bring a new hint into view without moving keyboard focus.
   const currentRef = useRef<HTMLLIElement | null>(null);
@@ -249,11 +279,21 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
       {isSignedIn && hasActiveAttempt && (
         <div className="ladder-action">
           {isFinished ? (
-            <p className="muted">
-              {maxLevelAllowed < 5
-                ? `This assignment allows hints up to level ${maxLevelAllowed}. Try your fix and run it again.`
-                : 'You have seen every hint. Try the fix yourself, then run your code again.'}
-            </p>
+            <>
+              <p className="muted">
+                {maxLevelAllowed < 5
+                  ? `This assignment allows hints up to level ${maxLevelAllowed}. Try your fix and run it again.`
+                  : hasMoreProblems
+                    ? 'This mistake is solved, but your program has another one. Correct this one and run your code to get hints for the next.'
+                    : 'You have seen every hint. Try the fix yourself, then run your code again.'}
+              </p>
+              {hasMoreProblems && onGetWholeProgram && !newest.whole_program && (
+                <button type="button" className="btn btn-small" style={{ marginTop: 'var(--space-2)' }} disabled={isLoadingHint} onClick={() => setConfirmWhole(true)}>
+                  {isLoadingHint && <LoaderCircle size={16} className="spin" />}
+                  {isLoadingHint ? 'Correcting your program' : 'Show whole program corrected'}
+                </button>
+              )}
+            </>
           ) : (
             <button
               type="button"
@@ -284,6 +324,25 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
               Show solution
             </button>
             <button type="button" className="btn btn-primary" data-autofocus onClick={() => setConfirmSolution(false)}>Keep trying</button>
+          </div>
+        </Dialog>
+      )}
+
+      {confirmWhole && (
+        <Dialog title="Show the whole program corrected?" onClose={() => setConfirmWhole(false)}>
+          <p>This also shows the solutions of the mistakes you have not worked on yet. You learn more when you take them one at a time.</p>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setConfirmWhole(false);
+                onGetWholeProgram?.();
+              }}
+            >
+              Show whole program
+            </button>
+            <button type="button" className="btn btn-primary" data-autofocus onClick={() => setConfirmWhole(false)}>One at a time</button>
           </div>
         </Dialog>
       )}

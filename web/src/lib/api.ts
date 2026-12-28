@@ -11,6 +11,7 @@ import type {
   RunRequest,
   RunResult,
   UnlockedHint,
+  WholeProgram,
   User,
   UserRole,
 } from '../types/runner';
@@ -167,6 +168,10 @@ export const updateAttemptCode = (attemptId: string, run: FailedRun) =>
 
 export const requestNextHint = (attemptId: string) =>
   authed<UnlockedHint>(async () => send(`/attempts/${idSegment(attemptId)}/hint`, undefined, 'POST'), asJson);
+
+/** Every mistake corrected at once. The backend allows this only after level 5. */
+export const requestWholeProgram = (attemptId: string) =>
+  authed<WholeProgram>(async () => send(`/attempts/${idSegment(attemptId)}/whole-program`, undefined, 'POST'), asJson);
 
 export const resolveAttempt = async (attemptId: string, reflection?: string): Promise<boolean> =>
   Boolean(await authed(async () => send(`/attempts/${idSegment(attemptId)}/resolve`, { reflection: reflection || null }), asDone));

@@ -187,4 +187,34 @@ describe('HintLadderPanel', () => {
     );
     expect(screen.getByText('i').tagName).toBe('CODE');
   });
+
+  it('offers the whole program only when level 5 left other mistakes, and asks first', () => {
+    const onGetWholeProgram = vi.fn();
+    const panel = (hint: UnlockedHint) => (
+      <HintLadderPanel
+        {...signedIn}
+        unlockedHints={[hint]}
+        currentLevel={5}
+        maxLevelAllowed={5}
+        hasActiveAttempt={true}
+        isLoadingHint={false}
+        onGetNextHint={vi.fn()}
+        onGetWholeProgram={onGetWholeProgram}
+        onFeedback={vi.fn()}
+      />
+    );
+    const solved = { ...makeHint(5, 'Full Solution', 'Fixed'), solution_code: 'first', explanation: 'One' };
+    const { rerender } = render(panel(solved));
+    expect(screen.queryByRole('button', { name: 'Show whole program corrected' })).toBeNull();
+
+    rerender(panel({ ...solved, more_problems: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show whole program corrected' }));
+    expect(onGetWholeProgram).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Show whole program' }));
+    expect(onGetWholeProgram).toHaveBeenCalledTimes(1);
+
+    rerender(panel({ ...solved, more_problems: true, whole_program: { solution_code: 'every fix', explanation: 'All' } }));
+    expect(screen.getByText('every fix')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show whole program corrected' })).toBeNull();
+  });
 });

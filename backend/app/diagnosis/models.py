@@ -45,9 +45,11 @@ class Repair:
     summaries: List[str] = field(default_factory=list)
     mistakes: List[Diagnosis] = field(default_factory=list)
     assumptions: List[str] = field(default_factory=list)
-    checked: str = "none"  # "ran", "output", "compiled" or "none"
+    checked: str = "none"  # "ran", "output", "compiled", "partly", "next", "input" or "none"
     output: str = ""
     remaining_error: Optional[str] = None
     noticed: List[str] = field(default_factory=list)  # changes for lines that contradict the program's own labels
     needs_input: bool = False  # the program works, but reads more lines than the student typed in
     questions: List[str] = field(default_factory=list)
+    more_problems: bool = False  # only this mistake was corrected; the program still has another one
+    label_line: Optional[int] = None  # where a result still contradicts its own label

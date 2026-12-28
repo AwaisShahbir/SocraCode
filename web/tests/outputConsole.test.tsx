@@ -80,4 +80,23 @@ describe('OutputConsole', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(live.onStop).toHaveBeenCalled();
   });
+
+  it('asks whether a clean result is right, and starts the expected output from it', () => {
+    const onExpectedChange = vi.fn();
+    const result = { stdout: 'Best: 70\n', stderr: '', exit_code: 0, duration_ms: 5, timed_out: false };
+    const console = (extra: object, expected = '') => (
+      <OutputConsole result={{ ...result, ...extra }} isRunning={false} onClear={vi.fn()} stdinValue="" onStdinChange={vi.fn()} expectedValue={expected} onExpectedChange={onExpectedChange} />
+    );
+    const { rerender } = render(console({}));
+    fireEvent.click(screen.getByRole('button', { name: 'No, get help' }));
+    expect(onExpectedChange).toHaveBeenCalledWith('Best: 70\n');
+    expect(screen.getByLabelText(/Expected output/)).toBeTruthy();
+
+    rerender(console({}, 'Best: 90'));
+    expect(screen.queryByText('Is this the result you wanted?')).toBeNull();
+    rerender(console({ exit_code: 1, stderr: 'Error' }));
+    expect(screen.queryByText('Is this the result you wanted?')).toBeNull();
+    rerender(console({}));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+  });
 });

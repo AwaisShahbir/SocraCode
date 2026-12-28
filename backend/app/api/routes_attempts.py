@@ -11,6 +11,7 @@ from app.parser import parse_error
 from app.rules import match_rules
 from app.ml.classifier import classify_bug
 from app.hints import LevelGate, LevelGateError, UnlockedHint
+from app.hints.level_gate import WholeProgram
 from app.db.repository import AssignmentRepository, AttemptRepository
 from app.diagnosis import MISTAKES, OPEN_ENDED, WRONG_LABEL, WRONG_OUTPUT, Diagnosis, diagnose, make_failure, normalise
 from app.diagnosis.labels import find_label_mismatches
@@ -212,6 +213,12 @@ def _same_problem(old: Optional[Diagnosis], old_code: str, new: Optional[Diagnos
     """Is the edited program still showing the bug the student is already getting hints for?"""
     if old is None or new is None or old.mistake != new.mistake:
         return False
+    # The same kind of mistake on another line is a new one. That is certain when the line of the new
+    # mistake was already in the old program, unchanged, but was not the line the hints were about.
+    matcher = difflib.SequenceMatcher(None, old_code.splitlines(), new_code.splitlines(), autojunk=False)
+    for block in matcher.get_matching_blocks():
+        if block.b < new.line <= block.b + block.size and new.line - block.b + block.a != old.line:
+            return False
 
     def line_of(code: str, d: Diagnosis) -> str:
         rows = code.splitlines()
@@ -273,6 +280,22 @@ def get_next_hint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(err),
         )
+
+
+@router.post(
+    "/attempts/{attempt_id}/whole-program",
+    response_model=WholeProgram,
+    dependencies=[Depends(enforce_hint_rate_limit)],
+)
+def get_whole_program(
+    attempt_id: str, current_user: Dict[str, Any] = Depends(require_current_user)
+) -> WholeProgram:
+    """Every mistake corrected at once. Only after level 5 was opened for this attempt."""
+    _own_attempt(attempt_id, current_user)
+    try:
+        return gate.show_whole_program(attempt_id)
+    except LevelGateError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
 
 
 @router.post("/attempts/{attempt_id}/resolve")

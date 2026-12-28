@@ -73,7 +73,8 @@ def test_examples_show_their_mistake_and_the_correction_works(language, monkeypa
 
 def test_every_python_mistake_has_an_example():
     not_python = {"missing_semicolon", "stream_gap", "unmatched_brace", "name_in_other_block", "missing_std", "missing_type", "wrong_value_type", "loses_decimals", "empty_loop_body",
-                  "needs_static", "changes_constant", "declared_twice", "quote_kind", "integer_division", "compare_text"}
+                  "needs_static", "changes_constant", "declared_twice", "quote_kind", "integer_division", "compare_text",
+                  "stray_semicolon", "missing_break"}
     no_example_possible = {"too_slow", "wrong_output", "other_error"}
     have = {e.mistake for e in EXAMPLES if e.language == "python"}
     assert set(MISTAKES) - have == not_python | no_example_possible

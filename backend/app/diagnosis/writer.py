@@ -95,9 +95,18 @@ def write_solution(d: Diagnosis, r: Repair, language: str) -> str:
         parts.append("How it was checked: only the structure of the program was checked. It was not run here, so run it yourself.")
     elif r.checked == "partly":
         parts.append(f"Still open: this fixes the problem above, but the program then stops with another one ({r.remaining_error}). SocraCode can't fix that one with certainty. Apply this fix, run the program and ask for a new hint.")
+    elif r.checked == "next":
+        parts.append(f"How it was checked: with this change the problem above is gone. The program now stops at another one ({r.remaining_error}).")
+    elif r.checked == "input":
+        parts.append("How it was checked: the program now starts and asks for input. With 1 as the answer to every question it did not finish, so run it with your own answers. If it stops with an error, ask for a new hint.")
+    if r.label_line:
+        parts.append(f"There is something else to look at: the result on line {r.label_line} does not match its own label.")
     if r.needs_input:
         asked = "\n".join(f"- {q}" for q in r.questions)
         parts.append("Before you click Run: this program asks for input. Open the Input tab and type one answer per line." + (f" It asks for:\n{asked}" if asked else ""))
+    if r.more_problems:
+        parts.append("Next step: put this code in the editor and run it. The next problem gets its own hints, from level 1.")
+        return "\n\n".join(parts)
     advice = _sentence(MISTAKES[d.mistake].test, _facts(d, language))
     parts.append(f"Try next: {advice or 'Run it with a few other values.'}")
     return "\n\n".join(parts)
