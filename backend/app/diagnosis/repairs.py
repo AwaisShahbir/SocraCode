@@ -891,6 +891,45 @@ def _declare_once(d, code, lang):
     return _replace(code, d.line, re.sub(rf"^(\s*)[\w:<>\[\]]+\s+({name}\s*=)", r"\1\2", _row(code, d.line)))
 
 
+def _keep_value(d, code, lang):
+    """`total + n` becomes `total = total + n`."""
+    row, mark = _row(code, d.line), "#" if lang == "python" else "//"
+    _, comment = _split_comment(row, mark)
+    end = "" if lang == "python" else ";"
+    return _replace(code, d.line, f"{_indent(row)}{d.facts['var']} = {d.facts['new_value']}{end}{comment}")
+
+
+def _fill_list(d, code, lang):
+    """Only when a line of the loop names the item: otherwise the student must decide what belongs in the list."""
+    row = _row(code, d.facts["item_line"])
+    return _replace(code, d.facts["item_line"], f"{_indent(row)}{d.facts['coll']}.append({d.facts['item']})")
+
+
+def _real_start(d, code, lang):
+    return _replace(code, d.line, d.facts["new_row"])
+
+
+def _drop_semicolon(d, code, lang):
+    body, comment = _split_comment(_row(code, d.line), "//")
+    return _replace(code, d.line, body.rstrip().rstrip(";").rstrip() + comment)
+
+
+def _leave_switch(d, code, lang):
+    lines, ends = code.splitlines(), d.facts["ends"]
+    for label, last in reversed(ends):  # from the bottom up, so the line numbers above stay correct
+        inside = _indent(lines[last - 1]) if last != label else _indent(lines[label - 1]) + "    "
+        lines.insert(last, inside + "break;")
+    where = ", ".join(str(last) for _, last in ends)
+    return Edit("\n".join(lines) + "\n", f"Added 'break;' after line{'s' if len(ends) > 1 else ''} {where}")
+
+
+def _step_every_round(d, code, lang):
+    lines = code.splitlines()
+    step = lines.pop(d.line - 1).strip()
+    lines.insert(d.facts["to_line"] - 1, " " * d.facts["pad"] + step)
+    return Edit("\n".join(lines) + "\n", f"Moved '{step}' from line {d.line} out of the `if`, to the end of the loop", f"`{d.facts['var']}` changes in every round, not only when `{d.facts['check']}` is true.")
+
+
 def _double_quotes(d, code, lang):
     return _replace(code, d.line, re.sub(r"'([^'\\]{2,})'", r'"\1"', _row(code, d.line)))
 
@@ -917,6 +956,8 @@ _PROPOSERS: Dict[str, Callable[[Diagnosis, str, str], Optional[Edit]]] = {
     "unpack_count": _unpack, "missing_file": _guard_file, "value_not_found": _only_when_there, "unknown_module": _module,
     "list_plus_item": _list_item, "endless_recursion": _simple_case, "type_other": _fit_operation, "none_value": _guard_null,
     "needs_static": _static, "changes_constant": _variable, "declared_twice": _declare_once, "quote_kind": _double_quotes,
+    "value_not_stored": _keep_value, "result_ignored": _keep_value, "unused_answer": _keep_value, "never_filled": _fill_list,
+    "extreme_start": _real_start, "stray_semicolon": _drop_semicolon, "missing_break": _leave_switch, "step_in_condition": _step_every_round,
 }
 
 

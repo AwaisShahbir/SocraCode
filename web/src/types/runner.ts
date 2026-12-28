@@ -61,6 +61,16 @@ export interface UnlockedHint {
   diff_summary?: string | null;
   teacher_solution_code?: string | null;
   teacher_solution_note?: string | null;
+  /** Level 5 solved this mistake, but the program has others. */
+  more_problems?: boolean;
+  /** Added here when the student asks for it after level 5. */
+  whole_program?: WholeProgram;
+}
+
+/** Every mistake corrected at once. */
+export interface WholeProgram {
+  solution_code: string;
+  explanation: string;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system';

@@ -288,6 +288,8 @@ def _none_origin(view: ProgramView, line: int, trace: Dict[str, Any]) -> Diagnos
             owner = view.parent.get(call)
             if isinstance(owner, ast.Assign):
                 return Diagnosis("method_gives_none", owner.lineno, {"method": call.func.attr, "coll": text(call.func.value), "var": text(owner.targets[0]), "used_line": line})
+        if isinstance(call.func, ast.Attribute) and call.func.attr == "get" and len(call.args) == 1:
+            return Diagnosis("none_value", line, {"lookup": text(call), "key": f"`{text(call.args[0])}`", "owner": text(call.func.value)})
     none_vars = [k for k, v in trace.get("vars", {}).items() if v["type"] == "NoneType" and k in names]
     return Diagnosis("none_value", line, {"var": none_vars[0]} if none_vars else {}, confidence=0.9)
 

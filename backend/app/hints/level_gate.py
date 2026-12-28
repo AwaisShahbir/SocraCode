@@ -47,6 +47,12 @@ class UnlockedHint(BaseModel):
     diff_summary: Optional[str] = None
     teacher_solution_code: Optional[str] = None
     teacher_solution_note: Optional[str] = None
+    more_problems: bool = False  # level 5 solved this mistake, but the program has others
+
+
+class WholeProgram(BaseModel):
+    solution_code: str
+    explanation: str
 
 
 LEVEL_NAMES = {
@@ -109,6 +115,7 @@ class LevelGate:
         diff_summary = None
         teacher_solution_code = None
         teacher_solution_note = None
+        more_problems = False
 
         language = attempt.get("language", "python")
         # The exact mistake in the student's own code. None means there is no clear evidence,
@@ -193,9 +200,11 @@ class LevelGate:
             )
         elif target_level == 5:
             # Level 5: Option A (corrected program that was run or compiled) + Option B (Teacher reference solution)
-            repaired = repair(make_failure(attempt)) if diagnosis else None
+            # Only this mistake: the solutions of the others would take away the student's chance to find them.
+            repaired = repair(make_failure(attempt), one_mistake=True) if diagnosis else None
             if diagnosis and repaired and repaired.code:
                 solution_code = repaired.code
+                more_problems = repaired.more_problems
                 diff_summary = "\n".join(repaired.summaries)
                 explanation = write_solution(diagnosis, repaired, language)
                 hydrated_text = f"Full Solution:\n{diff_summary}"
@@ -282,4 +291,29 @@ class LevelGate:
             diff_summary=diff_summary,
             teacher_solution_code=teacher_solution_code,
             teacher_solution_note=teacher_solution_note,
+            more_problems=more_problems,
         )
+
+    def show_whole_program(self, attempt_id: str) -> WholeProgram:
+        """All mistakes corrected at once, for a student who is still stuck after level 5."""
+        attempt = self.repo.get_attempt(attempt_id)
+        if not attempt:
+            raise LevelGateError(f"Attempt with ID '{attempt_id}' not found.")
+        # The same gate as for level 5: it must be allowed here and must have been opened already.
+        if attempt["current_level"] < 5 or attempt["max_level_allowed"] < 5:
+            raise LevelGateError("The whole corrected program is only available after level 5.")
+
+        failure = make_failure(attempt)
+        diagnosis = diagnose(failure)
+        repaired = repair(failure) if diagnosis else None
+        if not (diagnosis and repaired and repaired.code):
+            raise LevelGateError("SocraCode can't correct this whole program with certainty.")
+        explanation = write_solution(diagnosis, repaired, attempt["language"])
+        # Recorded, so that an instructor sees that more than this one mistake was shown.
+        self.repo.record_hint_event(
+            attempt_id=attempt_id,
+            level=5,
+            template_id=f"{attempt['language']}_{diagnosis.mistake}_whole_program",
+            hint_text="Whole program corrected:\n" + "\n".join(repaired.summaries),
+        )
+        return WholeProgram(solution_code=repaired.code, explanation=explanation)

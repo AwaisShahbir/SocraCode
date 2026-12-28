@@ -41,6 +41,19 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   const usual: Tab = failed && result?.stderr ? 'errors' : 'output';
   const tab = live ? 'output' : chosen && chosen.forResult === result ? chosen.tab : usual;
 
+  // A program without errors can still be wrong, and only the student knows what it should print.
+  const [rightResult, setRightResult] = useState<RunResult | null>(null);
+  const askAboutResult =
+    result !== null && !failed && !result.stopped && !live && !isRunning && !result.contradicts_label &&
+    Boolean(result.stdout.trim()) && Boolean(onExpectedChange) && !expectedValue?.trim() && rightResult !== result;
+
+  const correctResult = () => {
+    // Starting from what was printed, the student only has to change the lines that are wrong.
+    onExpectedChange?.(result?.stdout ?? '');
+    setChosen({ forResult: result, tab: 'input' });
+    setTimeout(() => document.getElementById('expected-output')?.focus());
+  };
+
   const { copied, copy } = useCopy();
   const shownText = tab === 'output' ? result?.stdout : tab === 'errors' ? result?.stderr : '';
 
@@ -126,6 +139,13 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
           ) : (
             <p className="console-empty"><SquareTerminal size={24} aria-hidden="true" /> {result ? 'Your program did not print anything.' : 'Run your code to see what it prints.'}</p>
           ))}
+        {tab === 'output' && askAboutResult && (
+          <div className="row result-question" role="group" aria-label="Is this the result you wanted?">
+            <span>Is this the result you wanted?</span>
+            <button type="button" className="btn btn-small" onClick={() => setRightResult(result)}>Yes</button>
+            <button type="button" className="btn btn-small" onClick={correctResult}>No, get help</button>
+          </div>
+        )}
         {tab === 'errors' &&
           (result?.stderr ? (
             <pre className="output-text">{result.stderr}</pre>
@@ -160,7 +180,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
                   aria-describedby="expected-output-note"
                 />
                 <span className="field-note" id="expected-output-note">
-                  Fill this in to get hints when the result is wrong.
+                  Write what your program should print, then run it. If the result differs, you get hints.
                 </span>
               </div>
             )}

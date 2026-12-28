@@ -1072,6 +1072,87 @@ print(2026 - born)
 born = int(input())
 print(2026 - born)
 """, "The typed text becomes a number as soon as it is read."),
+    # ---------------------------------------------------------------- slips the program itself shows (slips.py)
+    _py("value_not_stored", "Saving pocket money", """
+saved = 5
+for week in range(3):
+    saved + 10
+print(saved)
+""", """
+saved = 5
+for week in range(3):
+    saved = saved + 10
+print(saved)
+""", "The new amount is stored, so the next week starts with it.", expected='35'),
+    _py("unused_answer", "Raising a price", """
+def with_tax(price):
+    return price + 20
+
+cost = 100
+with_tax(cost)
+print(cost)
+""", """
+def with_tax(price):
+    return price + 20
+
+cost = 100
+cost = with_tax(cost)
+print(cost)
+""", "The answer of the function is received by a variable.", expected='120'),
+    _py("never_filled", "Collecting warm days", """
+warm = []
+for degrees in [12, 25, 31]:
+    if degrees > 20:
+        degrees
+print(warm[0])
+""", """
+warm = []
+for degrees in [12, 25, 31]:
+    if degrees > 20:
+        warm.append(degrees)
+print(warm[0])
+""", "Each warm day is added, so the list has items afterwards."),
+    _py("extreme_start", "The warmest winter night", """
+nights = [-7, -3, -12]
+warmest = 0
+for night in nights:
+    if night > warmest:
+        warmest = night
+print(warmest)
+""", """
+nights = [-7, -3, -12]
+warmest = nights[0]
+for night in nights:
+    if night > warmest:
+        warmest = night
+print(warmest)
+""", "The search starts with a night that really exists.", expected='-3'),
+    _py("step_in_condition", "Counting down in steps", """
+steps = 3
+while steps > 0:
+    if steps > 2:
+        print('Start')
+        steps -= 1
+""", """
+steps = 3
+while steps > 0:
+    if steps > 2:
+        print('Start')
+    steps -= 1
+""", "The step now happens in every round."),
+    _java("value_not_stored", "Saving pocket money", 'int saved = 5;\nfor (int week = 0; week < 3; week++) {\n    saved + 10;\n}\nSystem.out.println(saved);', 'int saved = 5;\nfor (int week = 0; week < 3; week++) {\n    saved = saved + 10;\n}\nSystem.out.println(saved);', "The new amount is stored, so the next week starts with it."),
+    _java("result_ignored", "A city in capitals", 'String city = "lahore";\ncity.toUpperCase();\nSystem.out.println(city);', 'String city = "lahore";\ncity = city.toUpperCase();\nSystem.out.println(city);', "The new text is stored in the variable.", expected='LAHORE'),
+    _java("never_filled", "Collecting warm days", 'java.util.ArrayList<Integer> warm = new java.util.ArrayList<>();\nfor (int degrees : new int[]{12, 25, 31}) {\n    if (degrees > 20) {\n        System.out.println("Warm");\n    }\n}\nSystem.out.println(warm.get(0));', 'java.util.ArrayList<Integer> warm = new java.util.ArrayList<>();\nfor (int degrees : new int[]{12, 25, 31}) {\n    if (degrees > 20) {\n        warm.add(degrees);\n    }\n}\nSystem.out.println(warm.get(0));', "Each warm day is added, so the list has items afterwards."),
+    _java("extreme_start", "The warmest winter night", 'int[] nights = {-7, -3, -12};\nint warmest = 0;\nfor (int night : nights) {\n    if (night > warmest) {\n        warmest = night;\n    }\n}\nSystem.out.println(warmest);', 'int[] nights = {-7, -3, -12};\nint warmest = nights[0];\nfor (int night : nights) {\n    if (night > warmest) {\n        warmest = night;\n    }\n}\nSystem.out.println(warmest);', "The search starts with a night that really exists.", expected='-3'),
+    _java("stray_semicolon", "Clapping for each guest", 'int claps = 0;\nfor (int guest = 1; guest <= 4; guest++);\n{\n    claps += 2;\n}\nSystem.out.println(claps);', 'int claps = 0;\nfor (int guest = 1; guest <= 4; guest++)\n{\n    claps += 2;\n}\nSystem.out.println(claps);', "The block belongs to the loop again, so it runs once for each guest.", expected='8'),
+    _java("missing_break", "Naming a medal", 'int medal = 1;\nswitch (medal) {\n    case 1:\n        System.out.println("gold");\n    case 2:\n        System.out.println("silver");\n}', 'int medal = 1;\nswitch (medal) {\n    case 1:\n        System.out.println("gold");\n        break;\n    case 2:\n        System.out.println("silver");\n}', "The switch is left as soon as the right medal is printed.", expected='gold'),
+    _java("step_in_condition", "Counting down in steps", 'int steps = 3;\nwhile (steps > 0) {\n    if (steps > 2) {\n        System.out.println("Start");\n        steps--;\n    }\n}', 'int steps = 3;\nwhile (steps > 0) {\n    if (steps > 2) {\n        System.out.println("Start");\n    }\n    steps--;\n}', "The step now happens in every round."),
+    _cpp("value_not_stored", "Saving pocket money", 'int saved = 5;\nfor (int week = 0; week < 3; week++) {\n    saved + 10;\n}\nstd::cout << saved;', 'int saved = 5;\nfor (int week = 0; week < 3; week++) {\n    saved = saved + 10;\n}\nstd::cout << saved;', "The new amount is stored, so the next week starts with it.", expected='35'),
+    _cpp("never_filled", "Collecting warm days", 'std::vector<int> warm;\nfor (int degrees : {12, 25, 31}) {\n    if (degrees > 20) {\n        std::cout << "Warm ";\n    }\n}\nstd::cout << warm.at(0);', 'std::vector<int> warm;\nfor (int degrees : {12, 25, 31}) {\n    if (degrees > 20) {\n        warm.push_back(degrees);\n    }\n}\nstd::cout << warm.at(0);', "Each warm day is added, so the list has items afterwards."),
+    _cpp("extreme_start", "The warmest winter night", 'int nights[] = {-7, -3, -12};\nint warmest = 0;\nfor (int night : nights) {\n    if (night > warmest) {\n        warmest = night;\n    }\n}\nstd::cout << warmest;', 'int nights[] = {-7, -3, -12};\nint warmest = nights[0];\nfor (int night : nights) {\n    if (night > warmest) {\n        warmest = night;\n    }\n}\nstd::cout << warmest;', "The search starts with a night that really exists.", expected='-3'),
+    _cpp("stray_semicolon", "Clapping for each guest", 'int claps = 0;\nfor (int guest = 1; guest <= 4; guest++);\n{\n    claps += 2;\n}\nstd::cout << claps;', 'int claps = 0;\nfor (int guest = 1; guest <= 4; guest++)\n{\n    claps += 2;\n}\nstd::cout << claps;', "The block belongs to the loop again, so it runs once for each guest.", expected='8'),
+    _cpp("missing_break", "Naming a medal", 'int medal = 1;\nswitch (medal) {\n    case 1:\n        std::cout << "gold";\n    case 2:\n        std::cout << "silver";\n}', 'int medal = 1;\nswitch (medal) {\n    case 1:\n        std::cout << "gold";\n        break;\n    case 2:\n        std::cout << "silver";\n}', "The switch is left as soon as the right medal is printed.", expected='gold'),
+    _cpp("step_in_condition", "Counting down in steps", 'int steps = 3;\nwhile (steps > 0) {\n    if (steps > 2) {\n        std::cout << "Start";\n        steps--;\n    }\n}', 'int steps = 3;\nwhile (steps > 0) {\n    if (steps > 2) {\n        std::cout << "Start";\n    }\n    steps--;\n}', "The step now happens in every round."),
 ]
 
 

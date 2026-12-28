@@ -14,11 +14,16 @@ The format is based on Keep a Changelog.
 - `/health` tells whether the trained model is loaded.
 - The website shows how to get the VS Code extension.
 - Hints recognise a counter that starts at 0 and never goes up (Python, Java and C++). Level 5 now adds the counting instead of a check for zero.
+- Seven more mistakes get their own hints: a calculated value that is not kept, an unused function answer, a list that is never filled, a largest/smallest search that starts at 0, a `;` that ends a loop or `if` too early (Java, C++), a missing `break` (Java, C++) and a loop step that only runs inside an `if`.
+- After level 5, a student whose program has more mistakes can ask for the whole program corrected (`POST /attempts/{id}/whole-program`).
+- After a run without errors, the website asks whether the result is right. "No, get help" starts the expected output from what was printed.
+- `ages.get(...)` that finds nothing is explained with the key and the dictionary.
 - Hints for wrong results say how the result differs, and (Python) how often the line ran and which values it read.
 - `ml/scripts/train_certainty.py` trains a model that tells real corrections from lucky ones; `ml/scripts/check_fixes.py` tests it with 28 new programs.
 - 61 more training programs for the repair ranker.
 
 ### Changed
+- Level 5 corrects only the mistake the hints were about. The next mistake gets its own hints from level 1.
 - A change that prints the expected output is only shown when it is probably no coincidence. Otherwise level 5 says that no solution is proven.
 - The public site brings its own copy of the code editor and has a Content-Security-Policy.
 - The public site loads faster: the editor's files are announced early, compressed in advance and kept by the browser, and the server uses BBR.
@@ -27,6 +32,8 @@ The format is based on Keep a Changelog.
 - The first dataset generator (`generate_bugs.py`), its 12 programs and its dataset. Training has not used them since the models learn from real errors.
 
 ### Fixed
+- The same kind of mistake on another line counts as a new mistake, so it gets its own hints.
+- Python programs from the extension with several syntax errors get a level 5 solution.
 - On Linux, programs in the sandbox could not open their own file.
 - Many programs at once can no longer use up the server's memory (`SOCRA_MAX_PROGRAMS`).
 

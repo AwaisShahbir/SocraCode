@@ -29,6 +29,7 @@ import {
   isSignedIn,
   logoutUser,
   requestNextHint,
+  requestWholeProgram,
   resolveAttempt,
   saveFile,
   sendHintFeedback,
@@ -277,9 +278,11 @@ export const App: React.FC = () => {
       setStatus({
         text: isSame
           ? 'Same problem as before. The next hint uses your new code.'
-          : failed.request.contradicts_label
-            ? 'Your program runs, but a result does not match its label. A hint is ready.'
-            : 'Your program has a problem. A hint is ready.',
+          : previous
+            ? 'This is a different problem, so its hints start at level 1.'
+            : failed.request.contradicts_label
+              ? 'Your program runs, but a result does not match its label. A hint is ready.'
+              : 'Your program has a problem. A hint is ready.',
         kind: 'error',
       });
       return attempt;
@@ -420,6 +423,20 @@ export const App: React.FC = () => {
       setIsLoadingHint(false);
     }
   }, [user, activeAttempt, isLoadingHint, isRunning, code, stdinText, expectedText, analysedKey, handleRun]);
+
+  const handleGetWholeProgram = async () => {
+    if (!activeAttempt || isLoadingHint) return;
+    setIsLoadingHint(true);
+    try {
+      const whole = await requestWholeProgram(activeAttempt.id);
+      if (whole) setHints((prev) => prev.map((hint) => (hint.level === 5 ? { ...hint, whole_program: whole } : hint)));
+      else if (isSignedIn()) {
+        setStatus({ text: 'SocraCode could not correct the whole program. Correct this mistake and run your code to go on.', kind: 'error' });
+      }
+    } finally {
+      setIsLoadingHint(false);
+    }
+  };
 
   const handleAuthenticated = (signedIn: User) => {
     setUser(signedIn);
@@ -696,6 +713,7 @@ export const App: React.FC = () => {
               hasActiveAttempt={Boolean(activeAttempt)}
               isLoadingHint={isLoadingHint}
               onGetNextHint={() => void handleGetNextHint()}
+              onGetWholeProgram={() => void handleGetWholeProgram()}
               onOpenAuth={(authMode) => openAuth(authMode, failedProgram ? 'Your code stays in the editor while you sign in.' : null)}
               onSelectLine={(line) => setHighlight({ line, focus: true })}
               onApplySolution={(fixed) => {
@@ -723,7 +741,7 @@ export const App: React.FC = () => {
       {tourOpen && <OnboardingTour onClose={closeTour} />}
 
       {showReflection && (
-        <Dialog title="Your program works" onClose={() => setShowReflection(false)}>
+        <Dialog title={expectedText.trim() ? 'Your program works' : 'Your program runs without errors'} onClose={() => setShowReflection(false)}>
           <p>Writing down what went wrong helps you spot it next time. This is optional.</p>
           <div className="field" style={{ marginTop: 'var(--space-4)' }}>
             <label htmlFor="reflection">What was the bug, and why did it happen?</label>
