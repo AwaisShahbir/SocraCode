@@ -30,11 +30,14 @@ sys.path[:0] = [os.path.join(ROOT, "backend"), os.path.join(ROOT, "ml", "data", 
 from app.diagnosis.candidates import list_candidates  # noqa: E402
 from app.diagnosis.ranking import WEIGHTS_PATH, features  # noqa: E402
 from app.diagnosis.c_family_candidates import list_c_family_candidates  # noqa: E402
+import extra_programs as extra  # noqa: E402
 from more_programs import CPP, JAVA, PYTHON  # noqa: E402
 from python_programs import PROGRAMS as FIRST_PROGRAMS  # noqa: E402
 
 SEED = 7
 PROGRAMS = [("python", p) for p in FIRST_PROGRAMS + PYTHON] + [("java", p) for p in JAVA] + [("cpp", p) for p in CPP]
+# At the end: training_errors.json knows the programs by their number.
+PROGRAMS += [("python", p) for p in extra.PYTHON] + [("java", p) for p in extra.JAVA] + [("cpp", p) for p in extra.CPP]
 METRICS_PATH = os.path.join(ROOT, "ml", "data", "generated", "ranker_metrics.json")
 PER_KIND = 4  # at most this many broken versions per program and kind of mistake
 

@@ -1,10 +1,11 @@
 """Every level 4 example is executed: the wrong version must show its mistake, the right one must work."""
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import pytest
 
-from app.diagnosis import MISTAKES, WRONG_LABEL, WRONG_OUTPUT, Failure, diagnose, normalise, tracing
+from app.diagnosis import MISTAKES, WRONG_LABEL, WRONG_OUTPUT, Failure, diagnose, engine, normalise, tracing
 from app.diagnosis.examples import EXAMPLES
 from app.runner.docker_runner import DockerRunner
 from app.runner.local_runner import LocalSubprocessRunner
@@ -46,6 +47,10 @@ def _check(example):
     elif wrong.exit_code == 0:
         return f"{name}: wrong version runs cleanly"
     found = diagnose(Failure(example.language, example.wrong, error, wrong.timed_out, "2001\n", example.expected))
+    if found and "unproven" in found.facts:
+        # One small result does not prove the correction, so the tutor holds it back. It must still be its best match.
+        best = engine._matching_edits(example.language, example.wrong, example.expected, "2001\n")[0]
+        found = replace(found, mistake=(best.first or best).mistake)
     if found is None or found.mistake != example.mistake:
         return f"{name}: diagnosed as {found.mistake if found else None}: {error[:300]}"
     return None

@@ -8,6 +8,7 @@ import pytest
 from app.api import rate_limit
 from app.db.database import init_db
 from app.diagnosis import WRONG_OUTPUT, Failure, diagnose, engine, repair, tracing
+from app.diagnosis.certainty import Certainty
 from app.diagnosis.examples import EXAMPLES
 from app.diagnosis.writer import reveals_fix, write_example, write_level
 from app.main import app
@@ -136,6 +137,35 @@ def test_wrong_output_is_diagnosed_and_repaired():
     assert "`2`" in hints[0]["text"] and "`9`" in hints[0]["text"]
     assert RUNNER.run_python(hints[4]["solution_code"]).stdout.strip() == "9"
     assert client.post("/attempts", json={**body, "expected_output": "2"}).status_code == 400
+
+
+LARGEST = "def second_largest(xs):\n    best = xs[0]\n    for x in xs:\n        if x > best:\n            best = x\n    return best\n\nprint(second_largest([4, 9, 7]))\n"
+
+
+def test_a_change_that_is_only_lucky_is_never_shown():
+    # `return x` gives the last number, which happens to be the expected 7.
+    f = failure(LARGEST, "7")
+    assert engine._matching_edits("python", LARGEST, "7", None), "a small change does print the expected result"
+    assert diagnose(f).mistake == "wrong_output" and repair(f).code is None
+    body = {"language": "python", "source": "web", "code": LARGEST, "error_text": "9\n", "expected_output": "7"}
+    attempt = client.post("/attempts", json=body).json()
+    hints = [client.post(f"/attempts/{attempt['id']}/hint").json() for _ in range(5)]
+    assert hints[4]["solution_code"] is None and "only by luck" in hints[4]["explanation"]
+    assert all("return x" not in h["text"] for h in hints)
+
+
+def test_without_the_trained_model_no_match_counts_as_proven():
+    assert not Certainty("missing.json").is_certain([1.0] * 16, True)
+
+
+def test_wrong_results_get_hints_with_the_values_of_this_program():
+    code = "def average(marks):\n    total = 0\n    for m in marks:\n        total += m\n    return total * len(marks)\n\nprint(average([{}]))\n"
+    texts = []
+    for numbers, expected in (("60, 70, 80", "70.0"), ("5, 9", "7.0")):
+        d = diagnose(failure(code.format(numbers), expected))
+        texts.append([write_level(n, d, "python") for n in (1, 2, 3)])
+    assert "9 times as much" in texts[0][0] and "`total` was 210" in texts[0][2]
+    assert "4 times as much" in texts[1][0] and "`total` was 14" in texts[1][2]
 
 
 def test_wrong_output_in_java_is_diagnosed_and_repaired():

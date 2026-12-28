@@ -1,6 +1,6 @@
 # Evaluation
 
-Written by `ml/scripts/evaluate.py` on 2026-12-23. Do not edit by hand; run the script again.
+Written by `ml/scripts/evaluate.py` on 2026-12-28. Do not edit by hand; run the script again.
 
 ## 1. The complete tutor
 
@@ -8,36 +8,36 @@ Written by `ml/scripts/evaluate.py` on 2026-12-23. Do not edit by hand; run the 
 
 | Programs | Right category | Right line | Level 5 program works |
 | --- | --- | --- | --- |
-| Python | 14 of 14 (100%) | 9 of 14 (64%) | 12 of 14 (86%) |
-| With an error message | 25 of 26 (96%) | 17 of 26 (65%) | 21 of 26 (81%) |
-| Wrong result, no error | 10 of 10 (100%) | 9 of 10 (90%) | 7 of 10 (70%) |
-| Java | 11 of 11 (100%) | 8 of 11 (73%) | 9 of 11 (82%) |
-| C++ | 10 of 11 (91%) | 9 of 11 (82%) | 7 of 11 (64%) |
-| All | 35 of 36 (97%) | 26 of 36 (72%) | 28 of 36 (78%) |
+| Python | 14 of 14 (100%) | 10 of 14 (71%) | 13 of 14 (93%) |
+| With an error message | 26 of 26 (100%) | 18 of 26 (69%) | 24 of 26 (92%) |
+| Wrong result, no error | 10 of 10 (100%) | 7 of 10 (70%) | 7 of 10 (70%) |
+| Java | 11 of 11 (100%) | 7 of 11 (64%) | 9 of 11 (82%) |
+| C++ | 11 of 11 (100%) | 8 of 11 (73%) | 9 of 11 (82%) |
+| All | 36 of 36 (100%) | 25 of 36 (69%) | 31 of 36 (86%) |
 
-"Works" means: the corrected program was run and prints exactly what the right version prints.
+"Works" means: the corrected program was run and prints exactly what the right version prints. "Right line" is strict: only the line that was damaged counts, also when the hint points to the line where the mistake shows.
+
+**First run (2026-12-23), before anything was changed because of these programs: right category 35 of 36 (97%), right line 26 of 36 (72%), level 5 works 28 of 36 (78%), leaks 0 of 108.** Quote these numbers. Afterwards four general weaknesses were repaired (missing `return` in C++, misspelled standard names, a missing quote before `<<`, counting down from `len(list)`), so the table above is no longer a test with unknown programs. The next honest number needs new ones.
 
 **Leak rate of levels 1 to 3: 0 of 108 (0%).** A leak is a hint that contains the corrected line. The target is zero.
-Level 4 showed an example for 36 of 36 (100%) programs. It contained the student's own corrected line in 1 of 36 (3%).
+Level 4 showed an example for 36 of 36 (100%) programs. It contained the student's own corrected line in 2 of 36 (6%).
 
 ### What went wrong
 
 | Language | Program | Real category | Answered | Line real / answered | Level 5 works |
 | --- | --- | --- | --- | --- | --- |
 | python | Vowel counter | undefined_name | undefined_name | 2 / 5 | yes |
-| python | Last three scores | index_out_of_range | index_out_of_range | 2 / 4 | no fix shown |
 | python | Compare neighbours | index_out_of_range | index_out_of_range | 3 / 4 | yes |
 | python | Area of a room | missing_return | missing_return | 3 / 1 | yes |
-| python | Average weight | wrong_variable | wrong_variable | 4 / 5 | no fix shown |
+| python | Average weight | wrong_variable | wrong_variable | 4 / 3 | no fix shown |
 | java | Print the week | index_out_of_range | index_out_of_range | 4 / 5 | yes |
 | java | Cube | missing_return | missing_return | 4 / 2 | yes |
 | java | Halving | loop_boundary | loop_boundary | 6 / 5 | wrong fix shown |
-| java | Longest word | wrong_variable | wrong_variable | 7 / 7 | no fix shown |
+| java | Longest word | wrong_variable | wrong_variable | 7 / 6 | no fix shown |
 | cpp | Greeting | syntax_error | syntax_error | 7 / 7 | wrong fix shown |
-| cpp | Print a message | undefined_name | undefined_name | 5 / 5 | no fix shown |
 | cpp | Bus stops | index_out_of_range | index_out_of_range | 8 / 9 | yes |
-| cpp | Bigger number | missing_return | syntax_error | 6 / 1 | no fix shown |
-| cpp | Highest score | wrong_variable | wrong_variable | 9 / 9 | no fix shown |
+| cpp | Bigger number | missing_return | missing_return | 6 / 4 | yes |
+| cpp | Highest score | wrong_variable | wrong_variable | 9 / 7 | no fix shown |
 
 ## 2. The trained classifier alone
 
@@ -130,7 +130,7 @@ Accuracy 89%
 
 ## 3. The repair ranker
 
-It orders the possible small changes for a program with a wrong result. Right change in the first 3: 72% (logistic regression 57%, random order 20%).
+It orders the possible small changes for a program with a wrong result. Right change in the first 3: 72% (logistic regression 54%, random order 18%).
 
 ## Limits
 

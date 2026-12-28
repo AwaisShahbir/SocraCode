@@ -1,0 +1,254 @@
+[
+ {
+  "title": "Taxi fare",
+  "language": "python",
+  "small": true,
+  "right": "def fare(km):\n    base = 4\n    return base + km * 2\n\nprint(fare(7))\n",
+  "wrong": "def fare(km):\n    base = 4\n    return base * km * 2\n\nprint(fare(7))\n",
+  "call": "fare(7)",
+  "other_call": "fare(12)"
+ },
+ {
+  "title": "Hot days",
+  "language": "python",
+  "small": true,
+  "right": "def hot_days(temps):\n    days = 0\n    for t in temps:\n        if t >= 30:\n            days += 1\n    return days\n\nprint(hot_days([30, 28, 35, 31]))\n",
+  "wrong": "def hot_days(temps):\n    days = 0\n    for t in temps:\n        if t > 30:\n            days += 1\n    return days\n\nprint(hot_days([30, 28, 35, 31]))\n",
+  "call": "[30, 28, 35, 31]",
+  "other_call": "[30, 30, 12, 40, 29]"
+ },
+ {
+  "title": "Total distance",
+  "language": "python",
+  "small": true,
+  "right": "def total_km(trips):\n    km = 0\n    for trip in trips:\n        km += trip\n    return km\n\nprint(total_km([12, 5, 9]))\n",
+  "wrong": "def total_km(trips):\n    km = 0\n    for trip in trips:\n        km = trip\n    return km\n\nprint(total_km([12, 5, 9]))\n",
+  "call": "[12, 5, 9]",
+  "other_call": "[3, 8, 20, 1]"
+ },
+ {
+  "title": "Reading time",
+  "language": "python",
+  "small": true,
+  "right": "pages = 120\nper_day = 15\ndays = pages / per_day\nprint(\"Days:\", days)\n",
+  "wrong": "pages = 120\nper_day = 15\ndays = pages - per_day\nprint(\"Days:\", days)\n",
+  "call": "pages = 120",
+  "other_call": "pages = 300"
+ },
+ {
+  "title": "Odd sum",
+  "language": "python",
+  "small": true,
+  "right": "def odd_sum(limit):\n    s = 0\n    for n in range(1, limit + 1):\n        if n % 2 == 1:\n            s += n\n    return s\n\nprint(odd_sum(9))\n",
+  "wrong": "def odd_sum(limit):\n    s = 0\n    for n in range(1, limit):\n        if n % 2 == 1:\n            s += n\n    return s\n\nprint(odd_sum(9))\n",
+  "call": "odd_sum(9)",
+  "other_call": "odd_sum(15)"
+ },
+ {
+  "title": "Cheapest flight",
+  "language": "python",
+  "small": true,
+  "right": "def cheapest(prices):\n    low = prices[0]\n    for p in prices:\n        if p < low:\n            low = p\n    return low\n\nprint(cheapest([240, 180, 310]))\n",
+  "wrong": "def cheapest(prices):\n    low = prices[0]\n    for p in prices:\n        if p > low:\n            low = p\n    return low\n\nprint(cheapest([240, 180, 310]))\n",
+  "call": "[240, 180, 310]",
+  "other_call": "[90, 400, 75, 120]"
+ },
+ {
+  "title": "Can vote and drive",
+  "language": "python",
+  "small": true,
+  "right": "def allowed(age, licence):\n    return age >= 18 and licence\n\nprint(allowed(20, False))\n",
+  "wrong": "def allowed(age, licence):\n    return age >= 18 or licence\n\nprint(allowed(20, False))\n",
+  "call": "allowed(20, False)",
+  "other_call": "allowed(16, True)"
+ },
+ {
+  "title": "Product of list",
+  "language": "python",
+  "small": true,
+  "right": "def multiply(values):\n    p = 1\n    for v in values:\n        p *= v\n    return p\n\nprint(multiply([2, 5, 6]))\n",
+  "wrong": "def multiply(values):\n    p = 0\n    for v in values:\n        p *= v\n    return p\n\nprint(multiply([2, 5, 6]))\n",
+  "call": "[2, 5, 6]",
+  "other_call": "[7, 3]"
+ },
+ {
+  "title": "Change due",
+  "language": "python",
+  "small": true,
+  "right": "def change(paid, price):\n    return paid - price\n\nprint(change(50, 37))\n",
+  "wrong": "def change(paid, price):\n    return price - paid\n\nprint(change(50, 37))\n",
+  "call": "change(50, 37)",
+  "other_call": "change(20, 4)"
+ },
+ {
+  "title": "Squares until",
+  "language": "python",
+  "small": true,
+  "right": "def squares(n):\n    out = []\n    for i in range(1, n + 1):\n        out.append(i * i)\n    return out\n\nprint(squares(4))\n",
+  "wrong": "def squares(n):\n    out = []\n    for i in range(1, n + 1):\n        out.append(i + i)\n    return out\n\nprint(squares(4))\n",
+  "call": "squares(4)",
+  "other_call": "squares(6)"
+ },
+ {
+  "title": "Name tag",
+  "language": "python",
+  "small": true,
+  "right": "def tag(first, last):\n    return last.upper() + \", \" + first\n\nprint(tag(\"Mina\", \"Khan\"))\n",
+  "wrong": "def tag(first, last):\n    return last.lower() + \", \" + first\n\nprint(tag(\"Mina\", \"Khan\"))\n",
+  "call": "tag(\"Mina\", \"Khan\")",
+  "other_call": "tag(\"Omar\", \"Reed\")"
+ },
+ {
+  "title": "Average speed",
+  "language": "python",
+  "small": true,
+  "right": "def speed(km, hours):\n    return km / hours\n\ndistance = 150\ntime = 3\nprint(speed(distance, time))\n",
+  "wrong": "def speed(km, hours):\n    return km / hours\n\ndistance = 150\ntime = 3\nprint(speed(distance, distance))\n",
+  "call": "distance = 150",
+  "other_call": "distance = 270"
+ },
+ {
+  "title": "Third largest",
+  "language": "python",
+  "small": false,
+  "right": "def third(xs):\n    xs = sorted(xs)\n    return xs[-3]\n\nprint(third([5, 1, 9, 7]))\n",
+  "wrong": "def third(xs):\n    best = xs[0]\n    for x in xs:\n        if x > best:\n            best = x\n    return best\n\nprint(third([5, 1, 9, 7]))\n",
+  "call": "[5, 1, 9, 7]",
+  "other_call": "[8, 2, 6, 4, 10]"
+ },
+ {
+  "title": "Most common",
+  "language": "python",
+  "small": false,
+  "right": "def most_common(items):\n    best = items[0]\n    for item in items:\n        if items.count(item) > items.count(best):\n            best = item\n    return best\n\nprint(most_common([3, 8, 8, 5]))\n",
+  "wrong": "def most_common(items):\n    best = items[0]\n    for item in items:\n        if item < best:\n            best = item\n    return best\n\nprint(most_common([3, 8, 8, 5]))\n",
+  "call": "[3, 8, 8, 5]",
+  "other_call": "[4, 4, 9, 1, 4]"
+ },
+ {
+  "title": "Unique items",
+  "language": "python",
+  "small": false,
+  "right": "def unique(items):\n    kept = []\n    for item in items:\n        if item not in kept:\n            kept.append(item)\n    return len(kept)\n\nprint(unique([4, 4, 7, 9]))\n",
+  "wrong": "def unique(items):\n    kept = []\n    for item in items:\n        kept.append(item)\n    return len(kept)\n\nprint(unique([4, 4, 7, 9]))\n",
+  "call": "[4, 4, 7, 9]",
+  "other_call": "[1, 1, 1, 2, 5, 5]"
+ },
+ {
+  "title": "Longest streak",
+  "language": "python",
+  "small": false,
+  "right": "def streak(days):\n    best = 0\n    run = 0\n    for d in days:\n        if d:\n            run += 1\n        else:\n            run = 0\n        if run > best:\n            best = run\n    return best\n\nprint(streak([1, 1, 0, 1]))\n",
+  "wrong": "def streak(days):\n    best = 0\n    run = 0\n    for d in days:\n        if d:\n            run += 1\n        if run > best:\n            best = run\n    return best\n\nprint(streak([1, 1, 0, 1]))\n",
+  "call": "[1, 1, 0, 1]",
+  "other_call": "[1, 0, 1, 1, 1, 0, 1]"
+ },
+ {
+  "title": "Middle value",
+  "language": "python",
+  "small": false,
+  "right": "def median(xs):\n    xs = sorted(xs)\n    return xs[len(xs) // 2]\n\nprint(median([9, 2, 4]))\n",
+  "wrong": "def median(xs):\n    return xs[len(xs) // 2]\n\nprint(median([9, 2, 4]))\n",
+  "call": "[9, 2, 4]",
+  "other_call": "[6, 1, 3, 10, 8]"
+ },
+ {
+  "title": "Count words",
+  "language": "python",
+  "small": false,
+  "right": "def count_words(text):\n    return len(text.split())\n\nprint(count_words(\"to be or not\"))\n",
+  "wrong": "def count_words(text):\n    n = 0\n    for c in text:\n        n += 1\n    return n\n\nprint(count_words(\"to be or not\"))\n",
+  "call": "\"to be or not\"",
+  "other_call": "\"a small red  car\""
+ },
+ {
+  "title": "Palindrome",
+  "language": "python",
+  "small": false,
+  "right": "def is_palindrome(w):\n    return w == w[::-1]\n\nprint(is_palindrome(\"level\"))\n",
+  "wrong": "def is_palindrome(w):\n    for a in w:\n        if a != w[0]:\n            return False\n    return True\n\nprint(is_palindrome(\"level\"))\n",
+  "call": "\"level\"",
+  "other_call": "\"lemon\""
+ },
+ {
+  "title": "Second smallest",
+  "language": "python",
+  "small": false,
+  "right": "def second(xs):\n    a = sorted(xs)\n    return a[1]\n\nprint(second([6, 2, 9, 4]))\n",
+  "wrong": "def second(xs):\n    low = xs[0]\n    for x in xs:\n        if x < low:\n            low = x\n    return low\n\nprint(second([6, 2, 9, 4]))\n",
+  "call": "[6, 2, 9, 4]",
+  "other_call": "[5, 3, 1, 8, 7]"
+ },
+ {
+  "title": "Common letters",
+  "language": "python",
+  "small": false,
+  "right": "def shared(a, b):\n    n = 0\n    for c in set(a):\n        if c in b:\n            n += 1\n    return n\n\nprint(shared(\"apple\", \"plane\"))\n",
+  "wrong": "def shared(a, b):\n    n = 0\n    for c in a:\n        n += 1\n    return n\n\nprint(shared(\"apple\", \"plane\"))\n",
+  "call": "shared(\"apple\", \"plane\")",
+  "other_call": "shared(\"banana\", \"cabin\")"
+ },
+ {
+  "title": "Tiered postage",
+  "language": "python",
+  "small": false,
+  "right": "def postage(kg):\n    if kg <= 1:\n        return 3\n    if kg <= 5:\n        return 6\n    return 10\n\nprint(postage(4))\n",
+  "wrong": "def postage(kg):\n    if kg <= 1:\n        return 3\n    return 3 + kg\n\nprint(postage(4))\n",
+  "call": "postage(4)",
+  "other_call": "postage(9)"
+ },
+ {
+  "title": "Ticket total",
+  "language": "java",
+  "small": true,
+  "right": "public class Main {\n    static int cost(int people, int price) {\n        return people * price;\n    }\n    public static void main(String[] args) {\n        System.out.println(cost(4, 9));\n    }\n}\n",
+  "wrong": "public class Main {\n    static int cost(int people, int price) {\n        return people + price;\n    }\n    public static void main(String[] args) {\n        System.out.println(cost(4, 9));\n    }\n}\n",
+  "call": "cost(4, 9)",
+  "other_call": "cost(6, 11)"
+ },
+ {
+  "title": "Warmest day",
+  "language": "java",
+  "small": true,
+  "right": "public class Main {\n    static int warmest(int[] t) {\n        int top = t[0];\n        for (int i = 1; i < t.length; i++) {\n            if (t[i] > top) {\n                top = t[i];\n            }\n        }\n        return top;\n    }\n    public static void main(String[] args) {\n        System.out.println(warmest(new int[]{14, 22, 19}));\n    }\n}\n",
+  "wrong": "public class Main {\n    static int warmest(int[] t) {\n        int top = t[0];\n        for (int i = 1; i < t.length; i++) {\n            if (t[i] < top) {\n                top = t[i];\n            }\n        }\n        return top;\n    }\n    public static void main(String[] args) {\n        System.out.println(warmest(new int[]{14, 22, 19}));\n    }\n}\n",
+  "call": "{14, 22, 19}",
+  "other_call": "{31, 8, 27, 40}"
+ },
+ {
+  "title": "Runner-up",
+  "language": "java",
+  "small": false,
+  "right": "public class Main {\n    static int second(int[] t) {\n        java.util.Arrays.sort(t);\n        return t[t.length - 2];\n    }\n    public static void main(String[] args) {\n        System.out.println(second(new int[]{4, 9, 6}));\n    }\n}\n",
+  "wrong": "public class Main {\n    static int second(int[] t) {\n        int top = t[0];\n        for (int i = 1; i < t.length; i++) {\n            if (t[i] > top) {\n                top = t[i];\n            }\n        }\n        return top;\n    }\n    public static void main(String[] args) {\n        System.out.println(second(new int[]{4, 9, 6}));\n    }\n}\n",
+  "call": "{4, 9, 6}",
+  "other_call": "{7, 3, 12, 1}"
+ },
+ {
+  "title": "Fence length",
+  "language": "cpp",
+  "small": true,
+  "right": "#include <iostream>\nusing namespace std;\n\nint fence(int w, int h) {\n    return 2 * (w + h);\n}\n\nint main() {\n    cout << fence(5, 8) << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint fence(int w, int h) {\n    return 2 * (w * h);\n}\n\nint main() {\n    cout << fence(5, 8) << endl;\n    return 0;\n}\n",
+  "call": "fence(5, 8)",
+  "other_call": "fence(10, 3)"
+ },
+ {
+  "title": "Divisible count",
+  "language": "cpp",
+  "small": true,
+  "right": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int limit = 12, n = 0;\n    for (int i = 1; i <= limit; i++) {\n        if (i % 4 == 0) {\n            n++;\n        }\n    }\n    cout << n << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint main() {\n    int limit = 12, n = 0;\n    for (int i = 1; i < limit; i++) {\n        if (i % 4 == 0) {\n            n++;\n        }\n    }\n    cout << n << endl;\n    return 0;\n}\n",
+  "call": "limit = 12",
+  "other_call": "limit = 20"
+ },
+ {
+  "title": "Middle of three",
+  "language": "cpp",
+  "small": false,
+  "right": "#include <iostream>\nusing namespace std;\n\nint middle(int a, int b, int c) {\n    return a + b + c - max(a, max(b, c)) - min(a, min(b, c));\n}\n\nint main() {\n    cout << middle(3, 9, 5) << endl;\n    return 0;\n}\n",
+  "wrong": "#include <iostream>\nusing namespace std;\n\nint middle(int a, int b, int c) {\n    int top = a;\n    if (b > top) {\n        top = b;\n    }\n    return top;\n}\n\nint main() {\n    cout << middle(3, 9, 5) << endl;\n    return 0;\n}\n",
+  "call": "middle(3, 9, 5)",
+  "other_call": "middle(8, 2, 6)"
+ }
+]

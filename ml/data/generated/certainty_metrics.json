@@ -1,0 +1,18 @@
+{
+  "examples": 1187,
+  "programs": 126,
+  "real_without_model": 0.825,
+  "python": {
+    "threshold": 0.51,
+    "real_when_shown": 0.951,
+    "real_ones_shown": 0.835,
+    "lucky_ones_stopped": 0.798
+  },
+  "other": {
+    "threshold": 0.52,
+    "real_when_shown": 0.951,
+    "real_ones_shown": 0.83,
+    "lucky_ones_stopped": 0.798
+  },
+  "method": "5-fold cross-validation grouped by program; the ranker is also trained without the test programs"
+}

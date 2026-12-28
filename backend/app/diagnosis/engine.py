@@ -14,6 +14,7 @@ from typing import Any, List, Optional, Tuple
 from app.diagnosis import candidates, tracing
 from app.diagnosis.c_family_candidates import list_c_family_candidates
 from app.diagnosis.labels import apply_labels, find_label_mismatches
+from app.diagnosis.certainty import ALWAYS_REAL, agreement, certainty, evidence, other_inputs, with_input
 from app.diagnosis.c_family_detector import clean_lines, detect_c_family, forgotten_counter
 from app.diagnosis.models import Diagnosis, Failure, Repair
 from app.diagnosis.python_detector import detect_python
@@ -95,14 +96,87 @@ def _matching_edits(language: str, code: str, expected: str, stdin: Optional[str
     return tuple(sorted((edits[i] for i in hits), key=lambda e: e.mistake != "compare_text"))
 
 
+MAX_COMPARED = 12  # matching edits whose behaviour with other values is compared
+
+
+def match_evidence(language: str, code: str, expected: str, stdin: Optional[str]) -> List[float]:
+    """The facts from which the trained model tells a real correction from a lucky one. Also used to train it."""
+    hits = _matching_edits(language, code, expected, stdin)
+    chances = {edit.code: chance for chance, edit in _ranked(language, code)}
+    agree = 1.0
+    if language == "python" and len(hits) > 1:
+        ways, compared = other_inputs(code), hits[:MAX_COMPARED]
+        if ways:
+            printed = tracing.outputs_of([with_input(h.code, way) for h in compared for way in ways], stdin)
+            agree = agreement([printed[i : i + len(ways)] for i in range(0, len(printed), len(ways))])
+    return evidence(code, expected, list(hits), chances, min(len(chances), MAX_TRIED[language]), agree)
+
+
+@lru_cache(maxsize=128)
+def _proven_edits(language: str, code: str, expected: str, stdin: Optional[str]) -> tuple:
+    """The matching edits, but only when the best one is very probably no coincidence."""
+    hits = _matching_edits(language, code, expected, stdin)
+    if not hits or hits[0].mistake in ALWAYS_REAL:
+        return hits
+    return hits if certainty.is_certain(match_evidence(language, code, expected, stdin), language == "python") else ()
+
+
+def _difference(actual: str, expected: str) -> str:
+    """How the printed result differs from the expected one, in words."""
+    got, want = normalise(actual).splitlines(), normalise(expected).splitlines()
+    if not got:
+        return "Your program printed nothing at all."
+    if len(want) > 1 or len(got) > 1:
+        at = next((i for i, (a, b) in enumerate(zip(got, want)) if a != b), None)
+        if at is not None:
+            return f"The first difference is in line {at + 1} of the output: it says `{got[at][:40]}` instead of `{want[at][:40]}`."
+        return f"Your program printed {len(got)} line(s). You expected {len(want)}."
+    try:
+        a, b = float(got[0]), float(want[0])
+    except ValueError:
+        a = b = 0.0
+        if got[0][:1] == want[0][:1] == "[":
+            count = [len(re.findall(r"[^\[\],\s][^\[\],]*", text)) for text in (got[0], want[0])]
+            if count[0] != count[1]:
+                return f"Your list has {count[0]} item(s). You expected {count[1]}."
+    if a == b or not all(abs(n) < 1e12 for n in (a, b)):  # also leaves out NaN and infinity
+        return ""
+    times = f", which is {a / b:g} times as much" if b and a / b > 1 and (a / b).is_integer() else ""
+    return f"The result is {abs(a - b):.6g} too {'high' if a > b else 'low'}{times}."
+
+
+def _seen(f: Failure, line: int) -> dict:
+    """What really happened on one line of a Python program that finished with a wrong result."""
+    trace = tracing.trace_line(f.code, line, f.stdin) if f.language == "python" and f.may_run else {}
+    values = [f"`{name}` was {shown['value']}" for name, shown in trace.get("last", {}).items() if "value" in shown][:4]
+    if not trace.get("times"):
+        return {}
+    times = trace["times"]
+    often = "This line ran once" if times == 1 else f"This line ran {times} times"
+    if not values:
+        return {"seen": f"{often}."}
+    listed = values[0] if len(values) == 1 else ", ".join(values[:-1]) + " and " + values[-1]
+    return {"seen": f"{often}. {'At that moment' if times == 1 else 'The last time'}, {listed}."}
+
+
 def _diagnose_output(f: Failure) -> Optional[Diagnosis]:
+    found = _find_output_mistake(f)
+    return replace(found, facts={**found.facts, **_seen(f, found.line)}) if found else None
+
+
+def _find_output_mistake(f: Failure) -> Optional[Diagnosis]:
     actual = f.error_text.split("\n", 1)[1] if "\n" in f.error_text else ""
     facts = {"actual": _short(actual), "expected": _short(f.expected_output or "")}
+    difference = _difference(actual, f.expected_output or "")
+    if difference:
+        facts["difference"] = difference
     if f.may_run:
-        hits = _matching_edits(f.language, f.code, f.expected_output or "", f.stdin)
+        hits = _proven_edits(f.language, f.code, f.expected_output or "", f.stdin)
         if hits:
             found = hits[0].first or hits[0]
             return Diagnosis(found.mistake, found.line, {**facts, **found.facts}, confidence=0.85 if hits[0].first else 0.95)
+        if _matching_edits(f.language, f.code, f.expected_output or "", f.stdin):
+            facts["unproven"] = "yes"
     if f.language != "python" and re.search(r"\b(?:infinity|inf|nan)\b", actual, re.IGNORECASE):
         lines = clean_lines(f.code)  # dividing decimals by 0 prints Infinity or NaN instead of an error
         counter = next(filter(None, (forgotten_counter(lines, n) for n, row in enumerate(lines, 1) if "/" in row)), None)
@@ -280,7 +354,7 @@ def _repair_output(f: Failure) -> Repair:
     diagnosis = diagnose(f)
     if not f.may_run or diagnosis is None:
         return Repair()
-    hits: List[candidates.Candidate] = list(_matching_edits(f.language, f.code, f.expected_output or "", f.stdin))
+    hits: List[candidates.Candidate] = list(_proven_edits(f.language, f.code, f.expected_output or "", f.stdin))
     if not hits and diagnosis.mistake == "counter_stays_zero":
         edit = propose(diagnosis, f.code, f.language)
         run = _run(f, edit.code) if edit else None

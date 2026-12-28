@@ -65,10 +65,12 @@ npm run package       # builds the .vsix
 ```powershell
 backend\.venv\Scripts\python.exe ml\scripts\train_ranker.py   # first: train.py uses the ranker
 backend\.venv\Scripts\python.exe ml\scripts\train.py          # --reuse-errors, --measure-only
+backend\.venv\Scripts\python.exe ml\scripts\train_certainty.py  # after the ranker; about 7 minutes
+backend\.venv\Scripts\python.exe ml\scripts\check_fixes.py   # are fixes for wrong results real or lucky?
 backend\.venv\Scripts\python.exe ml\scripts\evaluate.py       # whole tutor; needs Docker; writes docs/evaluation.md
 ```
 
-Training overwrites the files the server loads: `ranker.json`, and `model.pt` with `vectorizer.joblib`, all in `backend/app/ml/`. `ml/data/heldout/` is only for testing: never train on it. If a mistake found with `student_programs.json` leads to a change in the tutor, new test programs are needed for the next honest number.
+Training overwrites the files the server loads: `ranker.json`, `certainty.json`, and `model.pt` with `vectorizer.joblib`, all in `backend/app/ml/`. Keep a retrained model only if it scores better on unseen programs (adding `extra_programs.py` helped the ranker but made the classifier worse, so `model.pt` is still the older one). New programs go at the end of `PROGRAMS`, because `training_errors.json` refers to them by number. `ml/data/heldout/` is only for testing: never train on it. If a mistake found with `student_programs.json` leads to a change in the tutor, new test programs are needed for the next honest number.
 
 ## Architecture
 
@@ -83,7 +85,7 @@ A stored `error_text` whose first line is `WrongOutput` or `WrongLabel` marks a 
 
 ### Two hint paths
 
-- **Exact (preferred), `backend/app/diagnosis/`.** `engine.diagnose()` returns a `Diagnosis` (mistake, line, facts) or `None`. `python_detector.py` also uses real variable values from `tracing.py`; Java and C++ use `c_family_detector.py`. For wrong output, `candidates.py` and `c_family_candidates.py` list small edits, `ranking.py` orders them, and running them decides which one is right. `writer.py` fills the templates in `catalogue.py`, `examples.py` supplies level 4, and `engine.repair()` fixes and rechecks for level 5.
+- **Exact (preferred), `backend/app/diagnosis/`.** `engine.diagnose()` returns a `Diagnosis` (mistake, line, facts) or `None`. `python_detector.py` also uses real variable values from `tracing.py`; Java and C++ use `c_family_detector.py`. For wrong output, `candidates.py` and `c_family_candidates.py` list small edits, `ranking.py` orders them, and running them finds those that print the expected output. One match can be luck, so `certainty.py` (a small trained model) decides whether it is shown; if not, the diagnosis is `wrong_output` with the fact `unproven`. `writer.py` fills the templates in `catalogue.py`, `examples.py` supplies level 4, and `engine.repair()` fixes and rechecks for level 5.
 - **General (fallback), `backend/app/hints/` with `retrieval/` and `rules/fixer.py`.** Used when there is no clear evidence, or when `reveals_fix()` finds the correction in a level 1-3 hint.
 
 To add a mistake: an entry in `catalogue.py`, detection in the detector or candidate files, a fix in `repairs.py` where one is certain, and examples in `examples.py`. `test_diagnosis_examples.py` really runs every example: the wrong version must show its mistake and the right one must work. `categories.py` holds the 8 broad categories shared by the classifier, templates and dashboards.
