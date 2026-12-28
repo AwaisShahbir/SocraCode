@@ -43,12 +43,15 @@ def write_level(level: int, d: Diagnosis, language: str, topic: Optional[BugCate
     lang = facts["lang"]
     if level == 1:
         questions = all_filled(entry.ask, facts)
-        return f"{first_filled(entry.nudge, facts, 'Your program did not do what you expected.')}\n\nSelf-check questions:\n" + "\n".join(f"- {q}" for q in questions)
+        nudge = first_filled(entry.nudge, facts, "Your program did not do what you expected.")
+        nudge += f" {facts['difference']}" if "difference" in facts else ""
+        return f"{nudge}\n\nSelf-check questions:\n" + "\n".join(f"- {q}" for q in questions)
     if level == 2:
         evidence = first_filled(entry.evidence, facts)
         text = f"Concept: {CONCEPT_TITLES[topic or entry.category]} ({lang}).\n{_sentence(entry.concept, facts)}"
         return text + (f"\n\nIn your program:\n{evidence}" if evidence else "")
-    return f"Location: Look closely at line {d.line}.\n{first_filled(entry.where, facts, 'Check every value and symbol on this line.')}"
+    text = f"Location: Look closely at line {d.line}.\n{first_filled(entry.where, facts, 'Check every value and symbol on this line.')}"
+    return text + (f"\n\nIn your last run:\n{facts['seen']}" if "seen" in facts else "")
 
 
 def write_example(d: Diagnosis, code: str, language: str) -> Optional[dict]:
@@ -103,6 +106,17 @@ def write_solution(d: Diagnosis, r: Repair, language: str) -> str:
 def write_no_solution(d: Diagnosis, language: str) -> str:
     """Level 5 when the correct change depends on what the student wants the program to do."""
     entry, facts = MISTAKES[d.mistake], _facts(d, language)
+    if "unproven" in facts:
+        return (
+            "SocraCode found no solution that it can prove, so it shows none.\n\n"
+            "It tried many small changes. At least one prints the result you expected, but probably only by luck: "
+            "with other values it could be wrong again. Your program may need another idea, not one changed symbol.\n\n"
+            f"What is known: {_sentence('Your program printed {actual}. You expected {expected}.', facts)} {facts.get('difference', '')}\n\n"
+            "How to go on:\n"
+            "- Write down in words the steps that lead to the right result, before you change the code.\n"
+            f"- Compare each step with your program, starting at line {d.line}.\n"
+            "- Test your change with at least two different examples."
+        )
     return (
         "SocraCode can't verify a full fix for this bug, because the right change depends on what you want your program to do.\n\n"
         f"What is wrong (line {d.line}): {first_filled(entry.evidence, facts, entry.label)}\n"

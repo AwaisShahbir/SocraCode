@@ -38,9 +38,8 @@ socraCode/
 ├── ml/               # Bug injection dataset generator, model training, evaluation
 │   ├── data/
 │   └── scripts/
-├── docs/             # Architecture, API contracts, datasets
+├── docs/             # Going live, evaluation results
 ├── sandbox/          # Docker sandbox specifications
-├── DECISIONS.md      # Architecture and design decision log
 └── CHANGELOG.md      # Chronological release log
 ```
 
@@ -101,4 +100,4 @@ Tests in `extension/`: `npm test`, and `npm run test:vscode` for the end-to-end 
 
 ### Evaluation
 
-`backend\.venv\Scripts\python.exe ml\scripts\evaluate.py` tests the complete tutor with programs it has never seen and writes `docs/evaluation.md` (needs Docker, about 90 seconds). The plan for the user study is in `docs/hci-evaluation.md`.
+`backend\.venv\Scripts\python.exe ml\scripts\evaluate.py` tests the complete tutor with programs it has never seen and writes `docs/evaluation.md` (needs Docker, about 90 seconds).

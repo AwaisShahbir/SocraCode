@@ -154,7 +154,7 @@ It orders the possible small changes for a program with a wrong result. Right ch
 - The test programs are short, have one mistake each, and were written by the developers. Real student programs are longer and messier, so expect lower numbers.
 - The training mistakes are made by a script. The classifier's score on errors is therefore too good to expect in practice.
 - {len(results)} programs are few: one program more or less changes a result by {100 / len(results):.0f} percentage points, and more within one language.
-- Whether the hints help people learn is not measured here. That is the purpose of the user study (`docs/hci-evaluation.md`).
+- Whether the hints help people learn is not measured here. That needs a study with real students.
 """
 
 

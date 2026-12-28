@@ -122,6 +122,59 @@ for k, src in enumerate(SOURCES):
 _emit({"hits": hits, "done": done})
 '''
 
+_OUTPUTS = r'''
+STDIN = sys.stdin.read() if HAS_STDIN else ""
+start, found = time.time(), []
+for src in SOURCES:
+    count = [0]
+    def tr(frame, event, arg):
+        if event == "line":
+            count[0] += 1
+            if count[0] > 20000: raise _Stop()
+        return tr
+    out = io.StringIO(); sys.stdout = out; sys.stdin = io.StringIO(STDIN); ok = time.time() - start < 3.0
+    try:
+        if ok:
+            code = compile(src, "solution.py", "exec")
+            sys.settrace(tr); exec(code, {"__name__": "__main__"})
+    except BaseException: ok = False
+    finally: sys.settrace(None); sys.stdout = _real_out
+    found.append(out.getvalue().strip()[:500] if ok else None)
+_emit({"outputs": found})
+'''
+
+_VALUES = r'''
+class _Sink(io.StringIO):
+    def write(self, s): return len(s)
+tree, seen, total = ast.parse(SRC), [], [0]
+wanted = []
+for n in ast.walk(tree):
+    if isinstance(n, ast.expr) and n.lineno == LINE == n.end_lineno and not isinstance(getattr(n, "ctx", None), ast.Store):
+        simple_item = isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and isinstance(n.slice, ast.Name)
+        if isinstance(n, ast.Name) or simple_item: wanted.append((n.col_offset, ast.unparse(n)))
+wanted = list(dict.fromkeys(name for _, name in sorted(wanted)))
+def _trace(frame, event, arg):
+    if frame.f_code.co_filename != "solution.py": return None
+    if event == "line":
+        total[0] += 1
+        if total[0] > 30000: raise _Stop()
+        if frame.f_lineno == LINE:
+            now = {}
+            for name in wanted:
+                try: v = eval(name, frame.f_globals, frame.f_locals)
+                except Exception: continue
+                if type(v) in _PLAIN: now[name] = _show(v)
+            seen.append(now); del seen[1:-1]; times[0] += 1
+    return _trace
+times = [0]
+sys.stdout = _Sink()
+sys.settrace(_trace)
+try: exec(compile(tree, "solution.py", "exec"), {"__name__": "__main__"})
+except BaseException: pass
+sys.settrace(None)
+_emit({"times": times[0], "last": seen[-1] if seen else {}})
+'''
+
 
 def _run_harness(body: str, constants: Dict[str, Any], stdin: Optional[str]) -> Dict[str, Any]:
     header = "".join(f"{name} = {value!r}\n" for name, value in constants.items())
@@ -143,6 +196,17 @@ def trace_crash(code: str, stdin: Optional[str] = None) -> Dict[str, Any]:
 def trace_loops(code: str, stdin: Optional[str] = None) -> Dict[str, Any]:
     """How the variables in each while condition change in a program that never stops."""
     return _run_harness(_LOOP, {"SRC": code}, stdin)
+
+
+def outputs_of(sources: List[str], stdin: Optional[str] = None) -> List[Optional[str]]:
+    """What each Python program prints, or None when it fails."""
+    found = _run_harness(_OUTPUTS, {"SOURCES": sources, "HAS_STDIN": stdin is not None}, stdin)
+    return found.get("outputs", [None] * len(sources))
+
+
+def trace_line(code: str, line: int, stdin: Optional[str] = None) -> Dict[str, Any]:
+    """How often a line of a Python program runs, and the values it reads the last time."""
+    return _run_harness(_VALUES, {"SRC": code, "LINE": line}, stdin)
 
 
 def matching_programs(sources: List[str], expected: str, stdin: Optional[str] = None) -> List[int]:

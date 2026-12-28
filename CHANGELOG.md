@@ -14,10 +14,17 @@ The format is based on Keep a Changelog.
 - `/health` tells whether the trained model is loaded.
 - The website shows how to get the VS Code extension.
 - Hints recognise a counter that starts at 0 and never goes up (Python, Java and C++). Level 5 now adds the counting instead of a check for zero.
+- Hints for wrong results say how the result differs, and (Python) how often the line ran and which values it read.
+- `ml/scripts/train_certainty.py` trains a model that tells real corrections from lucky ones; `ml/scripts/check_fixes.py` tests it with 28 new programs.
+- 61 more training programs for the repair ranker.
 
 ### Changed
+- A change that prints the expected output is only shown when it is probably no coincidence. Otherwise level 5 says that no solution is proven.
 - The public site brings its own copy of the code editor and has a Content-Security-Policy.
 - The public site loads faster: the editor's files are announced early, compressed in advance and kept by the browser, and the server uses BBR.
+
+### Removed
+- The first dataset generator (`generate_bugs.py`), its 12 programs and its dataset. Training has not used them since the models learn from real errors.
 
 ### Fixed
 - On Linux, programs in the sandbox could not open their own file.
