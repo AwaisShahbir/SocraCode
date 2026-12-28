@@ -18,7 +18,7 @@ export interface AttemptRequestPayload {
 /**
  * Construct a strict minimal payload: code, language, what the program printed or the error, and the
  * input and correct output that the student typed for this purpose. Never paths or other files,
- * per Constraint 7 and Section 8 of SocraCode_Master_Prompt.md.
+ * per Constraint 7 of the original project brief (see CLAUDE.md).
  */
 export function buildPrivacySafeAttemptPayload(params: {
   language: SupportedLanguage;

@@ -19,6 +19,9 @@ The format is based on Keep a Changelog.
 - The public site brings its own copy of the code editor and has a Content-Security-Policy.
 - The public site loads faster: the editor's files are announced early, compressed in advance and kept by the browser, and the server uses BBR.
 
+### Removed
+- The first dataset generator (`generate_bugs.py`), its 12 programs and its dataset. Training has not used them since the models learn from real errors.
+
 ### Fixed
 - On Linux, programs in the sandbox could not open their own file.
 - Many programs at once can no longer use up the server's memory (`SOCRA_MAX_PROGRAMS`).
