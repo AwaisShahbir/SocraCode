@@ -98,10 +98,22 @@ def _close_text(d, code, lang):
     quote = next((q for q in ('"', "'") if row.count(q) % 2), None)
     if not quote:
         return None
-    stream = re.search(r" ?<<", row[row.rindex(quote) :]) if lang == "cpp" else None
-    if stream:  # cout << "Hello << name: the text ends before the next <<
-        at = row.rindex(quote) + stream.start()
-        return _replace(code, d.line, row[:at] + quote + row[at:])
+    start = row.rindex(quote) + 1
+    others = "\n".join(r for n, r in enumerate(code.splitlines(), 1) if n != d.line)
+    # `"Hello << name` or `"Hello + name)`: the text ends before the sign that joins it to a value
+    sign = {"cpp": "<<", "java": r"\+", "python": r"\+|,"}[lang]
+    for joined in re.finditer(rf"( ?)({sign})\s*([A-Za-z_]\w*)?", row[start:]):
+        name, at = joined.group(3), start + joined.start()
+        is_value = bool(name) and bool(re.search(rf"\b{name}\b", others)) and name != "endl"
+        if lang != "cpp" and not is_value:
+            continue  # part of the text, as in "bread + butter"
+        # The space before the sign belongs to the text, or the value would be glued to the last word.
+        # Python's comma prints a space by itself.
+        space = " " if is_value and joined.group(1) and joined.group(2) != "," and row[start:at].strip() else ""
+        assumption = f"`{name}` is the value from your program, not part of the text." if lang != "cpp" else None
+        if space:
+            assumption = f"There should be a space between the text and `{name}`. If not, remove it inside the quotes."
+        return _replace(code, d.line, row[:at] + space + quote + row[at:], assumption)
     tail = re.search(r"[\s)\]:;,]*$", row).group(0)
     return _replace(code, d.line, row[: len(row) - len(tail)] + quote + tail)
 
@@ -505,6 +517,27 @@ def _store_result(d, code, lang):
     return _replace(code, d.line, f"{_indent(row)}{d.facts['var']} = {row.strip()}")
 
 
+def _counts_by_one(var: str, up: bool, body: str, before: str) -> bool:
+    """Does the program show that `var` goes through the numbers one by one?
+
+    Every step ends the loop, so a run cannot tell `cells = cells / 2` from `cells = cells - 1`.
+    Without a sign in the code, the size of the step is the student's decision.
+    """
+    name = re.escape(var)
+    if re.search(rf"(?:\[|\.(?:get|at|charAt)\()\s*{name}\s*[\])]", body):
+        return True  # a position in a list or text
+    body = re.sub(r"\"[^\"{]*\"|'[^'{]*'", "", body)  # a word in printed text is not the variable
+    used = bool(re.search(rf"\b{name}\b", body))
+    # `steps++` beside it: then the rounds are counted there, and `var` probably changes in another way
+    other_counter = bool(re.search(r"\+\+|\+=\s*1\b|\b(\w+)\s*=\s*\1\s*\+\s*1\b", body))
+    if up:
+        starts = re.findall(rf"\b{name}\s*=\s*(-?[\d.]+)", before)
+        return used or starts[-1:] in (["0"], ["1"]) and not other_counter
+    # Going down, a number is often divided: halving, or taking off its last digit
+    divided = re.search(rf"\b{name}\s*(?:%|/)", body)
+    return used and not divided and not other_counter
+
+
 def _move_counter(d, code, lang):
     var, condition, at = d.facts["var"], d.facts.get("condition", ""), d.facts["loop_line"]
     m = re.search(rf"\b{re.escape(var)}\b\s*(<=|<|>=|>)", condition)
@@ -516,11 +549,17 @@ def _move_counter(d, code, lang):
         loop = next(n for n in ast.walk(view.tree) if isinstance(n, ast.While) and n.lineno == at)
         pad = _indent(_row(code, loop.body[0].lineno))
         end = loop.body[-1].end_lineno or loop.body[-1].lineno
+        rows = code.splitlines()
+        if not _counts_by_one(var, sign == "+", "\n".join(rows[at:end]), "\n".join(rows[: at - 1])):
+            return None
         return _insert(code, end + 1, [f"{pad}{var} {sign}= 1"], f"`{var}` changes by 1 in each round.")
     row = _row(code, at)
     if re.search(r"\bfor\s*\(", row):
         return _replace(code, at, re.sub(r";\s*\)", f"; {var}{sign}{sign})", row))
-    end = block_end(clean_lines(code), at)
+    rows = clean_lines(code)
+    end = block_end(rows, at)
+    if not _counts_by_one(var, sign == "+", "\n".join(rows[at : end - 1]), "\n".join(rows[: at - 1])):
+        return None
     return _insert(code, end, [_indent(_row(code, end)) + f"    {var}{sign}{sign};"], f"`{var}` changes by 1 in each round.")
 
 

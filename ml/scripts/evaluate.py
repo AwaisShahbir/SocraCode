@@ -79,7 +79,7 @@ def test_program(client: TestClient, program: dict) -> dict:
 
 
 # The only result on programs that nobody had tuned the tutor for. Keep it when the programs stay the same.
-FIRST_RUN = """**First run (2026-12-23), before anything was changed because of these programs: right category 35 of 36 (97%), right line 26 of 36 (72%), level 5 works 28 of 36 (78%), leaks 0 of 108.** Quote these numbers. Afterwards four general weaknesses were repaired (missing `return` in C++, misspelled standard names, a missing quote before `<<`, counting down from `len(list)`), so the table above is no longer a test with unknown programs. The next honest number needs new ones."""
+FIRST_RUN = """**First run (2026-12-23), before anything was changed because of these programs: right category 35 of 36 (97%), right line 26 of 36 (72%), level 5 works 28 of 36 (78%), leaks 0 of 108.** Quote these numbers. Afterwards four general weaknesses were repaired (missing `return` in C++, misspelled standard names, a missing quote before `<<`, counting down from `len(list)`) and two guesses at level 5 were corrected (a loop step of 1 without a reason, a missing space when text is closed), so the table above is no longer a test with unknown programs. The next honest number needs new ones."""
 
 
 def percent(part: int, whole: int) -> str:

@@ -12,7 +12,7 @@ import ast
 import re
 from typing import Any, Dict, Iterator, List, Optional
 
-from app.diagnosis.c_family_detector import IDENT, _enclosing_function, _loop_end, block_end, clean_lines
+from app.diagnosis.c_family_detector import IDENT, _enclosing_function, block_end, clean_lines
 from app.diagnosis.models import Diagnosis, Failure
 from app.diagnosis.python_detector import ProgramView, returns_value, text
 
@@ -227,14 +227,15 @@ def _extreme_c_family(lines: List[str], n: int) -> Iterator[Diagnosis]:
         loop = next((i for i in range(n - 1, 0, -1) if re.search(r"\bfor\s*\(", lines[i - 1])), 0)
         each = re.search(rf"\bfor\s*\([^;:]*\b{re.escape(value)}\s*:\s*({IDENT})\s*\)", lines[loop - 1]) if loop else None
         item = re.fullmatch(rf"({IDENT})(\[|\.get\(|\.at\()\s*{IDENT}\s*[\])]", value)
-        if not loop or len(starts) != 1 or starts[0] > loop or not (each or item):
+        source = each or item  # where the compared value comes from
+        if not source or not loop or len(starts) != 1 or starts[0] > loop:
             continue
-        coll = (each or item).group(1)
+        coll = source.group(1)
         listed = any(re.search(rf"\bList<[^>]*>\s+{coll}\b|\bArrayList<[^>]*>\s+{coll}\b", row) for row in lines)
         first = f"{coll}.get(0)" if listed else f"{coll}[0]"
         row = lines[starts[0] - 1]
         yield Diagnosis("extreme_start", starts[0], {
-            "var": best, "start": re.search(r"=\s*(.+?)\s*;", row).group(1), "loop_line": loop,
+            "var": best, "start": row.split("=")[1].split(";")[0].strip(), "loop_line": loop,
             "new_row": re.sub(r"=.*;", f"= {first};", row).rstrip(),
         })
         return
