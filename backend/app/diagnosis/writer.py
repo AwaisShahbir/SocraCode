@@ -137,5 +137,5 @@ def write_no_solution(d: Diagnosis, language: str) -> str:
             if d.mistake == "counter_never_changes"
             else f"- Change line {d.line} and run your program again.\n"
         ) +
-        f"- {entry.test}"
+        f"- {_sentence(entry.test, facts) or 'Run it with a few other values.'}"
     )
