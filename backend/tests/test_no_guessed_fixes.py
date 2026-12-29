@@ -3,6 +3,7 @@
 import pytest
 
 from app.diagnosis import Failure, diagnose, repair
+from app.diagnosis.writer import write_no_solution
 
 ENDLESS = "Execution timed out after 5 seconds. Check for an infinite loop or heavy recursion."
 
@@ -31,6 +32,8 @@ def test_unknown_step_is_left_to_the_student(name):
     f = Failure(language, code, ENDLESS, True)
     assert diagnose(f).mistake == "counter_never_changes"
     assert repair(f).code is None
+    advice = write_no_solution(diagnose(f), language)
+    assert "inside the loop" in advice and "{" not in advice  # every blank in the template is filled in
 
 
 CLEAR_STEP = {
