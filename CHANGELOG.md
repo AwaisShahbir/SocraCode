@@ -32,6 +32,8 @@ The format is based on Keep a Changelog.
 - The first dataset generator (`generate_bugs.py`), its 12 programs and its dataset. Training has not used them since the models learn from real errors.
 
 ### Fixed
+- Level 5 no longer lets a loop variable change by 1 when the program does not show that step. It then says what is missing.
+- Text without its last quote mark is closed before the value that follows it (`"Hello + name)`), with the space in between.
 - The same kind of mistake on another line counts as a new mistake, so it gets its own hints.
 - Python programs from the extension with several syntax errors get a level 5 solution.
 - On Linux, programs in the sandbox could not open their own file.

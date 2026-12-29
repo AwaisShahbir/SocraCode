@@ -1,6 +1,6 @@
 # Evaluation
 
-Written by `ml/scripts/evaluate.py` on 2026-12-28. Do not edit by hand; run the script again.
+Written by `ml/scripts/evaluate.py` on 2026-12-29. Do not edit by hand; run the script again.
 
 ## 1. The complete tutor
 
@@ -9,15 +9,15 @@ Written by `ml/scripts/evaluate.py` on 2026-12-28. Do not edit by hand; run the 
 | Programs | Right category | Right line | Level 5 program works |
 | --- | --- | --- | --- |
 | Python | 14 of 14 (100%) | 10 of 14 (71%) | 13 of 14 (93%) |
-| With an error message | 26 of 26 (100%) | 18 of 26 (69%) | 24 of 26 (92%) |
+| With an error message | 26 of 26 (100%) | 18 of 26 (69%) | 25 of 26 (96%) |
 | Wrong result, no error | 10 of 10 (100%) | 7 of 10 (70%) | 7 of 10 (70%) |
 | Java | 11 of 11 (100%) | 7 of 11 (64%) | 9 of 11 (82%) |
-| C++ | 11 of 11 (100%) | 8 of 11 (73%) | 9 of 11 (82%) |
-| All | 36 of 36 (100%) | 25 of 36 (69%) | 31 of 36 (86%) |
+| C++ | 11 of 11 (100%) | 8 of 11 (73%) | 10 of 11 (91%) |
+| All | 36 of 36 (100%) | 25 of 36 (69%) | 32 of 36 (89%) |
 
 "Works" means: the corrected program was run and prints exactly what the right version prints. "Right line" is strict: only the line that was damaged counts, also when the hint points to the line where the mistake shows.
 
-**First run (2026-12-23), before anything was changed because of these programs: right category 35 of 36 (97%), right line 26 of 36 (72%), level 5 works 28 of 36 (78%), leaks 0 of 108.** Quote these numbers. Afterwards four general weaknesses were repaired (missing `return` in C++, misspelled standard names, a missing quote before `<<`, counting down from `len(list)`), so the table above is no longer a test with unknown programs. The next honest number needs new ones.
+**First run (2026-12-23), before anything was changed because of these programs: right category 35 of 36 (97%), right line 26 of 36 (72%), level 5 works 28 of 36 (78%), leaks 0 of 108.** Quote these numbers. Afterwards four general weaknesses were repaired (missing `return` in C++, misspelled standard names, a missing quote before `<<`, counting down from `len(list)`) and two guesses at level 5 were corrected (a loop step of 1 without a reason, a missing space when text is closed), so the table above is no longer a test with unknown programs. The next honest number needs new ones.
 
 **Leak rate of levels 1 to 3: 0 of 108 (0%).** A leak is a hint that contains the corrected line. The target is zero.
 Level 4 showed an example for 36 of 36 (100%) programs. It contained the student's own corrected line in 2 of 36 (6%).
@@ -32,9 +32,8 @@ Level 4 showed an example for 36 of 36 (100%) programs. It contained the student
 | python | Average weight | wrong_variable | wrong_variable | 4 / 3 | no fix shown |
 | java | Print the week | index_out_of_range | index_out_of_range | 4 / 5 | yes |
 | java | Cube | missing_return | missing_return | 4 / 2 | yes |
-| java | Halving | loop_boundary | loop_boundary | 6 / 5 | wrong fix shown |
+| java | Halving | loop_boundary | loop_boundary | 6 / 5 | no fix shown |
 | java | Longest word | wrong_variable | wrong_variable | 7 / 6 | no fix shown |
-| cpp | Greeting | syntax_error | syntax_error | 7 / 7 | wrong fix shown |
 | cpp | Bus stops | index_out_of_range | index_out_of_range | 8 / 9 | yes |
 | cpp | Bigger number | missing_return | missing_return | 6 / 4 | yes |
 | cpp | Highest score | wrong_variable | wrong_variable | 9 / 7 | no fix shown |

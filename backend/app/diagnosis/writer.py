@@ -132,6 +132,10 @@ def write_no_solution(d: Diagnosis, language: str) -> str:
         f"What to decide: {first_filled(entry.where, facts)}\n\n"
         "How to finish it:\n"
         "- Use the corrected version in the level 4 example as your pattern.\n"
-        f"- Change line {d.line} and run your program again.\n"
+        + (
+            f"- Add the missing change of `{d.facts.get('var')}` inside the loop, then run your program again.\n"
+            if d.mistake == "counter_never_changes"
+            else f"- Change line {d.line} and run your program again.\n"
+        ) +
         f"- {entry.test}"
     )
