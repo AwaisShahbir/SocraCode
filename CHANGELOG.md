@@ -10,6 +10,7 @@ The format is based on Keep a Changelog.
 - `npm run release` in `extension/` builds the package for the VS Code Marketplace.
 - `ml/scripts/evaluate.py` tests the complete tutor with 36 new hand-written programs and writes `docs/evaluation.md`.
 - `docs/hci-evaluation.md`: plan, questionnaire and empty result tables for the user study.
+- `docs/user-study/`: the four test programs for the user study, with task cards, order and answers.
 - `python -m app.admin`: backup and new password for someone who forgot it.
 - `/health` tells whether the trained model is loaded.
 - The website shows how to get the VS Code extension.

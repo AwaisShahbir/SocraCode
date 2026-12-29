@@ -43,9 +43,11 @@ Say: "Please say aloud what you are thinking. We test the site, not you. You can
 | C | the student's choice | Wrong comparison, no error message |
 | D | the student's choice | Function does not return its result |
 
+The programs, task cards, order and answers are in `docs/user-study/`.
+
 Group 1: A and C with SocraCode, B and D without. Group 2: the other way round. Stop each program after 8 minutes.
 
-**What the app records by itself** (instructor dashboard, CSV export): time to fix, hints used, level reached, solved or not. The database also keeps whether the website or VS Code was used. For the programs without SocraCode, use a stopwatch.
+**What the app records by itself** (instructor dashboard, CSV export): time to fix, hints used, level reached, solved or not. The database also keeps whether the website or VS Code was used. Use a stopwatch for all four programs, because the app only starts counting after the first run with a problem.
 
 **After the tasks:** the questionnaire and the quiz below.
 
