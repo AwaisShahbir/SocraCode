@@ -800,6 +800,14 @@ def _guard_file(d, code, lang):
     return Edit("\n".join(lines) + "\n", f"The lines from {d.line} on now run only when '{name}' can be opened", f"Your program prints a message when the file is missing. To read it, put {name} in the folder the program runs in.")
 
 
+def _remove_record(d: Diagnosis, code: str, language: str) -> Optional[Edit]:
+    lines = code.splitlines()
+    old = lines[d.line - 1]
+    new = re.sub(rf"\.remove\(\s*{re.escape(d.facts['item'])}\s*\)", f".remove({d.facts['suggested']})", old, count=1)
+    lines[d.line - 1] = new
+    return Edit("\n".join(lines), f"Line {d.line}: '{old.strip()}' -> '{new.strip()}'") if new != old else None
+
+
 def _only_when_there(d, code, lang):
     coll, item, row = d.facts.get("coll"), d.facts.get("item"), _row(code, d.line)
     pad = _indent(row)
@@ -992,7 +1000,7 @@ _PROPOSERS: Dict[str, Callable[[Diagnosis, str, str], Optional[Edit]]] = {
     "empty_loop_body": _loop_body, "never_defined": _quote_word, "not_a_function": _free_builtin,
     "loop_never_ends": _reachable_end, "not_stored_on_object": _store_on_object, "not_always_assigned": _value_before_block, "missing_self": _self_parameter, "missing_self_prefix": _self_prefix,
     "wrong_argument_count": _arguments, "cannot_change": _changeable, "changes_while_looping": _walk_backwards,
-    "unpack_count": _unpack, "missing_file": _guard_file, "value_not_found": _only_when_there, "unknown_module": _module,
+    "unpack_count": _unpack, "missing_file": _guard_file, "value_not_found": _only_when_there, "removes_a_part": _remove_record, "unknown_module": _module,
     "list_plus_item": _list_item, "endless_recursion": _simple_case, "type_other": _fit_operation, "none_value": _guard_null,
     "needs_static": _static, "changes_constant": _variable, "declared_twice": _declare_once, "quote_kind": _double_quotes,
     "value_not_stored": _keep_value, "result_ignored": _keep_value, "unused_answer": _keep_value, "never_filled": _fill_list,

@@ -520,6 +520,15 @@ MISTAKES: Dict[str, Mistake] = {
         "This line expects {item} to be present. What should happen when it is not?",
         "The step now happens only when the value is there.", "Test with a value that is present and one that is not.",
     ),
+    "removes_a_part": _m(
+        "one part of a record is removed instead of the whole record", C.WRONG_VARIABLE,
+        "Your program asked `{coll}` to remove `{item}`, but `{item}` itself is not an item of `{coll}`.",
+        ["What is one item of `{coll}`: a single value, or a whole record with several values?", "What does `{item}` hold when this line runs?"],
+        "`remove` needs the item exactly as it is stored in the list. One value from inside a record is not that item.",
+        "`{coll}` holds whole records. `{item}` is only one value inside a record, so `remove` cannot find it.",
+        "The condition on line {if_line} has already found the right record. Which variable of the loop on line {loop_line} holds that whole record?",
+        "`remove` now gets the whole record, which really is in the list.", "Remove one record, then show the list to see that only this one is gone.",
+    ),
     "unknown_module": _m(
         "a library name is unknown", C.UNDEFINED_NAME,
         "{lang} could not find `{name}`.",

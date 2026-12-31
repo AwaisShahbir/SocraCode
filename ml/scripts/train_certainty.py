@@ -134,6 +134,7 @@ def fold_examples(fold: list) -> list:
     # Windows sometimes still holds a file of a finished program. That must not end a long training.
     tempfile.TemporaryDirectory = partial(tempfile.TemporaryDirectory, ignore_cleanup_errors=True)  # type: ignore[misc]
     rng = random.Random(SEED)
+    engine._ranked.cache_clear()
     engine.ranker = RepairRanker("")
     engine.ranker.layers = plain_layers(train_network([g for i, (language, p) in enumerate(PROGRAMS) if i not in fold for g in build_groups(language, p, rng)]))
     mine = [i for i in fold if PROGRAMS[i][0] == "python" and "input(" not in PROGRAMS[i][1]]

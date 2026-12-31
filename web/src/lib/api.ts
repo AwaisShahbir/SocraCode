@@ -57,6 +57,9 @@ function idSegment(value: string): string {
   return id;
 }
 
+/** No request may keep the page waiting for ever. Running and analysing a program takes a few seconds. */
+const LONGEST_WAIT_MS = 60_000;
+
 /** Send a request to our own server, with the session. A body makes it a POST. */
 async function send(path: string, body?: object, method = body ? 'POST' : 'GET'): Promise<Response> {
   return fetch(`${API_BASE_URL}${path}`, {
@@ -64,6 +67,7 @@ async function send(path: string, body?: object, method = body ? 'POST' : 'GET')
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(LONGEST_WAIT_MS),
   });
 }
 

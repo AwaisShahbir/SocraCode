@@ -33,6 +33,12 @@ The format is based on Keep a Changelog.
 - The first dataset generator (`generate_bugs.py`), its 12 programs and its dataset. Training has not used them since the models learn from real errors.
 
 ### Fixed
+- Programs with a menu: when the program starts again after a syntax error, the page says at once that the mistake is corrected. While a program waits for an answer, the hint ladder says so instead of showing a button that does nothing.
+- `students.remove(name)` inside a loop over records is corrected to remove the whole record. Before, the fix only hid the error.
+- Long programs with several wrong results no longer keep the student waiting: a 155-line program took 101 seconds to analyse and now takes about 4.
+- Correcting one of several wrong results starts new hints. Before, the hints of the corrected mistake could stay.
+- For long output, the hint shows the lines that differ instead of the first three.
+- The website stops waiting for the server after 60 seconds and says so.
 - Level 5 no longer lets a loop variable change by 1 when the program does not show that step. It then says what is missing.
 - Text without its last quote mark is closed before the value that follows it (`"Hello + name)`), with the space in between.
 - The same kind of mistake on another line counts as a new mistake, so it gets its own hints.

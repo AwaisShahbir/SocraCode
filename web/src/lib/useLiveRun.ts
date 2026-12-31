@@ -10,7 +10,8 @@ export const typedText = (events: RunEvent[]): string => events.filter((e) => e.
 export interface LiveRun {
   /** What the console shows while a program runs. Null when no program is running. */
   screen: { events: RunEvent[]; waiting: boolean } | null;
-  run: (request: RunRequest) => Promise<{ result: RunResult; typed: string }>;
+  /** `onAsks` is called once, when the program has printed something and waits for the first time. */
+  run: (request: RunRequest, onAsks?: () => void) => Promise<{ result: RunResult; typed: string }>;
   answer: (text: string) => void;
   endInput: () => void;
   stop: () => void;
@@ -28,7 +29,7 @@ export function useLiveRun(): LiveRun {
   }, []);
   useEffect(() => stop, [stop]);
 
-  const run = useCallback(async (request: RunRequest) => {
+  const run = useCallback(async (request: RunRequest, onAsks?: () => void) => {
     stopWanted.current = false;
     setScreen({ events: [], waiting: false });
     try {
@@ -39,8 +40,13 @@ export function useLiveRun(): LiveRun {
       if (stopWanted.current) void stopLiveRun(state.id);
       const events: RunEvent[] = [...state.events];
       let misses = 0;
+      let asked = false;
       while (!state.result) {
         setScreen({ events: [...events], waiting: state.waiting });
+        if (!asked && state.waiting && events.some((e) => e.kind === 'out')) {
+          asked = true;
+          onAsks?.();
+        }
         const news = await followLiveRun(state.id, state.next, state.waiting);
         if (news.data) {
           misses = 0;
