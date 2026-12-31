@@ -912,6 +912,23 @@ if 'Zara' in guests:
     guests.remove('Zara')
 print(guests)
 """, 'Ask whether the value is there before you remove it.'),
+    _py("removes_a_part", "Selling a car", """
+cars = [{'plate': 'AB1', 'price': 900}, {'plate': 'CD2', 'price': 700}]
+sold = 'CD2'
+for car in cars:
+    if car['plate'] == sold:
+        cars.remove(sold)
+        break
+print(len(cars))
+""", """
+cars = [{'plate': 'AB1', 'price': 900}, {'plate': 'CD2', 'price': 700}]
+sold = 'CD2'
+for car in cars:
+    if car['plate'] == sold:
+        cars.remove(car)
+        break
+print(len(cars))
+""", 'The list holds whole cars, so `remove` needs the whole car and not only its plate.'),
     _py("unknown_module", "Rolling dice", """
 import randon
 print(randon.randint(1, 1))

@@ -6,7 +6,9 @@ which output they expected, to find the edit that really produces that output.
 """
 
 import ast
+import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any, Callable, Dict, List, Optional
 
 from app.diagnosis.python_detector import ProgramView, removes_from, text
@@ -27,6 +29,24 @@ class Candidate:
 _OPPOSITE = {ast.Lt: ">", ast.Gt: "<", ast.LtE: ">=", ast.GtE: "<=", ast.Eq: "!=", ast.NotEq: "=="}
 _EDGE = {ast.Lt: "<=", ast.Gt: ">=", ast.LtE: "<", ast.GtE: ">"}
 _ARITHMETIC = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/", ast.FloorDiv: "//", ast.Mod: "%"}
+
+
+# A line that starts a new part of the program: not indented, and not the rest of the statement above it
+_PART = re.compile(r"^(?=[A-Za-z_@#])(?!(?:else|elif|except|finally)\b)", re.MULTILINE)
+
+
+def parts_of(code: str) -> List[str]:
+    """The program cut into its functions and top-level lines. An edit changes one, so the others can be remembered."""
+    return [part for part in _PART.split(code) if part.strip()]
+
+
+@lru_cache(maxsize=2048)
+def _is_valid(source: str) -> bool:
+    try:
+        ast.parse(source)
+        return True
+    except SyntaxError:
+        return False
 
 
 def _swap(code: str, node: ast.expr, new: str) -> Optional[str]:
@@ -77,9 +97,8 @@ def list_candidates(code: str) -> List[Candidate]:
     def add(mistake: str, line: int, new_code: Optional[str], summary: str = "", facts: Optional[Dict[str, Any]] = None) -> None:
         if not new_code or new_code.rstrip() in seen:
             return
-        try:
-            ast.parse(new_code)
-        except SyntaxError:
+        # When a part alone is not valid (for example a text over several lines), the whole program decides.
+        if not all(_is_valid(part) for part in parts_of(new_code)) and not _is_valid(new_code):
             return
         seen.add(new_code.rstrip())
         new_lines = new_code.splitlines()

@@ -13,7 +13,7 @@ from app.ml.classifier import classify_bug
 from app.hints import LevelGate, LevelGateError, UnlockedHint
 from app.hints.level_gate import WholeProgram
 from app.db.repository import AssignmentRepository, AttemptRepository
-from app.diagnosis import MISTAKES, OPEN_ENDED, WRONG_LABEL, WRONG_OUTPUT, Diagnosis, diagnose, make_failure, normalise
+from app.diagnosis import MISTAKES, OPEN_ENDED, WRONG_LABEL, WRONG_OUTPUT, Diagnosis, diagnose, make_failure, normalise, right_rows
 from app.diagnosis.labels import find_label_mismatches
 from app.student_model import StudentModelTracker
 from app.text import ProgramText
@@ -227,6 +227,16 @@ def _same_problem(old: Optional[Diagnosis], old_code: str, new: Optional[Diagnos
     return difflib.SequenceMatcher(None, line_of(old_code, old), line_of(new_code, new)).ratio() >= 0.6
 
 
+def _got_further(old: Dict[str, Any], new: Dict[str, Any]) -> bool:
+    """A wrong result with more right lines at its start than before. The expected output must be the same."""
+    if not all(a["error_text"].startswith(WRONG_OUTPUT) and a["expected_output"] for a in (old, new)):
+        return False
+    if normalise(old["expected_output"]) != normalise(new["expected_output"]):
+        return False
+    before, after = (right_rows(a["error_text"].partition("\n")[2], a["expected_output"]) for a in (old, new))
+    return after > before
+
+
 @router.post(
     "/attempts/{attempt_id}/code",
     response_model=AttemptResponse,
@@ -253,6 +263,8 @@ def update_attempt_code(
         and attempt.get("assignment_id") == req.assignment_id
         and not attempt.get("resolved_at")
     )
+    if same_place and _got_further(attempt, changed):
+        same_place = False  # one mistake is corrected and the next one shows, so its hints start at level 1
     before = diagnose(make_failure(attempt)) if same_place else None
     after = diagnose(make_failure(changed)) if same_place else None
     if after and _same_problem(before, attempt["code"], after, req.code):

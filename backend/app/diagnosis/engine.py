@@ -38,12 +38,19 @@ def normalise(output: str) -> str:
     return "\n".join(line.rstrip() for line in output.strip().splitlines())
 
 
-def _short(output: str) -> str:
-    """A compact form of printed output for use inside a sentence."""
+def right_rows(actual: str, expected: str) -> int:
+    """How many lines of the output are right before the first wrong one."""
+    pairs = list(zip(normalise(actual).splitlines(), normalise(expected).splitlines()))
+    return next((i for i, (a, b) in enumerate(pairs) if a != b), len(pairs))
+
+
+def _short(output: str, start: int = 0) -> str:
+    """A compact form of printed output for use inside a sentence. `start`: the first line worth showing."""
     rows = normalise(output).splitlines()
     if not rows:
         return "nothing"
-    joined = " / ".join(rows[:3]) + (" / ..." if len(rows) > 3 else "")
+    start = start if 3 <= start < len(rows) else 0  # the first three lines are shown anyway
+    joined = ("... / " if start else "") + " / ".join(rows[start : start + 3]) + (" / ..." if len(rows) > start + 3 else "")
     return f"`{joined[:60]}`"
 
 
@@ -66,6 +73,7 @@ SAMPLE_INPUT = "1\n" * 20  # answers for trying out a program that asks question
 MAX_TRIED = {"python": 240, "java": 60, "cpp": 16}  # how many versions of a program may be run
 
 
+@lru_cache(maxsize=64)
 def _ranked(language: str, code: str) -> List[Tuple[float, candidates.Candidate]]:
     """Every small edit of this program with the probability our trained model gives it, best first."""
     edits = candidates.list_candidates(code) if language == "python" else list_c_family_candidates(code, language)
@@ -75,7 +83,10 @@ def _ranked(language: str, code: str) -> List[Tuple[float, candidates.Candidate]
 def _pairs(ranked: List[Tuple[float, candidates.Candidate]]) -> List[candidates.Candidate]:
     """Two edits together, for programs with two mistakes. Only the most likely ones are combined."""
     both = []
-    for chance, first in ranked[:30]:
+    # Every first edit means reading the whole program again, so a long program gets fewer of them.
+    # Without this limit the student of a 150-line program waited for minutes.
+    lines = ranked[0][1].code.count("\n") + 1 if ranked else 1
+    for chance, first in ranked[: max(4, min(30, 1200 // lines))]:
         for other, second in _ranked("python", first.code)[:14]:
             both.append((chance * other, replace(second, first=first)))
     both.sort(key=lambda p: -p[0])
@@ -196,7 +207,8 @@ def _diagnose_output(f: Failure) -> Optional[Diagnosis]:
 
 def _find_output_mistake(f: Failure) -> Optional[Diagnosis]:
     actual = f.error_text.split("\n", 1)[1] if "\n" in f.error_text else ""
-    facts = {"actual": _short(actual), "expected": _short(f.expected_output or "")}
+    same = right_rows(actual, f.expected_output or "")
+    facts = {"actual": _short(actual, same), "expected": _short(f.expected_output or "", same)}
     difference = _difference(actual, f.expected_output or "")
     if difference:
         facts["difference"] = difference

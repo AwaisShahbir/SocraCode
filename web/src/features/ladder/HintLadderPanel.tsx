@@ -17,6 +17,9 @@ interface HintLadderPanelProps {
   maxLevelAllowed: number;
   hasActiveAttempt: boolean;
   isLoadingHint: boolean;
+  /** The program is running and has asked the student something. */
+  waitsForAnswer?: boolean;
+  onStopProgram?: () => void;
   onGetNextHint: () => void;
   /** Asks for every mistake corrected at once. Only offered after level 5. */
   onGetWholeProgram?: () => void;
@@ -131,6 +134,8 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
   maxLevelAllowed,
   hasActiveAttempt,
   isLoadingHint,
+  waitsForAnswer = false,
+  onStopProgram,
   onGetNextHint,
   onGetWholeProgram,
   onOpenAuth,
@@ -201,7 +206,9 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
         ) : (
           !newest && (
             <p className="ladder-intro">
-              {hasActiveAttempt
+              {waitsForAnswer
+                ? 'Your program is running and waits for your answer in the Output tab. If something goes wrong, you can get hints here.'
+                : hasActiveAttempt
                 ? 'Your program has a problem. Start with a question that helps you find it yourself.'
                 : 'Run your code first. If something goes wrong, you can get hints here, one level at a time.'}
             </p>
@@ -278,7 +285,15 @@ export const HintLadderPanel: React.FC<HintLadderPanelProps> = ({
 
       {isSignedIn && hasActiveAttempt && (
         <div className="ladder-action">
-          {isFinished ? (
+          {waitsForAnswer ? (
+            <>
+              <p className="muted">
+                Your program is running and waits for your answer in the Output tab. The hints above are about your last run.
+                If something goes wrong again, you can get the next hint.
+              </p>
+              <button type="button" className="btn btn-small" style={{ marginTop: 'var(--space-2)' }} onClick={onStopProgram}>Stop the program</button>
+            </>
+          ) : isFinished ? (
             <>
               <p className="muted">
                 {maxLevelAllowed < 5

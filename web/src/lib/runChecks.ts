@@ -34,6 +34,11 @@ export function needsMoreInput(result: RunResult | null): boolean {
   return Boolean(result && result.exit_code !== 0 && /EOFError|java\.util\.NoSuchElementException/.test(result.stderr));
 }
 
+/** An error that kept the program from starting at all. When the program starts, this mistake is corrected. */
+export function preventsStart(errorText: string): boolean {
+  return /^\s*(SyntaxError|IndentationError|TabError)\b/m.test(errorText) || /\.(java|cpp):\d+(:\d+)?: (fatal )?error:/.test(errorText);
+}
+
 /** Does this program read what a user types? Such a program runs live, so it can be answered. */
 export function readsInput(code: string, language: SupportedLanguage): boolean {
   const reads = {

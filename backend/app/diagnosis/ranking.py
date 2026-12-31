@@ -10,9 +10,11 @@ import math
 import os
 import re
 import zlib
-from typing import List
+from collections import Counter
+from functools import lru_cache
+from typing import FrozenSet, List, Tuple
 
-from app.diagnosis.candidates import Candidate
+from app.diagnosis.candidates import Candidate, parts_of
 
 WEIGHTS_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ml", "ranker.json")
 KINDS = [
@@ -80,34 +82,54 @@ def features(code: str, edit: Candidate) -> List[float]:
         put(f"removed:{w}:{purpose}")
     put(f"purpose:{edit.mistake}:{purpose}")
     # Does a name on the line stay unused elsewhere, before and after the edit?
-    names_before = re.findall(r"[A-Za-z_]\w*", code)
-    names_after = re.findall(r"[A-Za-z_]\w*", edit.code)
-    lonely_before = sum(1 for n in set(names_before) if names_before.count(n) == 1)
-    lonely_after = sum(1 for n in set(names_after) if names_after.count(n) == 1)
     repeated = lambda ws: float(any(a == b and a not in "()[]" for a, b in zip(ws, ws[2:])))
-    unused = lambda source: _unused_names(source)
     norm = math.sqrt(sum(v * v for v in bag)) or 1.0
     extra = [
         min(len(row) - len(row.lstrip()), 16) / 16.0,
         edit.line / max(1, len(lines)),
-        (lonely_after - lonely_before) / 3.0,
+        (_lonely_names(edit.code) - _lonely_names(code)) / 3.0,
         repeated(old), repeated(new),
-        (unused(edit.code) - unused(code)) / 2.0,
+        (_unused_names(edit.code) - _unused_names(code)) / 2.0,
         float("return" in old), float("print" in old),
     ]
     return kind + [v / norm for v in bag] + extra
 
 
+@lru_cache(maxsize=512)
+def _lonely_names(source: str) -> int:
+    """How many names appear only once."""
+    return sum(1 for times in Counter(re.findall(r"[A-Za-z_]\w*", source)).values() if times == 1)
+
+
+def _names(tree: ast.AST) -> Tuple[FrozenSet[str], FrozenSet[str]]:
+    """The names that are created and the names that are read."""
+    stored, read = set(), set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.arg):
+            stored.add(n.arg)
+        elif isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Load)):
+            (stored if isinstance(n.ctx, ast.Store) else read).add(n.id)
+    return frozenset(stored), frozenset(read)
+
+
+@lru_cache(maxsize=2048)
+def _names_of_part(part: str) -> Tuple[FrozenSet[str], FrozenSet[str]]:
+    return _names(ast.parse(part))
+
+
+@lru_cache(maxsize=512)
 def _unused_names(source: str) -> int:
     """How many variables are created but never read: a typical trace of using the wrong one."""
     try:
-        tree = ast.parse(source)
+        # An edit changes one function. The other parts of a long program are remembered, not read again.
+        found = [_names_of_part(part) for part in parts_of(source)]
     except SyntaxError:
-        return 0
-    stored = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
-    stored |= {n.arg for n in ast.walk(tree) if isinstance(n, ast.arg)}
-    read = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
-    return len(stored - read)
+        try:
+            found = [_names(ast.parse(source))]
+        except SyntaxError:
+            return 0
+    stored = frozenset().union(*(one for one, _ in found))
+    return len(stored - frozenset().union(*(two for _, two in found)))
 
 
 class RepairRanker:

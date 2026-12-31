@@ -7,7 +7,7 @@ import { keysOf, useShortcuts } from './lib/shortcuts';
 import { useCopy } from './lib/useCopy';
 import { useLiveRun } from './lib/useLiveRun';
 import { detectLanguageMismatch } from './lib/languageDetect';
-import { describeEnvironmentProblem, needsMoreInput, readsInput, sameOutput } from './lib/runChecks';
+import { describeEnvironmentProblem, needsMoreInput, preventsStart, readsInput, sameOutput } from './lib/runChecks';
 import { Dialog } from './components/Dialog';
 import { PanelDivider } from './components/PanelDivider';
 import { Header, type AppView } from './components/Header';
@@ -103,6 +103,8 @@ export const App: React.FC = () => {
   const { screen: liveScreen, run: runLive, answer: answerLive, endInput: endLiveInput, stop: stopLive } = useLiveRun();
   // The answers of the last run, so that a hint for edited code does not ask for all of them again.
   const lastAnswers = useRef('');
+  // The attempt whose mistake was seen to be corrected while the program was still running.
+  const solvedWhileRunning = useRef<string | null>(null);
   const ladder = useLadderWidth();
   const { copied, copy } = useCopy();
   const shortcuts = useShortcuts();
@@ -322,7 +324,15 @@ export const App: React.FC = () => {
       const talk = async (stdin: string) => {
         setRunResult(null);
         setStatus({ text: 'Your program is running. Answer its questions in the Output tab.', kind: 'busy' });
-        const live = await runLive({ language: runLanguage, code, stdin: stdin || null });
+        const live = await runLive({ language: runLanguage, code, stdin: stdin || null }, () => {
+          // A program with a menu can run for minutes. The student must not wait for its end to hear that the mistake is gone.
+          if (detected || !activeAttempt || !failedProgram || !preventsStart(failedProgram.request.error_text)) return;
+          solvedWhileRunning.current = activeAttempt.id;
+          void resolveAttempt(activeAttempt.id, '');
+          clearAttempt();
+          setFailedProgram(null);
+          setStatus({ text: 'That mistake is corrected. Your program runs now and waits for your answer in the Output tab.', kind: 'success' });
+        });
         typed = live.typed;
         lastAnswers.current = typed;
         return live.result;
@@ -362,7 +372,7 @@ export const App: React.FC = () => {
       if (ranCleanly && !wrongOutput && !wrongLabel) {
         setFailedProgram(null);
         setStatus({ text: wantsCheck ? 'Run finished. The output is what you expected.' : 'Run finished without errors.', kind: 'success' });
-        if (activeAttempt && !detected) setShowReflection(true);
+        if (activeAttempt && !detected && solvedWhileRunning.current !== activeAttempt.id) setShowReflection(true);
         return null;
       }
 
@@ -392,7 +402,7 @@ export const App: React.FC = () => {
     } finally {
       setIsRunning(false);
     }
-  }, [isRunning, code, language, stdinText, expectedText, activeAssignment, activeAttempt, user, analyse, clearAttempt, runLive]);
+  }, [isRunning, code, language, stdinText, expectedText, activeAssignment, activeAttempt, failedProgram, user, analyse, clearAttempt, runLive]);
 
   const handleGetNextHint = useCallback(async () => {
     if (!user || !activeAttempt || isLoadingHint || isRunning) return;
@@ -712,6 +722,8 @@ export const App: React.FC = () => {
               maxLevelAllowed={activeAttempt?.max_level_allowed ?? activeAssignment?.max_level_allowed ?? 5}
               hasActiveAttempt={Boolean(activeAttempt)}
               isLoadingHint={isLoadingHint}
+              waitsForAnswer={Boolean(liveScreen?.waiting)}
+              onStopProgram={stopLive}
               onGetNextHint={() => void handleGetNextHint()}
               onGetWholeProgram={() => void handleGetWholeProgram()}
               onOpenAuth={(authMode) => openAuth(authMode, failedProgram ? 'Your code stays in the editor while you sign in.' : null)}

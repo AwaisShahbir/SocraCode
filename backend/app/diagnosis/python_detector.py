@@ -406,7 +406,29 @@ def _detect_value(view: ProgramView, line: int, message: str, trace: Dict[str, A
     if "not in list" in message or "not in tuple" in message or "substring not found" in message:
         for call in view.on_line(line, ast.Call):
             if isinstance(call.func, ast.Attribute) and call.func.attr in ("remove", "index") and call.args:
+                part = _removes_a_part(view, call)
+                if part:
+                    return part
                 return Diagnosis("value_not_found", line, {"coll": text(call.func.value), "item": text(call.args[0]), "method": call.func.attr})
+    return None
+
+
+def _removes_a_part(view: ProgramView, call: ast.Call) -> Optional[Diagnosis]:
+    """`for s in students: if s["name"] == name: students.remove(name)`: the list holds records, not names."""
+    coll, item = text(call.func.value), call.args[0]  # type: ignore[attr-defined]
+    if call.func.attr != "remove" or not isinstance(item, ast.Name):  # type: ignore[attr-defined]
+        return None
+    for loop in view.enclosing(call, ast.For):
+        if text(loop.iter) not in (coll, f"{coll}[:]", f"list({coll})") or not isinstance(loop.target, ast.Name):
+            continue
+        for test in (n.test for n in view.enclosing(call, ast.If)):
+            if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq)):
+                continue
+            sides = [test.left, test.comparators[0]]
+            part = next((s for s in sides if isinstance(s, (ast.Subscript, ast.Attribute)) and text(s.value) == loop.target.id), None)
+            if part is not None and any(text(s) == item.id for s in sides):
+                return Diagnosis("removes_a_part", call.lineno, {
+                    "coll": coll, "item": item.id, "suggested": loop.target.id, "loop_line": loop.lineno, "if_line": test.lineno})
     return None
 
 
